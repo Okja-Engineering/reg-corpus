@@ -29,9 +29,9 @@
 //     errors.Is), a stored file's refusal an *l0.Conflict, so C6's quote
 //     matching (plan step 13), inventory --init (14), show (15) and verify
 //     (19) can resolve anchors with the same meaning. A call takes about 4
-//     ms of CPU in-process for 1024.41 (getrusage, round 2 of PR #11), about
-//     two thirds of it anchors.Build and about an eighth the citation check;
-//     a whole process about 9 ms of CPU.
+//     ms of CPU in-process for 1024.41 (getrusage; ADR 0015, Consequences),
+//     about two thirds of it anchors.Build and about a tenth the citation
+//     check; a whole process about 9 ms of CPU.
 //   - TextMain (text.go) prints the anchor's own text, verbatim, its
 //     sha256, its children's anchor IDs (the owner's F1 call: never their
 //     text) and every line of its source's meta.yaml as meta.Marshal

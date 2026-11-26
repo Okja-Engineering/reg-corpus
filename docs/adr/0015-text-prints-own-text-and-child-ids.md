@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-26
-- **Decided by:** the owner, 2026-11-26 about 10:23 CST, in chat (answers to the chief of staff's questions), quoted on PR #11 (https://github.com/Okja-Engineering/reg-corpus/pull/11#issuecomment-7198137757): (F1) "Own text + child IDs (Recommended)"; (F2) "All of meta.yaml + sha256 (Recommended)"; (F3) "Exact IDs only (Recommended)"; (F8) "ADR 0015 + acceptance (Recommended)". Each call is only what its option text says (Options considered, below). The rest are agents' choices, not the owner's: the chief of staff's rulings (F4, F5, F6, F7; the step's mandate's assumptions 4, 5 and 9 and its definition of done, which fix the output's form: verbatim, in document order, offline, the plain and JSON shapes; and the round-1 review rulings, §1 of which replaced F6's I2 with I3) and the implementer's choices, each marked below.
+- **Decided by:** the owner, 2026-11-26 about 10:23 CST, in chat (answers to the chief of staff's questions), quoted on PR #11 (https://github.com/Okja-Engineering/reg-corpus/pull/11#issuecomment-7198137757): (F1) "Own text + child IDs (Recommended)"; (F2) "All of meta.yaml + sha256 (Recommended)"; (F3) "Exact IDs only (Recommended)"; (F8) "ADR 0015 + acceptance (Recommended)". Each call is only what its option text says (Options considered, below). The rest are agents' choices, not the owner's: the chief of staff's rulings (F4, F5, F6, F7; the step's mandate's assumptions 1–13 and its definition of done, which fix among other things the output's form: verbatim, in document order, offline, the plain and JSON shapes; and the round-1 and round-2 review rulings, §1 of round 1 replacing F6's I2 with I3) and the implementer's choices, each marked below.
 
 ## Context
 Plan step 7 builds R8's `text` command:
@@ -120,7 +120,8 @@ The owner decided, each call only what its option text says:
    quoted above.
 
 The chief of staff ruled (agents' choices), as the step's mandate drafted
-them:
+them (its assumptions 1–13 and its definition of done; those below are
+the ones a reader of this ADR needs):
 - **F4.** Exit 0 printed. Exit 1: the ID names a source but no anchor in
   it (an unknown label, another case, a section's own ID such as
   `1024-41`); its source's anchors are a later step's (F5); or a stored
@@ -152,7 +153,8 @@ them:
 - **F7 (A).** `ecfr.TextMain` is a thin handler beside `parse`'s; it
   passes the source table, each source's name, `l0.Source` and `Goldens`,
   to `internal/lookup`, which holds the resolver and the printers and
-  imports `internal/l0`, `internal/meta`, `internal/parse`,
+  imports `internal/l0`, `internal/meta`, `internal/parse` (until round 2,
+  whose shared check returns its tree through `internal/anchors`),
   `internal/anchors` and `internal/sink`, never `internal/ecfr`; a test
   proves `go list -deps` of it holds no `net/http`.
 - **The output** (the mandate's assumptions 4, verbatim, 5, offline, and
@@ -168,13 +170,26 @@ them:
   the keys `anchor`, `text`, `sha256`, `children` (an array), `meta_path`
   and `meta` (an object keyed by the `meta.yaml` field names, in schema
   order, absent fields left out, `verified_on` null when null). Every line
-  goes through the sink, one Write per line; `--json` is one Write.
+  goes through the sink, one Write per line; `--json` is one Write, one
+  compact line, `encoding/json` with HTML escaping off (assumption 9).
+- **No lock** (assumption 10). `text` writes nothing, and every writer
+  replaces a whole file by rename, so a file read is never half written;
+  one replaced between two reads differs from what `Build` derives, and is
+  refused.
 
 On review of PR #11 (round 1, head 420c5bc), the chief of staff ruled, from
 its reconciled worklist of four hunters' reports:
 - **§1, I3 replaces F6's I2.** An anchor ID resolves to exactly the own text
   `parse` derives for that label path from the stored raw XML, byte for
-  byte, and the `meta.yaml` printed describes that text. Why: I2's checks
+  byte, and the `meta.yaml` printed describes that text (made exact in
+  round 2, §2: of its fields, `cfr`, `tier`, `role`, `source` and
+  `official` must name the source as the source table does,
+  `source_version_date` must name the one raw file, `sha256_raw` must be
+  its sha256, each of `version_fr_citations` must be cited in its
+  citation note, and `sha256_text` must be what `parse` derives from it;
+  `version_effective_date`, `retrieved_at`, `ecfr_up_to_date_as_of` and
+  `verified_on` are printed as stored, checked for form only, and only
+  `fetch --verify` vouches for `verified_on`). Why: I2's checks
   bound only normalized hashes of the decoded tree, not the label paths
   (the IDs), the tree's shape (the children line), the verbatim bytes
   past normalization or the JSON encoding; so a hand-edited `tree.json`
@@ -193,19 +208,82 @@ its reconciled worklist of four hunters' reports:
   `lookup.ErrNotRoot` (exit 2), so the resolver's errors mean the same to
   every caller; `TextMain` keeps no copy.
 - **§3, exit 0 means the output was written.** The sink keeps its first
-  write error, and `run` turns a stdout write failure into exit 2 with a
-  stderr line, for every command and help.
+  write error (`sink.Writer.Err`), and `run` turns a stdout write failure
+  into exit 2 with a stderr line ("regcorpus: writing stdout: ..."), for
+  every command and help, whatever the command's own code, since its
+  output is not what it says. The tests use a stdout open read-only: Go's
+  runtime opens `/dev/null` on a closed fd 1 at start, so `>&-` can't
+  make a write fail. (What a closed pipe does is round 2's §4, below.)
 - **§4, one JSON line through the sink.** `internal/sink` writes a value as
   one JSON line, through the sink, that decodes to the value; `text
   --json` uses it, so `lookup` no longer knows the sink's escape table.
+  The DEL tests moved with it.
 - **§5, what misses name.** An `interp` segment names plan step 8 only
   under 1024.41 (step 8 slices out only the 41() comments); under 1024.30
   or 1024.31 it is no anchor. A section's own ID, such as `1024-31`, is no
   anchor under any source. The claims about messages are reworded to what
   the messages say (F4, above, and `-h`), not the messages to the claims.
-- The record's gaps (§6 to §8: tests that kill three surviving mutants,
-  `-h` and the usage's exit codes, and this ADR's credits, quotes and
-  links) are fixed with no change of ruling.
+- **§6, test fixtures are built from raw XML.** Tests kill three surviving
+  mutants (sorted children, HTML escaping on, NFC-normalized text), and
+  with §1 their fixtures need raw XML: each `text` fixture is a raw XML
+  file and what `anchors.Build` derives from it; a forgery is a stored
+  file edited after, with its hashes recomputed where the class needs it.
+  So the payload rows of `cmd/regcorpus`'s sink test hold a tab, DEL and a
+  C1 control, characters raw XML can carry: `regcorpus parse`
+  (`anchors.Build`) refuses a line break in a text (LF, CR, U+0085,
+  U+2028, U+2029) and XML holds no other C0 control, so LF, ESC and U+2028
+  can no longer reach `text`'s stdout, and `sink`'s own tests cover them.
+- **§7, the flags are the stdlib's, and said so.** Flags come before the
+  anchor, as `fetch` takes them before sections: `text 1024-41-a --json`
+  is a usage error (two arguments). `--json=false` is taken, the last of
+  two `--json` flags wins, and `-h` and `--help` exit 0: the stdlib
+  `flag` package's behaviour, which `fetch` shares; `-h` says so, rather
+  than refusing it. `-h`'s exit-1 list names a file on the way, not only a
+  symlink, and the usage's exit-2 summary names "names no source" and "not
+  the corpus root".
+- **§8, the record.** This ADR's credits, quotes and links (no change of
+  ruling).
+
+On review of PR #11 (round 2, head a6ba3ec), the chief of staff ruled, from
+its reconciled worklist of the code and record confirms:
+- **§1, `verified_on` vouches for one `sha256_text`.** From the owner's
+  step 6 calls (ADR 0014, F1 "Normalized text (Recommended)", F5 "First
+  matching run (Recommended)"): `verified_on` says govinfo's 2026 edition
+  matched *this* `sha256_text`, so it must never sit beside a
+  `sha256_text` no matching run saw. Whatever writes a `sha256_text` that
+  differs from the stored one sets `verified_on` to `null` in the same
+  write, once, in the one writer; an unchanged `sha256_text` keeps it, so
+  a matching re-parse changes nothing. `parse` reports the reset on its
+  stdout line; `fetch --verify` is unaffected, since it never writes
+  `sha256_text`. A hand-set `verified_on` (a forged date or `null`) can't
+  be checked offline: `-h` and this ADR say it is printed as stored and
+  only `fetch --verify` vouches for it. Why: `parse` (after a raw edit
+  with its hash fixed, or any later parser or normalization change)
+  carried an old date over to new text, and `text` printed it, exit 0.
+- **§2, one function checks a stored source.** `parse`, `fetch --verify`
+  and `text` check a stored source the same way, through one shared,
+  network-free function, in this order: its identity and raw file
+  (`Stored`); no `overrides.yaml`; a build; the raw XML's section is the
+  source's; its citation note (`<CITA>`) cites each of
+  `version_fr_citations`, as `meta set` checks them (ADR 0011); the
+  derived files and `sha256_text` (Stale). `parse` uses its write half,
+  `fetch --verify` and `text` its check half; `lookup`'s copy goes.
+  `fetch --verify`'s output stays byte-identical but where the new checks
+  refuse. Which printed fields are checked and which are printed as
+  stored is said exactly, in `-h`, round 1's §1 above and row 15. Why:
+  `lookup`
+  repeated `--verify`'s sequence and added a section check the other two
+  lacked, so `parse` wrote 1024.30's tree into 1024.41/ with exit 0, and
+  `text`'s advice ("run regcorpus parse") looped.
+- **§3, `sink.JSON` refuses invalid UTF-8.** A value holding a byte that
+  isn't UTF-8 is an error, and nothing is written, rather than a U+FFFD:
+  steps 15 and 20 will reuse `sink.JSON`, and a silent U+FFFD is the
+  defect class `Normalize` already refuses.
+- **§4, what stdout failures do, said exactly, and SIGPIPE not handled.**
+  A write error exits 2; a reader that closes the pipe ends the process by
+  SIGPIPE (141 in a shell), as with any Go program; with `>&-`, Go's
+  runtime writes to `/dev/null`, exit 0.
+- **F5.** `l0.State.Names`, with one caller, is unexported.
 
 The implementer's choices (an agent's), each with its reason:
 - **The resolver is `lookup.Corpus.Anchor`.** A `lookup.Corpus` is the
@@ -228,39 +306,44 @@ The implementer's choices (an agent's), each with its reason:
   `parse` checks the root before a source's goldens); the source; then,
   by the ID alone, before any file is read, the section's own ID (no
   anchor), an `interp` segment (step 8 under 1024.41, else no anchor) and
-  `Pending` (step 9); then the stored files, in the order `fetch --verify`
-  checks them (`l0.Read`, `Stored`, no `overrides.yaml`, `anchors.Build`,
-  `Derived.Stale`), then the raw XML's section; then the anchor in the
-  derived tree. So `1024-99-a-interp-1` names no source (exit 2), and a
-  source whose stored files refuse refuses an unknown ID too.
+  `Pending` (step 9); then the stored files, through `anchors.CheckStored`
+  (round 2, §2: `l0.Read`, `Stored`, no `overrides.yaml`, `anchors.Build`,
+  the raw XML's section, its citation note, `Derived.Stale`); then the
+  anchor in the derived tree. So `1024-99-a-interp-1` names no source
+  (exit 2), and a source whose stored files refuse refuses an unknown ID
+  too.
 - **Which of I2's checks stay (round 1).** One: the derived tree's
   `section` is the source's. I3 doesn't bind the raw XML to the source: a
   section's raw XML with its derived files and hashes stored under another
   source's directory is consistent with itself, so `text` checks the
-  section `anchors.Build` reads from the raw XML. The rest go, since every
+  section `anchors.Build` reads from the raw XML (since round 2, in the
+  shared check, before `Derived.Stale`). The rest go, since every
   file they guarded is now compared byte for byte with what `Build`
   derives: strict decoding, the null-node, empty-path and duplicate-ID
   checks (`parse` refuses repeated labels, so a derived tree's IDs are
   unique), the per-node `sha256` check and the `sha256_text`-only check
   (`Derived.Stale` compares `sha256_text`).
-- **Which refusals say to run `parse`.** A derived file that is missing or
-  not what `Build` derives (`tree.json`, `text.md`, `sha256_text`) says
-  "run regcorpus parse <section> to regenerate them"; a raw XML that
-  `parse` builds nothing from says so, with `parse`'s error. A missing
-  `meta.yaml` says to run `regcorpus fetch`, and a missing raw file to
-  restore it from git; a raw file not `sha256_raw`'s or not alone, an
-  `overrides.yaml`, a file that is not regular, a name in another case and
-  another section's raw XML say what is wrong and name no command, as
-  `fetch --verify` and `parse` say them.
+- **Which refusals name a command (reworded in round 2 to match the
+  messages).** A derived file that is missing or not what `Build` derives
+  (`tree.json`, `text.md`, `sha256_text`) says "run regcorpus parse
+  <section> to regenerate them". A missing `meta.yaml` says to run
+  `regcorpus fetch` first. A missing raw file, and a raw file in another
+  case, say to restore it from git (`git restore` and its path). An
+  `overrides.yaml` says applying overrides isn't built and that `fetch
+  --verify` will list them, which names a command, though not as a
+  remedy. A raw XML that `parse` builds nothing from gives `Build`'s
+  error. A raw file not `sha256_raw`'s or not alone, a file that is not
+  regular, another name in another case, another section's raw XML and an
+  uncited citation say what is wrong and name no command. Since round 2
+  `parse`, `fetch --verify` and `text` give the same message for each
+  (`fetch --verify`'s wording; `text`'s and `--verify`'s stale message
+  differs only in what the caller does with what it derives).
 - **`anchors.Derived.Stale` is the one comparison (round 1).** It is
   `l0.State.Stale` of `tree.json` and `text.md` plus `sha256_text`, and
   `ecfr`'s `fetch --verify` (`storedVersion`) now calls it too, with its
-  messages unchanged. `anchors.Build` stays each caller's, so each words
-  its own refusal. Why: §1 asks for no second copy, and the two readers
-  can't drift.
-- **No lock.** `text` writes nothing, and every writer replaces a whole
-  file by rename, so a file read is never half written; one replaced
-  between two reads differs from what `Build` derives, and is refused.
+  messages unchanged. In round 2 it became step 6 of `anchors.Check`, and
+  `Build` and its refusals moved into the shared check. Why: §1 asks for no
+  second copy, and the readers can't drift.
 - **`meta`'s JSON is `internal/meta`'s.** `meta.JSON` writes the fields
   `meta.Marshal` writes, keyed and ordered as there, each value as its
   type is: a string, `official` a boolean, `version_fr_citations` an array,
@@ -280,33 +363,63 @@ The implementer's choices (an agent's), each with its reason:
   (§3), so a caller checks nothing more. In plain output the sink escapes
   a control character, U+2028 or U+2029 in a text, on its line.
 - **`internal/l0` gains what a reader needs, and nothing is copied.**
-  `State.Names` is the identity check `Stored` makes first, split out (its
-  messages now speak of reading too); `CorpusRoot` is `ecfr`'s `checkRoot`
+  `State.Names` was the identity check `Stored` makes first, split out
+  (its messages now speak of reading too), and is `names`, unexported,
+  since round 2 (F5); `CorpusRoot` is `ecfr`'s `checkRoot`
   moved, which `checkRoot` now calls, and since round 1 its "not the
   corpus root" error wraps `l0.ErrNotRoot`. `State.TreeJSON`, which the
   first resolver read `tree.json` with, is gone in round 1: nothing calls
   it once `text` derives the tree. `ecfr`'s unexported `lookup` is renamed
   `sourceNamed`, since the `internal/lookup` import takes the name.
-- **A stdout that can't be written (round 1, §3).** `sink.Writer` keeps its
-  first write error (`Err`), and `run` returns 2 with "regcorpus: writing
-  stdout: ..." whenever stdout's sink has one, whatever the command's own
-  code, since its output is not what it says. The tests use a stdout open
-  read-only: Go's runtime opens `/dev/null` on a closed fd 1 at start, so
-  `>&-` can't make a write fail. A broken pipe still ends the process by
-  SIGPIPE, as before.
-- **Test fixtures are built from raw XML (round 1).** Each `text` fixture
-  is a raw XML file and what `anchors.Build` derives from it; a forgery is
-  a stored file edited after, with its hashes recomputed where the class
-  needs it. So the payload rows of `cmd/regcorpus`'s sink test hold a tab,
-  DEL and a C1 control, characters raw XML can carry: `regcorpus parse`
-  (`anchors.Build`) refuses a line break in a text (LF, CR, U+0085,
-  U+2028, U+2029) and XML holds no other C0 control, so LF, ESC and U+2028
-  can no longer reach `text`'s stdout, and `sink`'s own tests cover them.
-- **Flags before the anchor**, as `fetch` takes them before sections:
-  `text 1024-41-a --json` is a usage error (two arguments). `--json=false`
-  is taken, the last of two `--json` flags wins, and `-h` and `--help`
-  exit 0: the stdlib `flag` package's behaviour, which `fetch` shares and
-  `-h` says since round 1 (§7).
+
+The implementer's choices in round 2:
+- **The reset is `l0.Update`'s (§1).** After the command's `set` and
+  before `meta.yaml` is rendered, `Update` sets `verified_on` to `null`
+  when the `sha256_text` it is about to write differs from the stored one
+  and `meta.yaml` has a `verified_on`; an absent one stays absent (its
+  form, the spec's schema, has no third value to give it), and a date
+  `set` itself wrote beside a new `sha256_text` is nulled too. Why: it is
+  the one writer of `meta.yaml` (ADR 0010), so no caller can write a new
+  `sha256_text` without it, and `meta set` and `fetch --verify`, which
+  never change `sha256_text`, are untouched. `parse`'s `meta.yaml` line
+  gives `sha256_text` and, when there is one, `verified_on`, from the
+  bytes written (`anchors.Written.MetaYAML`).
+- **The shared check is `internal/anchors`' (§2).** `derive` (steps 2 to
+  5: overrides, `Build`, section, citations) is `anchors.Write`'s, inside
+  `l0.Update` after its `Stored` check (step 1); `Check` is `derive` then
+  `Derived.Stale` (step 6), which `fetch --verify` calls inside its
+  `l0.Update`; `CheckStored` is `l0.Read`, `Stored`, then `Check`, which
+  `lookup` calls with no lock. `Check` takes a phrase saying what its
+  caller does only with what it derives again, so `--verify`'s stale
+  message is byte-identical and `text`'s says "regcorpus text prints only
+  what it derives again". Why: `internal/anchors` already holds `Build`,
+  `Write` and `Derived.Stale`, and imports `internal/l0`; `internal/l0`
+  can't import `internal/anchors`.
+- **`l0.Source` gains `Section` and `Name`.** `Section` is the section its
+  raw XML must hold (the root's `N`, the table's `Identifier`), and `Name`
+  the table's name, which the stale message tells a person to run `parse`
+  with; `internal/l0` reads neither. Why: the check needs both, and
+  `fetch --verify` and `parse` pass an `l0.Source`, not the table's row.
+- **The citation check moved, unchanged.** `meta set`'s
+  `version_fr_citations` check (ADR 0011) is `anchors.Cited`, moved from
+  `internal/ecfr` with its helpers, and `meta set` calls it. Why: the
+  shared check needs it, and `internal/anchors` can't import
+  `internal/ecfr`.
+- **`sink.JSON` marshals through `encoding/json/v2` (§3).** It uses Go's
+  `encoding/json/v2` with the v1 options (`json.DefaultOptionsV1`), HTML
+  escaping off and `jsontext.AllowInvalidUTF8(false)`. Why: in Go 1.27
+  `encoding/json`'s `Marshal` writes an invalid byte as U+FFFD with no
+  error, and a `json.RawMessage` passes it through, so a scan of the
+  output can't tell a replaced byte from a real U+FFFD; v2 refuses it in
+  a string, a map key, a raw value and a marshaler's text alike, and with
+  the v1 options the line is otherwise as `encoding/json` wrote it, which
+  `sink`'s and `lookup`'s existing tests pin.
+- **The stdout claims say "before it writes" (§4).** Measured: a reader
+  that closes the pipe before `regcorpus` writes gives 141 (ten of ten
+  runs), but one that closes it 50 ms later, reading nothing, gives 0
+  (ten of ten), since `text`'s output fits in the pipe's buffer; so `-h`,
+  the usage and row 15 say "a reader that closes the pipe before it
+  writes".
 
 ## Spec changes
 - `docs/03-spec.md`:
@@ -314,8 +427,19 @@ The implementer's choices (an agent's), each with its reason:
     relative to `docs/`):
 
     ```
-    | 15 | What does `regcorpus text` print, and which anchor forms does it read? | One anchor's own text, verbatim, never normalized or wrapped; its `sha256`; its children's anchor IDs in document order, never their text; and every field of its source's `meta.yaml` as stored (`--json`: the same, as one JSON object). It reads anchor IDs only, matched exactly and case-sensitively, and resolves one only to the own text `regcorpus parse` derives for it from the source's stored raw XML: offline, it reads the source's `meta.yaml`, raw XML, `tree.json` and `text.md` and derives them again as `fetch --verify` does, so it prints nothing unless the raw XML is `sha256_raw`'s and `tree.json`, `text.md` and `sha256_text` are what it derives. A miss (among them a section's own ID, and an `interp` segment under 1024.30 or 1024.31), an anchor a later plan step builds (1024.30's and 1024.31's, step 9; Supplement I's comments on 1024.41, step 8) and a stored file that refuses exit 1; usage, a string that names no source, not the corpus root and a stdout that can't be written exit 2 (the owner's calls: the children's IDs, all of `meta.yaml`, exact IDs and the acceptance item; the output's form (verbatim, document order, offline, the plain and JSON shapes), the exit codes, the refusals, the checks, deriving the source again (round 1) and where the code lives: the chief of staff's rulings). [ADR 0015](adr/0015-text-prints-own-text-and-child-ids.md) |
+    | 15 | What does `regcorpus text` print, and which anchor forms does it read? | One anchor's own text, verbatim, never normalized or wrapped; its `sha256`; its children's anchor IDs in document order, never their text; and every field of its source's `meta.yaml` as stored (`--json`: the same, as one JSON object). It reads anchor IDs only, matched exactly and case-sensitively, and resolves one only to the own text `regcorpus parse` derives for it from the source's stored raw XML: offline, it reads the source's `meta.yaml`, raw XML, `tree.json` and `text.md` and checks them as `regcorpus parse` and `fetch --verify` do, through one check, deriving them again, so it prints nothing unless `cfr`, `tier`, `role`, `source` and `official` name the source, `source_version_date` names the one raw file and `sha256_raw` is its sha256, there is no `overrides.yaml`, the raw XML builds and is the source's section, its citation note cites each of `version_fr_citations`, and `tree.json`, `text.md` and `sha256_text` are what it derives. `version_effective_date`, `retrieved_at`, `ecfr_up_to_date_as_of` and `verified_on` are printed as stored, checked for form only: only `fetch --verify` vouches for `verified_on`, which a write of a new `sha256_text` sets to `null` (decision 10). A miss (among them a section's own ID, and an `interp` segment under 1024.30 or 1024.31), an anchor a later plan step builds (1024.30's and 1024.31's, step 9; Supplement I's comments on 1024.41, step 8) and a stored file that refuses exit 1; usage, a string that names no source, not the corpus root and a write to stdout that fails exit 2; a reader that closes the pipe before it writes ends it by SIGPIPE, and a stdout closed with `>&-` is `/dev/null` to Go's runtime, so that run exits 0 (the owner's calls: the children's IDs, all of `meta.yaml` and the node's `sha256`, exact IDs and the acceptance item; the output's form (verbatim, document order, offline, the plain and JSON shapes), the exit codes, the refusals, the checks, deriving the source again (round 1), the one check, the fields printed as stored, `verified_on`'s reset and what a closed stdout does (round 2) and where the code lives: the chief of staff's rulings). [ADR 0015](adr/0015-text-prints-own-text-and-child-ids.md) |
     ```
+  - Decisions-table row 10 (ADR 0010's), its answer: "…, and each plan
+    step sets only its own fields through it, keeping the rest.
+    `internal/l0` is the writer …" → "…, and each plan step sets only its
+    own fields through it, keeping the rest, but a write of a
+    `sha256_text` other than the stored one sets `verified_on`, if present,
+    to `null` in the same write (the chief of staff's ruling, ADR 0015).
+    `internal/l0` is the writer …" (round 2, §1).
+  - L0 `meta.yaml`, the `verified_on` line's comment: "…; null on
+    mismatch, the diff in the saved output" → "…; null on mismatch, the
+    diff in the saved output, and when a new sha256_text is written
+    (decision 10)" (round 2, §1).
   - R8: "- `regcorpus text <anchor>` prints one anchor's text and its
     source metadata." → "- `regcorpus text [--json] <anchor>` prints one
     anchor's own text, verbatim, its `sha256`, its children's anchor IDs
@@ -334,6 +458,11 @@ The implementer's choices (an agent's), each with its reason:
     parse" → "…; fetch (--verify, --latest), meta set, parse and text's
     handler"; `internal/lookup/` "show, text, topics" → "show, text,
     topics; the anchor resolver (ADR 0015)".
+  - Step 5: "   - Set `sha256_text` in `meta.yaml` through `internal/l0`,
+    keeping the other fields (ADR 0010)." → "   - Set `sha256_text` in
+    `meta.yaml` through `internal/l0`, keeping the other fields but
+    `verified_on`, which a new `sha256_text` sets to `null` (ADRs 0010 and
+    0015)." (round 2, §1).
   - Step 7: "7. `regcorpus text <anchor>`." → "7. `regcorpus text [--json]
     <anchor>` (ADR 0015): one anchor's own text, verbatim, its `sha256`,
     its children's anchor IDs and its source's `meta.yaml`, offline, from
@@ -347,16 +476,28 @@ The implementer's choices (an agent's), each with its reason:
     cell "…; the unknown term exits non-zero" gains "; the anchor's own
     text and its source metadata print; the unknown anchor exits
     non-zero".
+- `stages/01-fetch-parse/CONTRACT.md`, Outputs, the paragraph on `regcorpus
+  parse`: "nothing written) until plan step 9." → "nothing written) until
+  plan step 9. A new `sha256_text` sets `verified_on` to `null`\n(ADR
+  0015)." (round 2, §1; `\n` is the line break).
 - `docs/adr/README.md`, the index, gains the line "| [0015](0015-text-prints-own-text-and-child-ids.md) | `regcorpus text` prints one anchor's own text, its children's IDs and its source's `meta.yaml` | Accepted |".
+- Amended lines (round 2), each added to the header, below any there:
+  - ADR 0010: "- **Amended:** 2026-11-26 by ADR 0015. The Decision's \"keeping the fields it didn't set; each plan step sets only its own fields through it\", and in its Spec changes row 10's \"each plan step sets only its own fields through it, keeping the rest.\" and the plan step 5 line's \"keeping the other fields (ADR 0010)\", describe the writer before PR #11's round 2: since then `l0.Update` sets `verified_on`, if `meta.yaml` has one, to `null` in the same write when the `sha256_text` it writes differs from the stored one, whatever the step set (the chief of staff's ruling, from ADR 0014's F1 and F5). The owner's call, option 1's text, is quoted as given."
+  - ADR 0013: "- **Amended:** 2026-11-26 by ADR 0015. The Decision's `regcorpus parse` paragraph, \"writes `tree.json` and `text.md` and sets `sha256_text`\" and its list of what exits 1, describes `parse` before PR #11's round 2: since then a new `sha256_text` also sets `verified_on`, if present, to `null` in the same write, and `parse` also refuses (exit 1, nothing written) raw XML of another section and a `version_fr_citations` its citation note doesn't cite, through the one check of a stored source it shares with `fetch --verify` and `text` (`internal/anchors`)."
+  - ADR 0014: "- **Amended:** 2026-11-26 by ADR 0015. The Decision's \"`l0.State.Stale` is now the one comparison of a source's derived files, for `parse`'s writes and `--verify`'s refusal\" describes plan step 6: since PR #11 the one comparison is `anchors.Derived.Stale`, which wraps `l0.State.Stale` and adds `sha256_text`, and since its round 2 `--verify`'s check of what is stored is `anchors.Check`, the one check of a stored source `regcorpus parse` and `text` make too, which also refuses raw XML of another section and a `version_fr_citations` its citation note doesn't cite; over the package's fakes its output is otherwise byte-identical. The `verified_on` line its Spec changes give the spec's `meta.yaml`, \"…; null on mismatch, the diff in the saved output\", has since gained \", and when a new sha256_text is written (decision 10)\": a write of a new `sha256_text` sets `verified_on` to `null` (the chief of staff's ruling in ADR 0015, from this ADR's F1 and F5)."
 - Package docs: `internal/lookup/doc.go` says what is built;
   `internal/ecfr/doc.go` (its header names `text`, R8, plan step 7 and
   `textcmd.go`), `internal/l0/doc.go`, `internal/meta/doc.go`,
   `internal/anchors/doc.go` and `internal/sink/doc.go` name `text`'s
-  handler and the source table's `Comments`, `Names`, `CorpusRoot` and
-  `ErrNotRoot`, `JSON`, `Derived.Stale`, and `Writer.Err` and `sink.JSON`.
-- No other lines. The intent and the stage contracts say nothing about
-  `text`; AGENTS.md's step 7 row ("`regcorpus text <anchor>` | agent |
-  R8") stays true, and `./regcorpus help` lists the command.
+  handler and the source table's `Comments`, `Names` (since round 2
+  `names`), `CorpusRoot` and `ErrNotRoot`, `JSON`, `Derived.Stale`, and
+  `Writer.Err` and `sink.JSON`; in round 2 they name the one check
+  (`anchors.Check`, `CheckStored`, `Cited`), `l0.Update`'s reset and
+  `sink.JSON`'s refusal.
+- No other lines. The intent says nothing about `text`, and the stage
+  contracts nothing but stage 01's line above; AGENTS.md's step 7 row
+  ("`regcorpus text <anchor>` | agent | R8") stays true, and
+  `./regcorpus help` lists the command.
 
 ## Consequences
 - A lookup is walkable: from `1024-41-b-2`, `children:` names
@@ -380,15 +521,44 @@ The implementer's choices (an agent's), each with its reason:
   (step 13), `inventory --init` (step 14), `show` (step 15) and `verify`
   (step 19). Each gets an anchor's text only as `parse` derives it from
   the stored raw XML (round 1, §1).
-- A call costs about 5 ms in-process for 1024.41 (about half of it
-  `anchors.Build`), where reading `tree.json` alone (I2) cost about 2 ms;
-  a process's wall time, about 10 to 15 ms, is mostly its start either way.
-- A hand edit to `tree.json`, `text.md` or `sha256_text`, or a raw XML
-  edited without them, makes every anchor of that source refuse until
-  `regcorpus parse` regenerates them (or `fetch` stores a new version);
-  `text` never prints around the stored files.
+- What a call costs, in CPU time (getrusage, user plus system; replacing
+  round 1's "about 5 ms, about half of it `anchors.Build`", which no
+  measurement on file backed). In-process, `textMain` on
+  `1024-41-b-2-i-B` over 2,000 calls after 20 warm-up calls: 3.9 to 4.25
+  ms a call since round 2 (four runs), of which `anchors.Build` is 2.6 to
+  2.7 ms (63 to 68%) and `anchors.Cited` 0.44 to 0.49 ms (10 to 12%);
+  3.3 to 3.6 ms at round 1's head `a6ba3ec` (four runs), `Build` 73 to
+  81%. A whole process (`RUSAGE_CHILDREN` over 300 runs of the built
+  binary): about 8.7 to 8.9 ms of CPU since round 2, 8.0 to 8.1 ms at
+  `a6ba3ec`; its wall time 15 to 20 ms. Measured on an Apple M5 Pro under
+  a load average of 20 to 50, which inflates each figure; the code
+  confirm measured 2.8 ms a call at `a6ba3ec` and 1.0 ms with I2, `Build`
+  about 75 to 80% of a call.
+- A hand edit to `tree.json`, `text.md` or `sha256_text` makes every
+  anchor of that source refuse until `regcorpus parse` regenerates them.
+  A raw XML edited without its `sha256_raw` makes every command that
+  reads the source refuse, `parse` too, which regenerates derived files
+  only: the recovery is to restore the raw file (`git restore`), or
+  `fetch` storing a new version. `text` never prints around the stored
+  files.
 - An `overrides.yaml` makes `text` refuse, as `parse` and `fetch --verify`
   do, until applying overrides is built (R1a).
+- Since round 2, `parse`, `fetch --verify` and `text` refuse the same
+  stored states with the same messages, through one check; `parse` no
+  longer writes another section's tree into a source, and a
+  `version_fr_citations` edited by hand is refused wherever the source is
+  checked, not only by `meta set`. `fetch --verify` over the package's
+  fakes (the code confirm's 14 cases, each with `verified_on` absent,
+  null and a date) prints byte for byte what it printed at `a6ba3ec`.
+- Since round 2, a `parse` that writes a new `sha256_text` leaves
+  `verified_on: null` until `fetch --verify` matches govinfo again; a
+  parse that changes nothing keeps the date. A `verified_on` set by hand
+  can't be checked offline: `text` prints it as stored, and `-h` says only
+  `fetch --verify` vouches for it.
+- `sink.JSON` depends on `encoding/json/v2` and `encoding/json/jsontext`,
+  in the standard library of Go 1.27, the version `go.mod` names (and CI
+  installs), where Go's `jsonv2` experiment is on by default; built with
+  `GOEXPERIMENT=nojsonv2`, `internal/sink` doesn't compile.
 - Deferred by the chief of staff (round 1), no change: in plain output a
   text holding a backslash sequence and one holding the control character
   the sink escapes to that sequence print alike. That is the sink's design
@@ -400,8 +570,10 @@ The implementer's choices (an agent's), each with its reason:
 
 ## Requirement IDs
 R8 (lookup; its acceptance item); spec "Definitions" (Anchor, Own text);
-decisions 6 (CLI only), 10 (`internal/meta` owns `meta.yaml`'s schema),
-13 (own text, the join, what the hashes cover) and 15.
+decisions 6 (CLI only), 10 (`internal/meta` owns `meta.yaml`'s schema;
+since round 2, the writer's `verified_on` reset), 11 (the citation check
+the shared check makes), 13 (own text, the join, what the hashes cover),
+14 (what `verified_on` vouches for) and 15.
 
 ## Links
 - This ADR's PR, PR #11 (https://github.com/Okja-Engineering/reg-corpus/pull/11),
@@ -411,8 +583,12 @@ decisions 6 (CLI only), 10 (`internal/meta` owns `meta.yaml`'s schema),
   (`internal/lookup`, `ecfr`'s `TextMain`, `meta.JSON` and `l0`'s
   `Names`, `TreeJSON` and `CorpusRoot`; green); `420c5bc` (this ADR and
   its amendments, record); review round 1: `36c60e4` (the tests for the
-  reconciled worklist, red), `f04c5ec` (its fixes, green), and the commit
-  that records round 1 here and in the spec.
+  reconciled worklist, red), `f04c5ec` (its fixes, green), `a6ba3ec`
+  (round 1 recorded here and in the spec, record); review round 2:
+  `b6439d0` (the tests for its worklist, red), `af45cad` (its fixes:
+  `l0.Update`'s reset, the one check in `internal/anchors`, `sink.JSON`'s
+  refusal, the stdout claims; green), and the commit that records round 2
+  here, in the spec, the plan, stage 01 and ADRs 0010, 0013 and 0014.
 - Files:
   - Code: `internal/lookup/anchor.go` and `text.go` (new),
     `internal/ecfr/textcmd.go` (new), `internal/ecfr/fetch.go`
@@ -421,16 +597,31 @@ decisions 6 (CLI only), 10 (`internal/meta` owns `meta.yaml`'s schema),
     `internal/l0/source.go`, `internal/meta/meta.go`,
     `cmd/regcorpus/main.go`; in round 1, `internal/anchors/write.go`
     (`Derived.Stale`), `internal/ecfr/verify.go` (calls it) and
-    `internal/sink/sink.go` (`Writer.Err`, `JSON`).
+    `internal/sink/sink.go` (`Writer.Err`, `JSON`); in round 2,
+    `internal/anchors/check.go` and `cited.go` (new; `Cited` moved from
+    `internal/ecfr/metaset.go`), `internal/anchors/write.go`,
+    `internal/l0/source.go` (`Update`'s reset, `Source.Section` and
+    `Name`, `names`), `internal/ecfr/verify.go`, `parsecmd.go`,
+    `metaset.go`, `sources.go`, `fetch.go` (`-h`) and `textcmd.go`,
+    `internal/lookup/anchor.go` and `text.go`, `internal/sink/sink.go`
+    and `cmd/regcorpus/main.go`.
   - Tests: `internal/lookup/text_test.go`, `internal/ecfr/textcmd_test.go`,
     `internal/l0/read_test.go` (new), `internal/meta/meta_test.go`,
     `internal/ecfr/client_test.go` and `granule_test.go` (`sourceNamed`),
     `cmd/regcorpus/main_test.go`; in round 1,
-    `internal/anchors/write_test.go` and `internal/sink/sink_test.go`.
+    `internal/anchors/write_test.go` and `internal/sink/sink_test.go`; in
+    round 2, `internal/ecfr/stored_test.go` (new),
+    `internal/l0/update_test.go`, `internal/ecfr/parsecmd_test.go`,
+    `parsecmd_darwin_test.go`, `store_unix_test.go` and `verify_test.go`,
+    and again `internal/lookup/text_test.go`,
+    `internal/anchors/write_test.go`, `internal/l0/read_test.go`,
+    `internal/sink/sink_test.go` and `cmd/regcorpus/main_test.go`.
   - Package docs: `internal/lookup/doc.go`, `internal/ecfr/doc.go`,
     `internal/l0/doc.go`, `internal/meta/doc.go`; in round 1,
-    `internal/anchors/doc.go` and `internal/sink/doc.go`.
+    `internal/anchors/doc.go` and `internal/sink/doc.go` (each again in
+    round 2, but `internal/meta/doc.go`).
   - Spec docs: `docs/03-spec.md`, `docs/04-plan.md`, `docs/adr/README.md`
-    and this ADR.
+    and this ADR; in round 2, `stages/01-fetch-parse/CONTRACT.md` and
+    ADRs 0010, 0013 and 0014 (their Amended lines).
 - ADR 0013, which fixed own text, the per-node `sha256`, `sha256_text` and
   `anchors.ID`; ADR 0010, the `meta.yaml` schema `meta.JSON` renders.
