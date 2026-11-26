@@ -17,8 +17,8 @@ import (
 )
 
 var (
-	src41 = l0.Source{Dir: dir41, CFR: "12 CFR 1024.41", Tier: meta.TierLaw, Role: meta.RoleInventoried}
-	src31 = l0.Source{Dir: dir31, CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly}
+	src41 = l0.Source{Dir: dir41, CFR: "12 CFR 1024.41", Tier: meta.TierLaw, Role: meta.RoleInventoried, Section: "1024.41", Name: "1024.41"}
+	src31 = l0.Source{Dir: dir31, CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.31", Name: "1024.31"}
 )
 
 // stored makes a corpus root holding the committed raw XML and meta.yaml of
@@ -72,16 +72,21 @@ func get(t *testing.T, root, slash string) (string, bool) {
 
 // TestWriteDerivesThenChangesNothing: the first run writes tree.json and
 // text.md as Build makes them and adds exactly one line to meta.yaml,
-// sha256_text, after sha256_raw; a second run changes nothing.
+// sha256_text, after sha256_raw, and, since that is a new sha256_text, sets
+// the verified_on it kept to null (round 2 of PR #11, §1); it returns that
+// meta.yaml. A second run changes nothing, and returns the same.
 func TestWriteDerivesThenChangesNothing(t *testing.T) {
 	root, before := stored(t, dir41, raw41)
+	if !strings.Contains(string(before), "\nverified_on: \"") {
+		t.Fatalf("the committed meta.yaml has no verified_on date:\n%s", before)
+	}
 	d := build41(t)
 	w, err := anchors.Write(root, src41)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (anchors.Written{Wrote: l0.Wrote{Tree: true, Text: true, Meta: true}, SHA256Text: d.SHA256Text}); w != want {
-		t.Errorf("first run: %+v, want %+v", w, want)
+	if want := (l0.Wrote{Tree: true, Text: true, Meta: true}); w.Wrote != want {
+		t.Errorf("first run: %+v, want %+v", w.Wrote, want)
 	}
 	if got, _ := get(t, root, tree41); got != string(d.TreeJSON) {
 		t.Errorf("tree.json is not Build's")
@@ -89,17 +94,26 @@ func TestWriteDerivesThenChangesNothing(t *testing.T) {
 	if got, _ := get(t, root, text41); got != string(d.TextMD) {
 		t.Errorf("text.md is not Build's")
 	}
-	wantMeta := string(before) + "sha256_text: \"" + string(d.SHA256Text) + "\"\n"
-	if got, _ := get(t, root, meta41); got != wantMeta {
-		t.Errorf("meta.yaml =\n%s\nwant\n%s", got, wantMeta)
+	m, err := meta.Parse(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.VerifiedOn = &meta.NullDate{}
+	nulled, err := meta.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMeta := string(nulled) + "sha256_text: \"" + string(d.SHA256Text) + "\"\n"
+	if got, _ := get(t, root, meta41); got != wantMeta || string(w.MetaYAML) != wantMeta {
+		t.Errorf("meta.yaml =\n%s\nreturned\n%s\nwant\n%s", got, w.MetaYAML, wantMeta)
 	}
 
 	w, err = anchors.Write(root, src41)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (anchors.Written{SHA256Text: d.SHA256Text}); w != want {
-		t.Errorf("second run: %+v, want %+v (nothing changed)", w, want)
+	if w.Wrote != (l0.Wrote{}) || string(w.MetaYAML) != wantMeta {
+		t.Errorf("second run: %+v, %s; want nothing written, and\n%s", w.Wrote, w.MetaYAML, wantMeta)
 	}
 	if got, _ := get(t, root, meta41); got != wantMeta {
 		t.Errorf("second run changed meta.yaml")
@@ -152,13 +166,13 @@ func TestWriteReplacesOnlyWhatDiffers(t *testing.T) {
 	d := build41(t)
 	put(t, root, tree41, []byte("{}\n"))
 	w, err := anchors.Write(root, src41)
-	if want := (anchors.Written{Wrote: l0.Wrote{Tree: true}, SHA256Text: d.SHA256Text}); err != nil || w != want {
-		t.Errorf("stale tree.json: %+v, %v; want %+v", w, err, want)
+	if want := (l0.Wrote{Tree: true}); err != nil || w.Wrote != want {
+		t.Errorf("stale tree.json: %+v, %v; want %+v", w.Wrote, err, want)
 	}
 	put(t, root, text41, []byte("stale\n"))
 	w, err = anchors.Write(root, src41)
-	if want := (anchors.Written{Wrote: l0.Wrote{Text: true}, SHA256Text: d.SHA256Text}); err != nil || w != want {
-		t.Errorf("stale text.md: %+v, %v; want %+v", w, err, want)
+	if want := (l0.Wrote{Text: true}); err != nil || w.Wrote != want {
+		t.Errorf("stale text.md: %+v, %v; want %+v", w.Wrote, err, want)
 	}
 	if got, _ := get(t, root, text41); got != string(d.TextMD) {
 		t.Errorf("text.md was not replaced")

@@ -21,7 +21,10 @@
 //   - A value printed as JSON (`regcorpus text --json`; plan step 7, ADR
 //     0015) is written by JSON: one line, in one Write, that through a
 //     Writer is valid JSON decoding to the value, nothing HTML-escaped
-//     (round 1 of PR #11, §4).
+//     (round 1 of PR #11, §4). A value holding bytes that aren't UTF-8 (a
+//     string, a map key, a json.RawMessage or a MarshalText result) is
+//     refused with an error and nothing is written, never replaced by
+//     U+FFFD (round 2 of PR #11, §3).
 //   - A Writer keeps the first error its stream gave (Err), so a line a
 //     call site wrote without looking at the error is still known to be
 //     lost: cmd/regcorpus exits 2 when stdout's Writer has one, for every

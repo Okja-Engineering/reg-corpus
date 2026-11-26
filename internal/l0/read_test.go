@@ -1,5 +1,5 @@
 // What a reader of a stored source checks too (plan step 7, ADR 0015): that
-// its meta.yaml names the source (Names, the check Stored makes first) and
+// its meta.yaml names the source (names, the check Stored makes first) and
 // the corpus root (CorpusRoot). Offline.
 package l0
 
@@ -13,19 +13,19 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/meta"
 )
 
-// TestNamesRefusesAMissingOrForeignMetaYAML: Names is a *Conflict when the
+// TestNamesRefusesAMissingOrForeignMetaYAML: names is a *Conflict when the
 // source has no meta.yaml (run regcorpus fetch first) or one that names
 // another source, in any identity field; a meta.yaml that names the source
 // passes.
 func TestNamesRefusesAMissingOrForeignMetaYAML(t *testing.T) {
 	var c *Conflict
-	if err := (State{}).Names(testSrc); !errors.As(err, &c) ||
+	if err := (State{}).names(testSrc); !errors.As(err, &c) ||
 		!strings.Contains(err.Error(), testSrc.MetaPath()+" does not exist") || !strings.Contains(err.Error(), "run regcorpus fetch first") {
-		t.Errorf("Names with no meta.yaml: %v; want a conflict saying it does not exist and to run regcorpus fetch first", err)
+		t.Errorf("names with no meta.yaml: %v; want a conflict saying it does not exist and to run regcorpus fetch first", err)
 	}
 	m := testSrc.Identity()
-	if err := (State{Meta: &m}).Names(testSrc); err != nil {
-		t.Errorf("Names of its own meta.yaml: %v", err)
+	if err := (State{Meta: &m}).names(testSrc); err != nil {
+		t.Errorf("names of its own meta.yaml: %v", err)
 	}
 	for _, tc := range []struct {
 		name string
@@ -40,8 +40,8 @@ func TestNamesRefusesAMissingOrForeignMetaYAML(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := testSrc.Identity()
 			tc.set(&m)
-			if err := (State{Meta: &m}).Names(testSrc); !errors.As(err, &c) || !strings.Contains(err.Error(), "another source") {
-				t.Errorf("Names: %v; want a conflict naming another source", err)
+			if err := (State{Meta: &m}).names(testSrc); !errors.As(err, &c) || !strings.Contains(err.Error(), "another source") {
+				t.Errorf("names: %v; want a conflict naming another source", err)
 			}
 		})
 	}

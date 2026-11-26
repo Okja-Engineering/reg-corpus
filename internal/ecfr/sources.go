@@ -124,10 +124,11 @@ func (s Source) query() url.Values {
 // dir is s's source directory, by slash path from the corpus root.
 func (s Source) dir() string { return path.Join(sourcesDir, s.Dir) }
 
-// stored is s as internal/l0 reads and writes it: its directory, and the
-// cfr, tier and role its meta.yaml must name.
+// stored is s as internal/l0 reads and writes it: its directory, the cfr,
+// tier and role its meta.yaml must name, the section its raw XML must be
+// (its Identifier, the root's N), and its name.
 func (s Source) stored() l0.Source {
-	return l0.Source{Dir: s.dir(), CFR: s.CFR, Tier: s.Tier, Role: s.Role}
+	return l0.Source{Dir: s.dir(), CFR: s.CFR, Tier: s.Tier, Role: s.Role, Section: s.Identifier, Name: s.Name}
 }
 
 // root is the root element of s's full XML. A kind with no entry in kindRoots

@@ -130,7 +130,9 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 		"2 anything that stops the command (usage, network, eCFR, govinfo,",
 		"an anchor text can't print (no such anchor, or one a later plan step builds)",
 		"an argument that names no source, not the corpus root,",
-		"a stdout that can't be written",
+		// Round 2 of PR #11, §4: the stdout claims as they are.
+		"or a write to stdout that fails, whatever the command's own code)",
+		"regcorpus handles no signal: a reader that closes the pipe before it writes ends it by SIGPIPE (141 in a shell), and a stdout closed with >&- is /dev/null to Go's runtime (exit 0)",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("usage lacks %q", want)

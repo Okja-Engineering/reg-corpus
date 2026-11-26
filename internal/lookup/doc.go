@@ -17,17 +17,21 @@
 //     starts with and a "-"; a section's own ID is no anchor, and an
 //     "interp" segment is plan step 8's under 1024.41 and no anchor under a
 //     section Supplement I's slice has no comments on (Source.Comments);
-//     then it derives the source again as fetch --verify's first check does
-//     (ADR 0014): l0.Read and l0.State.Stored (meta.yaml names the source;
-//     raw/ holds exactly the raw file, with sha256_raw's bytes), no
-//     overrides.yaml, anchors.Build of the raw XML, and anchors.Derived.Stale
-//     (tree.json, text.md and sha256_text are Build's), the raw XML being
-//     the source's section; then it finds the node in the derived tree. Its
+//     then it checks the source through anchors.CheckStored, the one check
+//     regcorpus parse and fetch --verify make too (round 2 of PR #11, §2):
+//     l0.Read and l0.State.Stored (meta.yaml names the source; raw/ holds
+//     exactly the raw file, with sha256_raw's bytes), no overrides.yaml,
+//     anchors.Build of the raw XML, the raw XML the source's section, its
+//     citation note citing each of version_fr_citations, and
+//     anchors.Derived.Stale (tree.json, text.md and sha256_text are
+//     Build's); then it finds the node in the derived tree. Its
 //     errors are typed (ErrNotRoot, ErrNoSource, ErrNotBuilt, ErrNoAnchor;
 //     errors.Is), a stored file's refusal an *l0.Conflict, so C6's quote
 //     matching (plan step 13), inventory --init (14), show (15) and verify
-//     (19) can resolve anchors with the same meaning. A call takes about 5 ms
-//     for 1024.41, about half of it anchors.Build.
+//     (19) can resolve anchors with the same meaning. A call takes about 4
+//     ms of CPU in-process for 1024.41 (getrusage, round 2 of PR #11), about
+//     two thirds of it anchors.Build and about an eighth the citation check;
+//     a whole process about 9 ms of CPU.
 //   - TextMain (text.go) prints the anchor's own text, verbatim, its
 //     sha256, its children's anchor IDs (the owner's F1 call: never their
 //     text) and every line of its source's meta.yaml as meta.Marshal

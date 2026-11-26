@@ -5,7 +5,8 @@
 // step 3), parse (internal/anchors: tree.json, text.md and sha256_text,
 // plan step 5) and fetch --verify (verified_on, plan step 6, ADR 0014),
 // which compares tree.json and text.md with what is derived from the raw
-// XML again through State.Stale, the comparison Update's writes make, and
+// XML again through State.Stale (anchors.Check), the comparison Update's
+// writes make, and
 // then keeps the govinfo granule it compared under .cache/govinfo/
 // (StoreOnce), a git-ignored cache. It imports only internal/meta.
 //
@@ -31,12 +32,14 @@
 //     case, whatever it is. Stored is the check every writer of a meta.yaml
 //     makes before writing anything: the meta.yaml names the source as the
 //     source table does (cfr, tier, role, source, official;
-//     Source.Identity; State.Names), and raw/ holds exactly
+//     Source.Identity), and raw/ holds exactly
 //     raw/<source_version_date>.xml, a regular file with sha256_raw's bytes.
 //     A reader makes Stored's check too (`regcorpus text`, internal/lookup,
-//     plan step 7, ADR 0015), then compares the derived files with what it
-//     derives from the raw XML Stored returned (State.Stale, through
-//     anchors.Derived.Stale), taking no lock: writers replace whole files.
+//     plan step 7, ADR 0015), then internal/anchors' check of the raw XML
+//     Stored returned (anchors.CheckStored: no overrides.yaml, it builds,
+//     it is Source.Section's, it cites version_fr_citations, and the
+//     derived files are what it derives, State.Stale), taking no lock:
+//     writers replace whole files.
 //     CorpusRoot is the one check that a root is the corpus root (a real
 //     sources/ecfr/title-12/; without it ErrNotRoot), which internal/ecfr's
 //     commands and internal/lookup's share.
@@ -45,7 +48,10 @@
 //     (flock(2) on its directory, so one Update per source at a time, across
 //     processes), it reads, checks (Stored), lets the caller set its fields
 //     and return the derived files' bytes, built from the raw XML Stored
-//     checked, then checks that each derived file is missing or a regular
+//     checked, sets verified_on, if present, to null when the caller set
+//     another sha256_text than the stored one (verified_on vouches for one
+//     sha256_text: round 2 of PR #11, §1, from the owner's step 6 calls F1
+//     and F5), then checks that each derived file is missing or a regular
 //     file before writing any, and replaces each file whose bytes differ
 //     whole (a temporary file renamed over it), so no update is lost and no
 //     reader sees half a file. No exported function replaces a file at a

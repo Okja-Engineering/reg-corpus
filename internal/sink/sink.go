@@ -3,6 +3,8 @@ package sink
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"io"
 	"strings"
@@ -50,20 +52,22 @@ func (s *Writer) Err() error { return s.err }
 // nothing but ASCII outside a string; DEL, which it leaves and a Writer
 // would write as \x7f, which is no JSON escape, is written \u007f here. A
 // Writer writes a C1 control as \u0080 to \u009f, a JSON escape of itself.
-// So through a Writer the line is valid JSON that decodes to v, a string
-// in it to the same valid UTF-8, and holds nothing that could end a line or
-// move a terminal (round 1 of PR #11, §4). A value encoding/json can't
-// encode is its error, and nothing is written. The Write's error is not
-// returned, as Print returns none: a Writer keeps it (Err), as for every
-// line, and cmd/regcorpus decides on it once (§3).
+// A value holding a byte that isn't UTF-8 (in a string, a map key, a raw
+// JSON value or a marshaler's output), which encoding/json would write as
+// U+FFFD, is refused (round 2 of PR #11, §3), as internal/anchors' Normalize
+// refuses one. So through a Writer the line is valid JSON that decodes to
+// v, a string in it to the same valid UTF-8, and holds nothing that could
+// end a line or move a terminal (round 1 of PR #11, §4). A value it
+// refuses or encoding/json can't encode is its error, and nothing is
+// written. The Write's error is not returned, as Print returns none: a
+// Writer keeps it (Err), as for every line, and cmd/regcorpus decides on it
+// once (§3).
 func JSON(w io.Writer, v any) error {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
+	b, err := jsonv2.Marshal(v, json.DefaultOptionsV1(), jsontext.EscapeForHTML(false), jsontext.AllowInvalidUTF8(false))
+	if err != nil {
 		return err
 	}
-	w.Write(bytes.ReplaceAll(b.Bytes(), []byte{0x7f}, []byte(`\u007f`)))
+	w.Write(append(bytes.ReplaceAll(b, []byte{0x7f}, []byte(`\u007f`)), '\n'))
 	return nil
 }
 

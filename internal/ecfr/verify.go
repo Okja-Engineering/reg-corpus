@@ -67,7 +67,7 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 	today := meta.Date(f.now().UTC().Format(time.DateOnly))
 	var g *granule
 	b, w, err := l0.Update(f.root, s.stored(), func(m *meta.Meta, raw []byte, st l0.State) (*l0.Derived, error) {
-		stored, err := storedVersion(f.root, s, m, raw, st, say)
+		stored, err := storedVersion(f.root, s, raw, st, say)
 		if err != nil {
 			return nil, err
 		}
@@ -111,35 +111,20 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 
 // storedVersion is what --verify compares a fresh fetch with: s's tree,
 // text.md and sha256_text derived again from raw, the raw XML the
-// stored-state check has just read, by anchors.Build, the one derivation
-// regcorpus parse writes them by. verified_on vouches for the stored L0 as
-// a whole, so it vouches only for what it derives again (worklist round 1,
-// §1): unless the stored tree.json and text.md are Build's bytes and
-// meta.yaml's sha256_text is Build's (anchors.Derived.Stale, through
-// l0.State.Stale, the comparison parse's writes make; `regcorpus text`
-// makes it too), it is refused, an *l0.Conflict before any request, naming
-// each that differs. Refused too: an overrides.yaml, whatever it
-// is, since applying overrides isn't built (R1a) and the text built
-// without one would not be the stored text; raw XML Build refuses.
-func storedVersion(root string, s Source, m *meta.Meta, raw []byte, st l0.State, say func(string, ...any)) (*anchors.Derived, error) {
-	src := s.stored()
-	if st.Overrides() {
-		return nil, l0.Conflictf("%s exists, and applying overrides isn't built yet: the first source that needs a reviewed override builds it, and fetch --verify then lists them (R1a); nothing is written", src.OverridesPath())
-	}
-	rawPath := src.RawPath(m.SourceVersionDate)
-	d, err := anchors.Build(raw)
-	if err != nil {
-		return nil, l0.Conflictf("%s: %v; nothing is written", rawPath, err)
-	}
-	stale, err := d.Stale(root, src, st)
+// stored-state check has just read, by anchors.Check, the one check of a
+// stored source, whose derivation regcorpus parse writes by and which
+// `regcorpus text` makes too (round 2 of PR #11, §2). verified_on vouches
+// for the stored L0 as a whole, so it vouches only for what it derives
+// again (worklist round 1, §1): an overrides.yaml, raw XML Build refuses
+// or of another section, a version_fr_citations its <CITA> doesn't cite,
+// and a stored tree.json, text.md or sha256_text that isn't what it
+// derives are each refused, an *l0.Conflict before any request.
+func storedVersion(root string, s Source, raw []byte, st l0.State, say func(string, ...any)) (*anchors.Derived, error) {
+	d, err := anchors.Check(root, s.stored(), st, raw, "fetch --verify vouches only for what it derives again")
 	if err != nil {
 		return nil, err
 	}
-	if len(stale) > 0 {
-		return nil, l0.Conflictf("%s: missing, or not what regcorpus parse derives from %s, and fetch --verify vouches only for what it derives again: run regcorpus parse %s to regenerate them; nothing is written (R1)",
-			strings.Join(stale, ", "), rawPath, s.Name)
-	}
-	say("stored: tree.json, text.md and sha256_text are as regcorpus parse derives them from %s", rawPath)
+	say("stored: tree.json, text.md and sha256_text are as regcorpus parse derives them from %s", s.stored().RawPath(st.Meta.SourceVersionDate))
 	say("overrides: none")
 	return d, nil
 }

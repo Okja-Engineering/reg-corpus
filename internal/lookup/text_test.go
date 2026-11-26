@@ -37,7 +37,7 @@ const (
 	textPath   = dir41 + "/text.md"
 )
 
-var src41 = l0.Source{Dir: dir41, CFR: "12 CFR 1024.41", Tier: meta.TierLaw, Role: meta.RoleInventoried}
+var src41 = l0.Source{Dir: dir41, CFR: "12 CFR 1024.41", Tier: meta.TierLaw, Role: meta.RoleInventoried, Section: "1024.41", Name: "1024.41"}
 
 // corpus is a source table as internal/ecfr passes one: 1024.41 built,
 // Supplement I's comments on it plan step 8's, and 1024.30 and 1024.31 a
@@ -45,9 +45,9 @@ var src41 = l0.Source{Dir: dir41, CFR: "12 CFR 1024.41", Tier: meta.TierLaw, Rol
 func corpus(root string) lookup.Corpus {
 	return lookup.Corpus{Root: root, Dir: sourcesDir, Sources: []lookup.Source{
 		{Name: "1024.41", Stored: src41, Comments: "plan step 8"},
-		{Name: "1024.30", Stored: l0.Source{Dir: sourcesDir + "/1024.30", CFR: "12 CFR 1024.30", Tier: meta.TierLaw, Role: meta.RoleCiteOnly},
+		{Name: "1024.30", Stored: l0.Source{Dir: sourcesDir + "/1024.30", CFR: "12 CFR 1024.30", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.30", Name: "1024.30"},
 			Pending: "plan step 9"},
-		{Name: "1024.31", Stored: l0.Source{Dir: sourcesDir + "/1024.31", CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly},
+		{Name: "1024.31", Stored: l0.Source{Dir: sourcesDir + "/1024.31", CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.31", Name: "1024.31"},
 			Pending: "plan step 9"},
 	}}
 }

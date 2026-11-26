@@ -59,11 +59,14 @@ eCFR is up to date as of.
 stops at the first that fails. 1024.30 and 1024.31 are refused first,
 before the lock: their tree and sha256_text are plan step 9's.
   1. What is stored: the check above every writer of meta.yaml makes;
-     tree.json, text.md and sha256_text as regcorpus parse derives them
-     from the raw XML, derived again and compared (else run regcorpus
-     parse); and no overrides.yaml (applying overrides isn't built yet,
-     R1a; with none, it prints "overrides: none"). No request but
-     titles.json is made before this passes.
+     no overrides.yaml (applying overrides isn't built yet, R1a; with
+     none, it prints "overrides: none"); the raw XML builds as regcorpus
+     parse builds it, is the section's (its root's N), and its citation
+     note (<CITA>) cites each of version_fr_citations, as meta set checks
+     a citation; and tree.json, text.md and sha256_text are as regcorpus
+     parse derives them from it, derived again and compared (else run
+     regcorpus parse). regcorpus parse and text check a stored source the
+     same way. No request but titles.json is made before this passes.
   2. eCFR: its latest version, read from its version list, must be the
      stored source_version_date (newer: run --latest; older: eCFR's list
      ends before the stored version); that version, fetched fresh and

@@ -14,14 +14,22 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/meta"
 )
 
-// Source is a stored L0 source as its writers see it: its directory, and
-// who its meta.yaml must say it is. Its caller takes CFR, Tier and Role from
-// the source table (internal/ecfr, sources.go).
+// Source is a stored L0 source as its writers see it: its directory, who
+// its meta.yaml must say it is, which section its raw XML must be, and the
+// name a command takes it by. Its caller takes CFR, Tier, Role, Section and
+// Name from the source table (internal/ecfr, sources.go).
 type Source struct {
 	Dir  string // slash path from the corpus root, e.g. sources/ecfr/title-12/1024.41
 	CFR  string
 	Tier meta.Tier
 	Role meta.Role
+	// Section is the section its raw XML holds, the root element's N
+	// (parse.Tree.Section), e.g. 1024.41; Name is the source table's name
+	// for it, which a refusal tells a person to run regcorpus parse with.
+	// This package never reads either: internal/anchors checks a source's
+	// raw XML against Section and names the source by Name (round 2 of PR
+	// #11, §2).
+	Section, Name string
 }
 
 // Identity is the part of s's meta.yaml that names the source: cfr, tier
@@ -137,11 +145,11 @@ func Read(root string, s Source) (State, error) {
 	return st, nil
 }
 
-// Names is the first check every command that reads or writes a source's
+// names is the first check every command that reads or writes a source's
 // meta.yaml makes, Stored's first: st has one (Read has parsed it), and it
 // names s as the source table does (Identity: cfr, tier, role, source and
 // official). Anything else is a *Conflict.
-func (st State) Names(s Source) error {
+func (st State) names(s Source) error {
 	m := st.Meta
 	if m == nil {
 		return Conflictf("%s does not exist: run regcorpus fetch first; only a meta.yaml fetch wrote is read or changed (R1)", s.MetaPath())
@@ -202,11 +210,11 @@ func readDir(root, dir string) ([]fs.DirEntry, error) {
 
 // Stored checks what every writer of a meta.yaml checks before writing
 // anything, and returns the raw XML that meta.yaml describes. The check:
-// st has a meta.yaml (Read has parsed it) that names s (Names); and raw/
+// st has a meta.yaml (Read has parsed it) that names s (names); and raw/
 // holds exactly raw/<source_version_date>.xml, a regular file with
 // sha256_raw's bytes. Anything else is a *Conflict.
 func (st State) Stored(root string, s Source) ([]byte, error) {
-	if err := st.Names(s); err != nil {
+	if err := st.names(s); err != nil {
 		return nil, err
 	}
 	m := st.Meta
@@ -264,7 +272,12 @@ type Wrote struct{ Tree, Text, Meta bool }
 // (Read, which checks the way again), checks it (Stored), and lets set
 // change the fields its command owns, given the raw XML that check read
 // and what Read found (st: whether s holds an overrides.yaml, say), and
-// return s's derived files or nil. Before writing anything it checks
+// return s's derived files or nil. A sha256_text set leaves other than
+// the stored one sets verified_on, if meta.yaml has one, to null in the
+// same write, whatever set did with it: verified_on says a matching run
+// saw that sha256_text (the owner's step 6 calls F1 and F5; round 2 of PR
+// #11, §1), and only fetch --verify, which never changes sha256_text,
+// sets a date. Before writing anything it checks
 // each derived file: missing, or a regular file (anything else is a
 // *Conflict); one it can't read is an error, not a difference. Then it
 // replaces, in turn, tree.json, text.md and meta.yaml (what meta.Marshal
@@ -303,6 +316,9 @@ func Update(root string, s Source, set func(m *meta.Meta, raw []byte, st State) 
 	d, err := set(&m, raw, st)
 	if err != nil {
 		return nil, w, err
+	}
+	if m.SHA256Text != st.Meta.SHA256Text && m.VerifiedOn != nil {
+		m.VerifiedOn = &meta.NullDate{}
 	}
 	b, err = meta.Marshal(m)
 	if err != nil {

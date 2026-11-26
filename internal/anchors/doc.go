@@ -50,22 +50,37 @@
 //     HEAD, one space and the whole document joined as one run (SectionText;
 //     the owner's F3 call, the CITA left out), normalized as one string. The
 //     same raw bytes give the same bytes out.
+//   - The one check of a stored source (check.go; round 2 of PR #11, §2),
+//     network-free, in this order, each refusal an *l0.Conflict: (1) its
+//     identity and raw file (l0's Stored: meta.yaml names the source, raw/
+//     holds exactly the raw file it describes, with sha256_raw's bytes);
+//     (2) no overrides.yaml, since applying overrides isn't built (R1a);
+//     (3) the raw XML builds (Build: the parser's location, or where
+//     text.md would break a line or show an empty one); (4) it is the
+//     source's section (l0.Source.Section, the root's N); (5) its citation
+//     note cites each of version_fr_citations (Cited, cited.go, the check
+//     meta set makes, ADR 0011); then (6) tree.json, text.md and
+//     sha256_text are what it derives (Derived.Stale). Steps 2 to 5 are one
+//     unexported derivation. Its write half is Write; its check half is
+//     Check (fetch --verify, inside l0.Update, which makes step 1) and
+//     CheckStored (step 1 by l0.Read and Stored, then Check: `regcorpus
+//     text`, internal/lookup, plan step 7, ADR 0015).
 //   - Write (write.go): `regcorpus parse` (internal/ecfr, parsecmd.go) calls
 //     it with a source from the source table. Through l0.Update, under the
-//     source's lock and after the stored-state check (ADR 0010), it builds
-//     from the raw XML that check read, sets sha256_text, keeping every
-//     other field, and hands Update tree.json's and text.md's bytes, which
-//     Update alone writes (only what differs). It refuses (*l0.Conflict,
-//     nothing written) what Update refuses; a source with an overrides.yaml,
-//     since applying overrides isn't built (R1a); and raw XML that Build
-//     refuses, with the parser's location or where text.md would break a
-//     line or show an empty one.
+//     source's lock and after the stored-state check (ADR 0010), it derives
+//     the source from the raw XML that check read (steps 2 to 5), sets
+//     sha256_text, and hands Update tree.json's and text.md's bytes, which
+//     Update alone writes (only what differs). Update keeps every other
+//     field but verified_on, which it sets to null when sha256_text changes
+//     (round 2 of PR #11, §1). It refuses (*l0.Conflict, nothing written)
+//     what Update refuses and what steps 2 to 5 refuse, and returns the
+//     meta.yaml Update left.
 //   - Derived.Stale (write.go) is the one comparison of a source's stored
 //     L0 with what Build derived from its raw XML: tree.json and text.md
 //     (l0.State.Stale) and meta.yaml's sha256_text, naming each that
-//     differs. fetch --verify (plan step 6, ADR 0014) refuses to vouch, and
-//     `regcorpus text` (internal/lookup, plan step 7, ADR 0015) to print,
-//     while it names any.
+//     differs: step 6 of Check, through which fetch --verify (plan step 6,
+//     ADR 0014) refuses to vouch, and `regcorpus text` to print, while it
+//     names any.
 //
 // Operative and ID understand regulation paragraphs only, whose own text
 // starts with a parenthesized label. Supplement I's comment numbering
@@ -74,7 +89,7 @@
 //
 // This package imports internal/parse, internal/l0, internal/meta and
 // x/text, never internal/ecfr, so `fetch --verify` (internal/ecfr, plan
-// step 6, ADR 0014) builds the stored raw XML again with Build, refusing
+// step 6, ADR 0014) checks the stored source with Check, refusing
 // stored files that aren't Build's (as `regcorpus text` does, from
 // internal/lookup, which has no network code), rebuilds a fresh fetch with
 // Build and compares its nodes with the stored tree's, compares govinfo's

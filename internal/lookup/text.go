@@ -45,16 +45,23 @@ one given wins. -h or --help prints this and exits 0.
 
 It reads the source's meta.yaml, raw XML (raw/<source_version_date>.xml),
 tree.json and text.md, and nothing under registry/ or staging/, nothing
-from the network, and writes nothing. Before printing it derives the
-source again from its raw XML, as regcorpus parse does and as fetch
---verify checks it, so the anchor ID resolves only to the own text parse
-derives for that label path, and the meta.yaml printed describes it: the
-meta.yaml is in the spec's schema and names the source as the source table
-does (cfr, tier, role, source, official); raw/ holds exactly the raw file
-it names, with sha256_raw's bytes; there is no overrides.yaml (applying
-overrides isn't built yet, R1a); the raw XML parses, as the section's;
-and tree.json, text.md and meta.yaml's sha256_text are, byte for byte,
-what parse derives from it.
+from the network, and writes nothing. Before printing it checks the
+source as regcorpus parse and fetch --verify check it, deriving it again
+from its raw XML, so the anchor ID resolves only to the own text parse
+derives for that label path: meta.yaml is in the spec's schema; there is
+no overrides.yaml (applying overrides isn't built yet, R1a); the raw XML
+parses; and tree.json and text.md are, byte for byte, what parse derives
+from it. Of the meta.yaml it prints, these fields are checked: cfr, tier,
+role, source and official name the source as the source table does;
+source_version_date names the one raw file raw/ holds; sha256_raw is that
+file's sha256; the raw XML is the section's (its root's N); each of
+version_fr_citations is cited in its citation note (<CITA>), as meta set
+checks a citation; and sha256_text is what parse derives from it. These
+are printed as stored, checked for form only: version_effective_date,
+retrieved_at and ecfr_up_to_date_as_of, which fetch and meta set write,
+and verified_on, which fetch --verify writes and only it vouches for (a
+date, or null) by comparing govinfo's text; parse sets it to null when it
+writes a new sha256_text.
 
 Exit 0: printed. Exit 1, with nothing printed: no such anchor in the
 source the ID names (an unknown label, another case, a section's own ID
@@ -69,8 +76,10 @@ text.md or overrides.yaml, or from a directory on the way. Exit 2: a usage
 error (no anchor, more than one, a flag but --json and -h), an argument
 that names no source (an anchor ID starts with its section's: 1024-41,
 1024-30 or 1024-31, which the message lists), no sources/ecfr/title-12/
-(not the corpus root), a file that can't be read, or a stdout that can't
-be written.
+(not the corpus root), a file that can't be read, or a write to stdout
+that fails. A reader that closes the pipe before text writes ends the
+process by SIGPIPE, as with any Go program (141 in a shell), and a
+stdout closed with >&- is /dev/null to Go's runtime, so that run exits 0.
 `
 
 // TextMain runs `regcorpus text [--json] <anchor>` in c with args
@@ -79,9 +88,12 @@ be written.
 // (*l0.Conflict); 2 usage, not the corpus root, an argument that names no
 // source, or a file it can't read (exitCode). It resolves and renders
 // everything before it prints, so on an error stdout holds nothing; each
-// line it prints is one Write, and --json's one line one Write. A stdout it
-// can't write is cmd/regcorpus's to decide, from the sink (round 1 of PR
-// #11, §3).
+// line it prints is one Write, and --json's one line one Write. A write to
+// stdout that fails is cmd/regcorpus's to decide, from the sink: exit 2
+// (round 1 of PR #11, §3). It handles no signal: a reader that closes the
+// pipe before it writes ends the process by SIGPIPE (exit 141 in a shell),
+// and a stdout closed with >&- is /dev/null to Go's runtime, exit 0 (round
+// 2, §4).
 func TextMain(c Corpus, args []string, stdout, stderr io.Writer) int {
 	fl := flag.NewFlagSet("regcorpus text", flag.ContinueOnError)
 	fl.SetOutput(io.Discard)

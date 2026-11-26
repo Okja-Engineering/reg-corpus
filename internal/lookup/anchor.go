@@ -11,7 +11,6 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/anchors"
 	"github.com/okja-engineering/reg-corpus/internal/l0"
 	"github.com/okja-engineering/reg-corpus/internal/meta"
-	"github.com/okja-engineering/reg-corpus/internal/parse"
 	"github.com/okja-engineering/reg-corpus/internal/sink"
 )
 
@@ -97,14 +96,21 @@ const commentSegment = "interp"
 //     segment is a Supplement I comment's, the source's Comments step's
 //     (ErrNotBuilt), or no anchor where it has none (ErrNoAnchor); the
 //     source's anchors are built (Pending, else ErrNotBuilt).
-//   - The stored files (derive), each refusal a *l0.Conflict: the source's
-//     stored state as every writer checks it (l0.Read, l0.State.Stored:
-//     meta.yaml names the source, raw/ holds exactly the raw file it
-//     describes, with sha256_raw's bytes); no overrides.yaml; the raw XML
-//     builds (anchors.Build, as regcorpus parse builds it); tree.json,
-//     text.md and meta.yaml's sha256_text are what it builds
-//     (anchors.Derived.Stale, as fetch --verify checks them); and the raw
-//     XML is the source's section.
+//   - The stored files, through anchors.CheckStored, the one check of a
+//     stored source, which regcorpus parse (its derivation) and fetch
+//     --verify make too (round 2 of PR #11, §2), each refusal a
+//     *l0.Conflict: meta.yaml names the source (cfr, tier, role, source,
+//     official, as the table does), and raw/ holds exactly the raw file it
+//     describes, with sha256_raw's bytes (l0.Read, l0.State.Stored); no
+//     overrides.yaml; the raw XML builds (anchors.Build, as regcorpus parse
+//     builds it); it is the source's section (Stored.Section); its
+//     citation note cites each of version_fr_citations (as meta set checks
+//     one); and tree.json, text.md and meta.yaml's sha256_text are what it
+//     builds (anchors.Derived.Stale). It takes no lock: it writes nothing,
+//     and every writer replaces a whole file by rename. meta.yaml's other
+//     fields (version_effective_date, retrieved_at, ecfr_up_to_date_as_of,
+//     verified_on) are printed as stored: nothing stored checks them, and
+//     only fetch --verify vouches for verified_on.
 //   - id is a node's anchor ID (anchors.ID) in that tree, else
 //     ErrNoAnchor.
 func (c Corpus) Anchor(id string) (*Anchor, error) {
@@ -125,10 +131,11 @@ func (c Corpus) Anchor(id string) (*Anchor, error) {
 	case s.Pending != "":
 		return nil, missf(ErrNotBuilt, "%q: anchors for %s are %s's", id, s.Name, s.Pending)
 	}
-	tr, m, err := c.derive(s)
+	d, m, err := anchors.CheckStored(c.Root, s.Stored, "regcorpus text prints only what it derives again")
 	if err != nil {
 		return nil, err
 	}
+	tr := d.Tree
 	for _, n := range anchors.NewDocument(tr).Nodes() {
 		if anchors.ID(tr.Section, n.Path) != id {
 			continue
@@ -155,45 +162,6 @@ func (c Corpus) source(id string) (Source, error) {
 	}
 	return Source{}, missf(ErrNoSource, "%q names no source: an anchor ID is its section's (%s) and a label path, e.g. 1024-41-b-2-i-B",
 		id, strings.Join(ids, ", "))
-}
-
-// derive derives s again from its stored raw XML, as fetch --verify's first
-// check does (ADR 0014, round 1, §1), and returns the tree and the
-// meta.yaml, once the stored files are what it derives (Anchor says what
-// it checks). It takes no lock: it writes nothing, and every writer
-// replaces a whole file by rename, so a file it reads is never half
-// written; one replaced between two reads differs from what it derives,
-// and is refused.
-func (c Corpus) derive(s Source) (*parse.Tree, *meta.Meta, error) {
-	st, err := l0.Read(c.Root, s.Stored)
-	if err != nil {
-		return nil, nil, err
-	}
-	raw, err := st.Stored(c.Root, s.Stored)
-	if err != nil {
-		return nil, nil, err
-	}
-	if st.Overrides() {
-		return nil, nil, l0.Conflictf("%s exists, and applying overrides isn't built yet (R1a): regcorpus parse writes nothing for %s while it is there, so no text is what parse derives",
-			s.Stored.OverridesPath(), s.Name)
-	}
-	rawPath := s.Stored.RawPath(st.Meta.SourceVersionDate)
-	d, err := anchors.Build(raw)
-	if err != nil {
-		return nil, nil, l0.Conflictf("%s: %v: regcorpus parse builds nothing from it", rawPath, err)
-	}
-	stale, err := d.Stale(c.Root, s.Stored, st)
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(stale) > 0 {
-		return nil, nil, l0.Conflictf("%s: missing, or not what regcorpus parse derives from %s, so what text would print is not the source's: run regcorpus parse %s to regenerate them (R1)",
-			strings.Join(stale, ", "), rawPath, s.Name)
-	}
-	if d.Tree.Section != s.Name {
-		return nil, nil, l0.Conflictf("%s is section %q's raw XML, not %s's (R1)", rawPath, d.Tree.Section, s.Name)
-	}
-	return d.Tree, st.Meta, nil
 }
 
 // lines is a's plain output, one string per line, each ending in an LF:
