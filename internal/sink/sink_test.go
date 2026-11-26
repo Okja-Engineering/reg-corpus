@@ -201,6 +201,59 @@ func TestJSONIsOneLineThatDecodes(t *testing.T) {
 	}
 }
 
+// TestJSONRefusesBytesThatArentUTF8: a value holding a byte that isn't
+// UTF-8, which encoding/json would write as U+FFFD, so that the line would
+// decode to another value, is an error, and nothing is written (round 2 of
+// PR #11, §3): in a string, a list, a map key, a raw JSON value, or a
+// value its own text marshaling makes. A U+FFFD that is in the value, and
+// a backslash and "ufffd" written as text, are kept and decode as given.
+func TestJSONRefusesBytesThatArentUTF8(t *testing.T) {
+	type value struct {
+		Text string          `json:"text"`
+		List []string        `json:"list"`
+		Map  map[string]int  `json:"map"`
+		Raw  json.RawMessage `json:"raw,omitempty"`
+		Name textName        `json:"name"`
+	}
+	surrogate := string([]byte{0xed, 0xa0, 0x80}) // U+D800 encoded: not UTF-8
+	for _, tc := range []struct {
+		name string
+		in   value
+	}{
+		{"a byte in a string", value{Text: "a" + string([]byte{0xff}) + "b"}},
+		{"a cut sequence in a string", value{Text: "a" + string([]byte{0xc3})}},
+		{"an encoded surrogate in a string", value{Text: surrogate}},
+		{"a byte in a list", value{List: []string{"ok", string([]byte{0x80})}}},
+		{"a byte in a map key", value{Map: map[string]int{string([]byte{0xfe}): 1}}},
+		{"a byte in a raw value", value{Raw: json.RawMessage(`"` + string([]byte{0xff}) + `"`)}},
+		{"a byte in a text marshaler's text", value{Name: textName(string([]byte{0xff}))}},
+	} {
+		var lines writes
+		if err := sink.JSON(sink.New(&lines), tc.in); err == nil || len(lines.got) != 0 {
+			t.Errorf("%s: JSON: %v, wrote %q; want an error and nothing written", tc.name, err, lines.got)
+		}
+	}
+	for _, s := range []string{string(rune(0xfffd)), `\` + "ufffd", `\\` + "ufffd", "a" + string(rune(0xfffd)) + `\`} {
+		in := value{Text: s, List: []string{s}, Map: map[string]int{s: 1}, Name: textName(s)}
+		var lines writes
+		if err := sink.JSON(sink.New(&lines), in); err != nil || len(lines.got) != 1 {
+			t.Errorf("JSON(%q): %v, wrote %q; want one line", s, err, lines.got)
+			continue
+		}
+		var out value
+		if err := json.Unmarshal([]byte(lines.got[0]), &out); err != nil || out.Text != s || len(out.List) != 1 || out.List[0] != s || out.Map[s] != 1 || out.Name != textName(s) {
+			t.Errorf("JSON(%q) wrote %q, which decodes to %+v, %v", s, lines.got[0], out, err)
+		}
+	}
+}
+
+// textName is a value that marshals as its own text.
+type textName string
+
+func (n textName) MarshalText() ([]byte, error) { return []byte(n), nil }
+
+func (n *textName) UnmarshalText(b []byte) error { *n = textName(b); return nil }
+
 // TestJSONWritesNothingItCantEncode: a value encoding/json can't encode is
 // an error, and nothing is written.
 func TestJSONWritesNothingItCantEncode(t *testing.T) {

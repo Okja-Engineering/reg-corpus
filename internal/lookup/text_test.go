@@ -129,7 +129,8 @@ func stored(t *testing.T) string {
 // built makes a corpus root holding raw as 1024.41's raw XML, beside what
 // regcorpus parse derives from it (anchors.Build): its tree.json and
 // text.md, and the committed meta.yaml with raw's sha256_raw and Build's
-// sha256_text.
+// sha256_text, and no version_fr_citations, since raw has no citation
+// note to cite one (round 2 of PR #11, §2).
 func built(t *testing.T, raw []byte) string {
 	t.Helper()
 	d, err := anchors.Build(raw)
@@ -138,7 +139,7 @@ func built(t *testing.T, raw []byte) string {
 	}
 	root := t.TempDir()
 	m := committedMeta(t)
-	m.SHA256Raw, m.SHA256Text = meta.SHA256(l0.SHA256Hex(raw)), d.SHA256Text
+	m.SHA256Raw, m.SHA256Text, m.VersionFRCitations = meta.SHA256(l0.SHA256Hex(raw)), d.SHA256Text, nil
 	put(t, root, rawPath(t), raw)
 	put(t, root, treePath, d.TreeJSON)
 	put(t, root, textPath, d.TextMD)
@@ -460,6 +461,24 @@ func TestTextRefuses(t *testing.T) {
 			root: func(t *testing.T) string {
 				return built(t, bytes.Replace(section("(a) Text."), []byte(`N="1024.41"`), []byte(`N="1024.31"`), 1))
 			}, say: []string{rawPath(t), `"1024.31"`}},
+		// Round 2 of PR #11, §2: the section is checked before the derived
+		// files, so another section's raw XML stored without its derived
+		// files says what is wrong, not to run regcorpus parse, which
+		// refuses it too; and a citation the raw XML's <CITA> doesn't cite
+		// is refused, as meta set refuses one.
+		{name: "another section's raw XML, its files not derived", args: []string{"1024-41-a"}, code: 1,
+			root: func(t *testing.T) string {
+				root := stored(t)
+				b := bytes.Replace(section("(a) Text."), []byte(`N="1024.41"`), []byte(`N="1024.31"`), 1)
+				put(t, root, rawPath(t), b)
+				m := committedMeta(t)
+				m.SHA256Raw, m.VersionFRCitations = meta.SHA256(l0.SHA256Hex(b)), nil
+				putMeta(t, root, m)
+				return root
+			}, say: []string{rawPath(t) + ` is section "1024.31"'s raw XML, not 1024.41's`}, not: []string{treePath}},
+		{name: "a citation the raw XML's <CITA> doesn't cite", args: []string{"1024-41-a"}, code: 1,
+			root: setMeta(func(m *meta.Meta) { m.VersionFRCitations = []meta.Citation{"1 FR 1"} }),
+			say:  []string{`"1 FR 1" is not cited in the citation note (<CITA>) of ` + rawPath(t), "version_fr_citations"}},
 		{name: "an overrides.yaml", args: []string{"1024-41-a"}, code: 1,
 			root: func(t *testing.T) string { root := stored(t); put(t, root, dir41+"/overrides.yaml", nil); return root },
 			say:  []string{dir41 + "/overrides.yaml"}},
