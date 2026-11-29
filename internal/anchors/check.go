@@ -10,7 +10,8 @@ import (
 // derive is the one derivation of a stored source (round 2 of PR #11,
 // §2): s's raw XML, which l0's Stored check has just read (its identity
 // and raw file: step 1), derived as regcorpus parse derives it, refusing,
-// in this order, each an *l0.Conflict that says nothing is written:
+// in this order, each refusal an *l0.Conflict, with nothing written (derive
+// writes nothing, and its callers write nothing after a refusal):
 //  2. an overrides.yaml in s's directory, whatever it is, as Read found it
 //     (l0.State.Overrides), since applying overrides isn't built (R1a) and
 //     a text built without one would drop a reviewed fix;

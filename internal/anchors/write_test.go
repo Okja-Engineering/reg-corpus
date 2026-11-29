@@ -73,7 +73,8 @@ func get(t *testing.T, root, slash string) (string, bool) {
 // TestWriteDerivesThenChangesNothing: the first run writes tree.json and
 // text.md as Build makes them and adds exactly one line to meta.yaml,
 // sha256_text, after sha256_raw, and, since that is a new sha256_text, sets
-// the verified_on it kept to null (round 2 of PR #11, §1); it returns that
+// the verified_on it kept to null (the owner's call Q5, 2026-11-28, on the
+// chief of staff's round-2 ruling §1 of PR #11; ADR 0015); it returns that
 // meta.yaml. A second run changes nothing, and returns the same.
 func TestWriteDerivesThenChangesNothing(t *testing.T) {
 	root, before := stored(t, dir41, raw41)

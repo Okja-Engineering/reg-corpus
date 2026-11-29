@@ -50,12 +50,12 @@ source as regcorpus parse and fetch --verify check it, deriving it again
 from its raw XML, so the anchor ID resolves only to the own text parse
 derives for that label path: meta.yaml is in the spec's schema; there is
 no overrides.yaml (applying overrides isn't built yet, R1a); the raw XML
-parses; and tree.json and text.md are, byte for byte, what parse derives
-from it, and is the section's (its root's N, as the source table names
-it). Of the meta.yaml it prints, these fields are checked: cfr, tier,
-role, source and official name the source as the source table does;
-source_version_date names the one raw file raw/ holds; sha256_raw is that
-file's sha256; each of version_fr_citations is cited in the raw XML's
+builds and is the source's section (its root's N, as the source table
+names it); and tree.json and text.md are, byte for byte, what parse
+derives from it. Of the meta.yaml it prints, these fields are checked:
+cfr, tier, role, source and official name the source as the source table
+does; source_version_date names the one raw file raw/ holds; sha256_raw is
+that file's sha256; each of version_fr_citations is cited in the raw XML's
 citation note (<CITA>), as meta set checks a citation; and sha256_text is
 what parse derives from it. These are printed as stored, checked for form
 only: version_effective_date, retrieved_at and ecfr_up_to_date_as_of,

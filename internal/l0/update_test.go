@@ -158,11 +158,12 @@ func TestUpdateWritesOnlyTheSourcesOwnFiles(t *testing.T) {
 }
 
 // TestUpdateNullsVerifiedOnWithANewSHA256Text: verified_on vouches for one
-// sha256_text (the owner's step 6 calls F1 and F5; round 2 of PR #11, §1),
-// so the one writer sets it to null in any write whose sha256_text differs
-// from the stored one, whatever set did with it, and keeps it in a write
-// whose sha256_text is the stored one. A verified_on that is absent (no run
-// has vouched) stays absent.
+// sha256_text (the owner's call Q5, 2026-11-28, on the chief of staff's
+// round-2 ruling §1 of PR #11, which came from the owner's step 6 calls F1
+// and F5; ADR 0015), so the one writer sets it to null in any write whose
+// sha256_text differs from the stored one, whatever set did with it, and
+// keeps it in a write whose sha256_text is the stored one. A verified_on
+// that is absent (no run has vouched) stays absent.
 func TestUpdateNullsVerifiedOnWithANewSHA256Text(t *testing.T) {
 	const (
 		old   = meta.SHA256("1111111111111111111111111111111111111111111111111111111111111111")

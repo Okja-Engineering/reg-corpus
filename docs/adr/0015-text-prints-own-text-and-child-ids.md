@@ -114,8 +114,8 @@ offered (PR #11's comments):
 Ruled by the chief of staff, as the step's mandate drafted them, each
 following what `parse` and `fetch` already do (F4 to F7 are the mandate's
 question numbers; "F5" alone in this ADR is the mandate's, ADR 0014's F1
-and F5 are named as ADR 0014's, and round 2's code-confirm finding F5 as
-the code confirm's):
+and F5 are named as ADR 0014's, and a code confirm's finding by its
+round: round 2's code confirm's F5, round 3's code confirm's F3):
 - F4, exit codes: within the CLI's 0/1/2 (chosen), or every miss 1, or a
   miss listing the anchors that exist (91 IDs, more than asked for).
 - F5, sources not built yet: refuse with the plan step that builds them
@@ -141,8 +141,9 @@ The owner decided, each call only what its option text says:
 4. (F8) This ADR records the calls, and R8's acceptance gains the item
    quoted above.
 5. (Q5, 2026-11-28, on round 2's §1) The one writer of `meta.yaml` sets
-   `verified_on` to `null` in the same write when a new `sha256_text` is
-   written, and an unchanged one keeps it; ADR 0010 gets an Amended line,
+   `verified_on`, if present, to `null` in the same write when a new
+   `sha256_text` is written, and an unchanged one keeps it (an absent
+   `verified_on` stays absent: the implementer's reading); ADR 0010 gets an Amended line,
    its option text quoted as given, and `fetch --verify` re-vouches.
 
 The chief of staff ruled (agents' choices), as the step's mandate drafted
@@ -323,7 +324,7 @@ its reconciled worklist of the code and record confirms:
   A write error exits 2; a reader that closes the pipe ends the process by
   SIGPIPE (141 in a shell), as with any Go program; with `>&-`, Go's
   runtime writes to `/dev/null`, exit 0.
-- **The code confirm's F5 (a nit).** `l0.State.Names`, with one caller,
+- **Round 2's code confirm's F5 (a nit).** `l0.State.Names`, with one caller,
   is unexported.
 
 On review of PR #11 (round 3, head e7a2e25), the chief of staff ruled, from
@@ -346,8 +347,8 @@ its reconciled worklist of the code and record confirms, all LOW:
 - **§3, two test gaps.** `frCitation`'s word boundary is pinned ("a90 FR
   20792" cites no 90 FR 20792), and `text`'s own stale phrase ("prints
   only what it derives again"), byte for byte.
-- Deferred, with reasons (Consequences, below): `Cited`'s grammar (the
-  code confirm's F3) and a TOCTOU between reads (K5).
+- Deferred, with reasons (Consequences, below): `Cited`'s grammar (round
+  3's code confirm's F3) and a TOCTOU between reads (K5).
 
 The implementer's choices (an agent's), each with its reason:
 - **The resolver is `lookup.Corpus.Anchor`.** A `lookup.Corpus` is the
@@ -433,7 +434,7 @@ The implementer's choices (an agent's), each with its reason:
 - **`internal/l0` gains what a reader needs, and nothing is copied.**
   `State.Names` was the identity check `Stored` makes first, split out
   (its messages now speak of reading too), and is `names`, unexported,
-  since round 2 (the code confirm's F5); `CorpusRoot` is `ecfr`'s `checkRoot`
+  since round 2 (round 2's code confirm's F5); `CorpusRoot` is `ecfr`'s `checkRoot`
   moved, which `checkRoot` now calls, and since round 1 its "not the
   corpus root" error wraps `l0.ErrNotRoot`. `State.TreeJSON`, which the
   first resolver read `tree.json` with, is gone in round 1: nothing calls
@@ -629,17 +630,23 @@ The implementer's choices in round 3:
   the team's `r3/timing-proc.txt` with its runner `r3/proc.go`, at a load
   average of about 3): 7.9 and 8.0 ms of CPU a run at round 3's green
   `47af69c`, 7.2 and 7.7 ms at `a6ba3ec`; its wall time 7.8 to 8.6 ms a
-  run. The record confirm measured, by its own runner, 8.81 and 8.97 ms
-  at `e7a2e25` and 8.01 and 7.84 ms at `a6ba3ec`, wall 9.7 and 8.8 ms; the
-  code confirm measured 2.8 ms a call in-process at `a6ba3ec` and 1.0 ms
+  run. Round 3's record confirm measured, by its own runner, 8.81 and 8.97 ms
+  at `e7a2e25` and 8.01 and 7.84 ms at `a6ba3ec`, wall 9.7 and 8.8 ms; round
+  2's code confirm measured 2.8 ms a call in-process at `a6ba3ec` and 1.0 ms
   with I2, `Build` about 75 to 80% of a call.
 - A hand edit to `tree.json`, `text.md` or `sha256_text` makes every
   anchor of that source refuse until `regcorpus parse` regenerates them.
   A raw XML edited without its `sha256_raw` makes every command that
   reads the source refuse, `parse` and `fetch` too (`fetch` checks what is
-  stored before it stores, and keeps one raw file): the only recovery is
-  to restore the raw file (`git restore`). `text` never prints around the
-  stored files.
+  stored before it stores, and keeps one raw file), `meta set` too. There
+  are two ways back: restore the raw file (`git restore`), which brings
+  back every stored file as it was; or remove the source's directory and
+  `fetch` it again, then `meta set` its two fields and `parse` it, which
+  stores eCFR's latest version with a new `retrieved_at` and
+  `ecfr_up_to_date_as_of` and no `verified_on` until `fetch --verify`
+  matches govinfo (both probed in round 4 on a scratch copy of 1024.41:
+  each gave back the same raw XML, `tree.json`, `text.md` and
+  `sha256_text`, the second because eCFR's latest is still 2025-07-15). `text` never prints around the stored files.
 - An `overrides.yaml` makes `text` refuse, as `parse` and `fetch --verify`
   do, until applying overrides is built (R1a).
 - Since round 2, `parse`, `fetch --verify` and `text` refuse the same
@@ -648,7 +655,7 @@ The implementer's choices in round 3:
   longer writes another section's tree into a source, and a
   `version_fr_citations` edited by hand is refused wherever the source is
   checked, not only by `meta set`. `fetch --verify` over the package's
-  fakes (the code confirm's 14 cases, each with `verified_on` absent,
+  fakes (round 2's code confirm's 14 cases, each with `verified_on` absent,
   null and a date) prints byte for byte what it printed at `a6ba3ec`.
 - Since round 2, a `parse` that writes a new `sha256_text` leaves
   `verified_on`, if present, `null` until `fetch --verify` matches govinfo
@@ -675,7 +682,7 @@ The implementer's choices in round 3:
   repo is capped, and the hook and guard are seatbelts, not defences
   against attackers.
 - Deferred by the chief of staff (round 3), no change:
-  - `Cited`'s grammar (the code confirm's F3) can read a year or a second
+  - `Cited`'s grammar (round 3's code confirm's F3) can read a year or a second
     reporter as a page (in "78 FR 6856, 2013", 2013 as a shorthand page).
     It predates this PR, the code having moved verbatim from ADR 0011's
     `meta set`, and is immaterial on eCFR data: the three stored notes
@@ -714,9 +721,13 @@ the shared check makes), 13 (own text, the join, what the hashes cover),
   `53bb9b1` (the tests for its worklist: each reader's words for its
   refusals, the citation's word boundary; red), `47af69c` (its fixes:
   `parse`'s own words through an ending, the `-h` and package docs' "if
-  present", the owner's call and `verified_on`'s limit; green), and the
-  commit that records round 3 here, in the spec, the plan, stage 01 and
-  ADRs 0012 and 0014 (record).
+  present", the owner's call and `verified_on`'s limit; green), `2013925`
+  (round 3 recorded here, in the spec, the plan, stage 01 and ADRs 0012
+  and 0014, and the comment reflow, comments only, in
+  `internal/anchors/doc.go` and `write.go`, `internal/ecfr/doc.go` and
+  `internal/l0/doc.go`; record); review round 4: the commit that words
+  what the round-3 confirm found, comments, docs and `text -h` only
+  (record).
 - Files:
   - Code: `internal/lookup/anchor.go` and `text.go` (new),
     `internal/ecfr/textcmd.go` (new), `internal/ecfr/fetch.go`
@@ -734,7 +745,9 @@ the shared check makes), 13 (own text, the join, what the hashes cover),
     `internal/lookup/anchor.go` and `text.go`, `internal/sink/sink.go`
     and `cmd/regcorpus/main.go`; in round 3, `internal/anchors/check.go`
     and `write.go`, `internal/ecfr/parsecmd.go`, `internal/l0/source.go`,
-    `internal/lookup/text.go` and `cmd/regcorpus/main.go`.
+    `internal/lookup/text.go` and `cmd/regcorpus/main.go`; in round 4,
+    `internal/anchors/check.go` (a comment) and `internal/lookup/text.go`
+    (`-h`).
   - Tests: `internal/lookup/text_test.go`, `internal/ecfr/textcmd_test.go`,
     `internal/l0/read_test.go` (new), `internal/meta/meta_test.go`,
     `internal/ecfr/client_test.go` and `granule_test.go` (`sourceNamed`),
@@ -746,7 +759,10 @@ the shared check makes), 13 (own text, the join, what the hashes cover),
     and again `internal/lookup/text_test.go`,
     `internal/anchors/write_test.go`, `internal/l0/read_test.go`,
     `internal/sink/sink_test.go` and `cmd/regcorpus/main_test.go`; in
-    round 3, `internal/ecfr/stored_test.go` and `metaset_test.go`.
+    round 3, `internal/ecfr/stored_test.go` and `metaset_test.go`; in
+    round 4 (comments), `internal/ecfr/stored_test.go` and
+    `parsecmd_test.go`, `internal/l0/update_test.go` and
+    `internal/anchors/write_test.go`.
   - Package docs: `internal/lookup/doc.go`, `internal/ecfr/doc.go`,
     `internal/l0/doc.go`, `internal/meta/doc.go`; in round 1,
     `internal/anchors/doc.go` and `internal/sink/doc.go` (each again in
