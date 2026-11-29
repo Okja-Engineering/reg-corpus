@@ -73,9 +73,9 @@
 //     Update alone writes (only what differs). Update keeps every other
 //     field but verified_on, which, if present, it sets to null when
 //     sha256_text changes (the owner's call Q5, 2026-11-28, on the chief of
-//     staff's round-2 ruling §1; ADR 0015). It refuses (*l0.Conflict, nothing written)
-//     what Update refuses and what steps 2 to 5 refuse, and returns the
-//     meta.yaml Update left.
+//     staff's round-2 ruling §1; ADR 0015). It refuses (*l0.Conflict,
+//     nothing written) what Update refuses and what steps 2 to 5 refuse,
+//     and returns the meta.yaml Update left.
 //   - Derived.Stale (write.go) is the one comparison of a source's stored
 //     L0 with what Build derived from its raw XML: tree.json and text.md
 //     (l0.State.Stale) and meta.yaml's sha256_text, naming each that

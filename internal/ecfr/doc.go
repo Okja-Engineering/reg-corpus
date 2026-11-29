@@ -106,8 +106,9 @@
 // internal/anchors' Write, which, through l0.Update, writes tree.json and
 // text.md and sets sha256_text from the stored raw XML (and verified_on,
 // if present, to null when sha256_text changes), printing meta.yaml's
-// sha256_text and verified_on. Sections are named, never defaulted, and it writes only a source whose parser goldens are in
-// (the table's Goldens is empty): today 1024.41. 1024.30 and 1024.31 are
+// sha256_text and verified_on. Sections are named, never defaulted, and it
+// writes only a source whose parser goldens are in (the table's Goldens is
+// empty): today 1024.41. 1024.30 and 1024.31 are
 // refused (exit 1, "goldens are plan step 9's"), with nothing written. A
 // source that fails the stored-state check, whose raw XML doesn't parse (the
 // parser's line and column) or holds a line break or an empty line text.md

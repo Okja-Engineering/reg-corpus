@@ -52,10 +52,10 @@
 //     another sha256_text than the stored one (verified_on vouches for one
 //     sha256_text: the owner's call Q5, 2026-11-28, on the chief of
 //     staff's round-2 ruling §1, which came from the owner's step 6 calls
-//     F1 and F5; ADR 0015), then checks that each derived file is missing or a regular
-//     file before writing any, and replaces each file whose bytes differ
-//     whole (a temporary file renamed over it), so no update is lost and no
-//     reader sees half a file. No exported function replaces a file at a
+//     F1 and F5; ADR 0015), then checks that each derived file is missing or
+//     a regular file before writing any, and replaces each file whose bytes
+//     differ whole (a temporary file renamed over it), so no update is lost
+//     and no reader sees half a file. No exported function replaces a file at a
 //     path its caller names: StoreOnce, given a path, stores a file that is
 //     not there and never replaces one, so raw XML is never overwritten,
 //     meta.yaml is only what internal/meta renders, and a derived file is

@@ -93,7 +93,7 @@ VERSION  CHANGES.json             # after accept
 5. `internal/anchors` and `regcorpus parse`, offline from the stored raw XML (ADR 0013):
    - Generate `text.md` from the tree: the section as it reads, verbatim.
    - Normalize the text, and write a per-node `sha256` of normalized own text into `tree.json`.
-   - Set `sha256_text` in `meta.yaml` through `internal/l0`, keeping the other fields but `verified_on`, which a new `sha256_text` sets to `null` (ADRs 0010 and 0015).
+   - Set `sha256_text` in `meta.yaml` through `internal/l0`, keeping the other fields but `verified_on`, which, if present, a new `sha256_text` sets to `null` (ADRs 0010 and 0015).
    - A heading's "—" or space left at the end of a parent's own text doesn't count in the operative-anchor test and does count in the per-node hash; a multi-anchor cite joins own texts with nothing inside a `<P>` and one space between `<P>`s (spec decision 13).
    - Write 1024.41's files; 1024.30's and 1024.31's are step 9's.
 6. `regcorpus fetch --verify`: compare the version date, tree and `sha256_text`, recording `sha256_raw` as information only. Then compare the normalized text to the govinfo CFR 2026 edition and set `verified_on`. Add `regcorpus fetch --latest` (R1b).

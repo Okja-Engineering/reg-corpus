@@ -38,8 +38,8 @@ Per source directory: `sources/ecfr/title-12/1024.41/`,
 `regcorpus parse <section>` writes `tree.json` and `text.md` and sets `sha256_text`,
 offline, from the stored raw XML (plan step 5). It writes a source's files only once
 its parser goldens are in: today 1024.41's. It refuses 1024.30 and 1024.31 (exit 1,
-nothing written) until plan step 9. A new `sha256_text` sets `verified_on` to `null`
-(ADR 0015).
+nothing written) until plan step 9. A new `sha256_text` sets `verified_on`, if present,
+to `null` (ADR 0015).
 
 Local exploratory downloads go in `.cache/` (git-ignored); the committed raw XML
 of L0 lives only under `sources/**/raw/`. A test fixture under `internal/*/testdata/`

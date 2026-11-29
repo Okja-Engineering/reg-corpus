@@ -52,8 +52,9 @@ func (d *Derived) Stale(root string, s l0.Source, st l0.State) ([]string, error)
 // overrides.yaml, or like a directory on the way, in another case, anything
 // but a regular file where tree.json or text.md goes) and what derive
 // refuses, its overrides and Build refusals in parse's own words
-// (parseEnding; round 3, §1). An error while writing returns, in Written, the files replaced
-// before it, and names the file it was writing; a re-run writes the rest.
+// (parseEnding; round 3, §1). An error while writing returns, in Written,
+// the files replaced before it, and names the file it was writing; a re-run
+// writes the rest.
 func Write(root string, s l0.Source) (Written, error) {
 	b, w, err := l0.Update(root, s, func(m *meta.Meta, raw []byte, st l0.State) (*l0.Derived, error) {
 		d, err := derive(s, st, raw, parseEnding)
