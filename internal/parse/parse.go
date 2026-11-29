@@ -408,3 +408,19 @@ func charRef(name string) (int64, bool) {
 	}
 	return r, err == nil
 }
+
+// Red stubs for plan step 8 (compile only; the green commit builds them).
+
+// ParseOn parses a slice of Supplement I against the section it interprets.
+func ParseOn(data []byte, on *Tree) (*Tree, error) {
+	if on == nil {
+		return Parse(data)
+	}
+	return nil, errors.New("parse: Supplement I is not built yet (plan step 8)")
+}
+
+// OpensComments reports whether a heading opens section's comments.
+func OpensComments(text, section string) bool { return false }
+
+// LayoutIndent is the most spaces after a line break that are layout.
+const LayoutIndent = 12

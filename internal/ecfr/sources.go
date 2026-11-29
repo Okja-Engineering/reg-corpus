@@ -17,6 +17,10 @@ type Kind string
 // appendices (spec "Granularity"); Supplement I (plan step 8) adds "appendix".
 const KindSection Kind = "section"
 
+// KindAppendix selects an appendix. Red stub for plan step 8 (compile
+// only): no source is an appendix yet.
+const KindAppendix Kind = "appendix"
+
 // rootElement is the root element of eCFR's full XML for one source: the
 // element name and its TYPE and N attributes, e.g. <DIV8 TYPE="SECTION"
 // N="1024.41">.
@@ -76,6 +80,9 @@ type Source struct {
 	// plan step 8 slices out the 41() comments only (`regcorpus text`; round
 	// 1 of PR #11, §5).
 	Comments string
+	// Interprets is, for a slice of Supplement I, the section whose
+	// comments it keeps. Red stub for plan step 8 (compile only).
+	Interprets string
 }
 
 // sources is the fixed source table, in fetch order (R1; spec "Upstream" and

@@ -38,6 +38,19 @@ const (
 // layout; a thirteenth space is text (ADR 0014, F3: C1).
 const Indent = 12
 
+// Red stubs for plan step 8 (compile only; the green commit builds them).
+
+// Volume is the CFR volume holding Part 1024.
+const Volume = "8"
+
+// SupplementIPath is govinfo's content path of Supplement I's granule.
+func SupplementIPath(title, part, year string) string { return "" }
+
+// ReadComments reads the comments on section from Supplement I's granule.
+func ReadComments(granule []byte, section string, date meta.Date) (*Section, error) {
+	return nil, errors.New("govinfo: Supplement I is not built yet (plan step 8)")
+}
+
 // The granules Read refuses, each named in the error it returns.
 var (
 	ErrNotGranule   = errors.New("not a govinfo CFR section granule as this reads one")

@@ -61,32 +61,56 @@ const (
 	versions31 = `{"content_versions":[` +
 		`{"date":"2025-07-15","amendment_date":"2025-07-15","issue_date":"2025-07-15","identifier":"1024.31","substantive":true,"removed":false,"type":"section"}` +
 		`],"meta":{"title":"12","part":"1024","section":"1024.31","result_count":"1"}}`
+	// versionsSupp is Supplement I's list, which eCFR keeps for the whole
+	// appendix (plan step 8, phase 0: its 2025-05-16 version added only an
+	// XREF).
+	versionsSupp = `{"content_versions":[` +
+		`{"date":"2023-04-19","amendment_date":"2023-04-19","issue_date":"2023-04-19","identifier":"Supplement I to Part 1024","name":"Supplement I to Part 1024—Official Bureau Interpretations","part":"1024","substantive":true,"removed":false,"subpart":null,"title":"12","type":"appendix"},` +
+		`{"date":"2025-05-16","amendment_date":"2025-05-16","issue_date":"2025-05-16","identifier":"Supplement I to Part 1024","name":"Supplement I to Part 1024—Official Bureau Interpretations","part":"1024","substantive":true,"removed":false,"subpart":null,"title":"12","type":"appendix"},` +
+		`{"date":"2025-07-15","amendment_date":"2025-07-15","issue_date":"2025-07-15","identifier":"Supplement I to Part 1024","name":"Supplement I to Part 1024—Official Bureau Interpretations","part":"1024","substantive":true,"removed":false,"subpart":null,"title":"12","type":"appendix"}` +
+		`],"meta":{"title":"12","part":"1024","appendix":"Supplement I to Part 1024","result_count":"3"}}`
 	titlesJSON = `{"titles":[` +
 		`{"number":11,"name":"Federal Elections","up_to_date_as_of":"2026-11-02","reserved":false},` +
 		`{"number":12,"name":"Banks and Banking","latest_amended_on":"2026-11-18","up_to_date_as_of":"2026-11-19","reserved":false}` +
 		`],"meta":{"date":"2026-11-19","import_in_progress":false}}`
 )
 
-// xmlBody is a stand-in section body: not eCFR's text, but shaped like it,
-// with the root element eCFR serves for a section, the trailing space eCFR
-// leaves after the declaration and non-ASCII characters, so a byte-exact
-// store is visible.
+// xmlBody is a stand-in body for the source named id: not eCFR's text, but
+// shaped like it, with the root element eCFR serves for a section, the
+// trailing space eCFR leaves after the declaration and non-ASCII
+// characters, so a byte-exact store is visible. Supplement I's is an
+// appendix's, its heading elements closed on their own line, as eCFR
+// serves them.
 func xmlBody(id, date string) string {
+	if s, ok := sourceNamed(id); ok && s.Kind == KindAppendix {
+		return "<?xml version=\"1.0\" encoding=\"UTF-8\"?> \n<DIV9 N=\"" + s.Identifier + "\" TYPE=\"APPENDIX\">\n" +
+			"<HEAD>" + s.Identifier + "—Stand-in\n</HEAD>\n<HD2>§ " + s.Interprets + "—Stand-in\n</HD2>\n" +
+			"<P><I>41(a) Stand-in.</I></P>\n<P>1. Stand-in text as of " + date + " — “quoted” text.</P>\n</DIV9>\n"
+	}
 	return "<?xml version=\"1.0\" encoding=\"UTF-8\"?> \n<DIV8 N=\"" + id + "\" TYPE=\"SECTION\">\n" +
 		"<HEAD>§ " + id + " Stand-in.</HEAD>\n<P>(a) Stand-in text as of " + date + " — “quoted” text.</P>\n</DIV8>\n"
 }
 
+// selector is the versioner API's query for the source named id, as the
+// client asks it (Source.query), or for a section id the table lacks.
+func selector(id string) string {
+	if s, ok := sourceNamed(id); ok {
+		return s.query().Encode()
+	}
+	return "part=1024&section=" + id
+}
+
 func versionsURI(id string) string {
-	return apiPath + "/versions/title-12.json?part=1024&section=" + id
+	return apiPath + "/versions/title-12.json?" + selector(id)
 }
 
 func xmlURI(date, id string) string {
-	return apiPath + "/full/" + date + "/title-12.xml?part=1024&section=" + id
+	return apiPath + "/full/" + date + "/title-12.xml?" + selector(id)
 }
 
-// newFake returns a fake serving the three sections' version lists, their
-// latest XML (1024.41 and 1024.31 at 2025-07-15, 1024.30 at 2018-04-19) and
-// titles.json, and a client pointed at it.
+// newFake returns a fake serving the sources' version lists, their latest
+// XML (1024.41, Supplement I and 1024.31 at 2025-07-15, 1024.30 at
+// 2018-04-19) and titles.json, and a client pointed at it.
 func newFake(t *testing.T) (*fakeECFR, *Client) {
 	t.Helper()
 	f := fake(t)
@@ -95,16 +119,19 @@ func newFake(t *testing.T) (*fakeECFR, *Client) {
 
 func fake(t *testing.T) *fakeECFR {
 	return &fakeECFR{t: t, replies: map[string]reply{
-		versionsURI("1024.41"):          {body: versions41},
-		versionsURI("1024.30"):          {body: versions30},
-		versionsURI("1024.31"):          {body: versions31},
-		xmlURI("2025-07-15", "1024.41"): {body: xmlBody("1024.41", "2025-07-15")},
-		xmlURI("2018-04-19", "1024.30"): {body: xmlBody("1024.30", "2018-04-19")},
-		xmlURI("2025-07-15", "1024.31"): {body: xmlBody("1024.31", "2025-07-15")},
-		apiPath + "/titles.json":        {body: titlesJSON},
-		xmlURI("2025-05-15", "1024.41"): {body: xmlBody("1024.41", "2025-05-15")},
-		xmlURI("2025-05-15", "1024.30"): {body: xmlBody("1024.30", "2025-05-15")},
-		xmlURI("2025-05-15", "1024.31"): {body: xmlBody("1024.31", "2025-05-15")},
+		versionsURI("1024.41"):                  {body: versions41},
+		versionsURI("1024.30"):                  {body: versions30},
+		versionsURI("1024.31"):                  {body: versions31},
+		versionsURI("supplement-i/41"):          {body: versionsSupp},
+		xmlURI("2025-07-15", "1024.41"):         {body: xmlBody("1024.41", "2025-07-15")},
+		xmlURI("2025-07-15", "supplement-i/41"): {body: xmlBody("supplement-i/41", "2025-07-15")},
+		xmlURI("2018-04-19", "1024.30"):         {body: xmlBody("1024.30", "2018-04-19")},
+		xmlURI("2025-07-15", "1024.31"):         {body: xmlBody("1024.31", "2025-07-15")},
+		apiPath + "/titles.json":                {body: titlesJSON},
+		xmlURI("2025-05-15", "1024.41"):         {body: xmlBody("1024.41", "2025-05-15")},
+		xmlURI("2025-05-15", "supplement-i/41"): {body: xmlBody("supplement-i/41", "2025-05-15")},
+		xmlURI("2025-05-15", "1024.30"):         {body: xmlBody("1024.30", "2025-05-15")},
+		xmlURI("2025-05-15", "1024.31"):         {body: xmlBody("1024.31", "2025-05-15")},
 	}}
 }
 
@@ -697,7 +724,7 @@ func TestTheCommittedRawXMLPasses(t *testing.T) {
 			}
 			date := strings.TrimSuffix(filepath.Base(files[0]), ".xml")
 			f, c := newFake(t)
-			f.set(xmlURI(date, src.Identifier), reply{body: string(b)})
+			f.set(xmlURI(date, src.Name), reply{body: string(b)})
 			got, err := c.XML(context.Background(), src, Date(date))
 			if err != nil {
 				t.Fatal(err)

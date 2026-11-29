@@ -21,6 +21,9 @@ const (
 	granule41    = "internal/govinfo/testdata/CFR-2026-title12-vol8-sec1024-41.xml"
 )
 
+// source41 is 1024.41 as the source table has it.
+var source41, _ = sourceNamed("1024.41")
+
 // govRedirect is the link service's answer: a 302 to the granule.
 func govRedirect(to string) reply {
 	return reply{status: http.StatusFound, raw: true, header: map[string]string{"Location": to}}
@@ -67,7 +70,7 @@ func TestGranuleErrorsNameTheURLThatFailed(t *testing.T) {
 	f, c := newFake(t)
 	f.set(govLink41, govRedirect(govContent41))
 	f.set(govContent41, reply{status: http.StatusNotFound, body: "no such granule", raw: true})
-	_, _, err := c.Granule(context.Background(), "1024.41")
+	_, _, err := c.Granule(context.Background(), source41)
 	if err == nil || !strings.Contains(err.Error(), c.Govinfo+govContent41) || !strings.Contains(err.Error(), "404") {
 		t.Errorf("err %v; want one naming 404 and %s", err, c.Govinfo+govContent41)
 	}
@@ -84,7 +87,7 @@ func TestAURLIsPrintedOnlyAsAURL(t *testing.T) {
 	f, c := newFake(t)
 	f.set(govLink41, govRedirect(govContent41+odd))
 	f.set(govContent41+odd, reply{body: string(repoFile(t, granule41))})
-	from, _, err := c.Granule(context.Background(), "1024.41")
+	from, _, err := c.Granule(context.Background(), source41)
 	if err == nil || strings.ContainsAny(err.Error(), string(rune(0x2028))+string(rune(0x85))) || !strings.Contains(err.Error(), strconv.Quote(c.Govinfo+govContent41+odd)) {
 		t.Errorf("Granule = %q, %v; want an error quoting the URL", from, err)
 	}
@@ -93,7 +96,7 @@ func TestAURLIsPrintedOnlyAsAURL(t *testing.T) {
 	other := httptest.NewServer(fake(t))
 	defer other.Close()
 	f.set(govLink41, govRedirect(other.URL+govContent41+odd))
-	_, _, err = c.Granule(context.Background(), "1024.41")
+	_, _, err = c.Granule(context.Background(), source41)
 	if err == nil || strings.ContainsAny(err.Error(), string(rune(0x2028))+string(rune(0x85))) || !strings.Contains(err.Error(), "refusing a redirect to "+strconv.Quote(other.URL+govContent41+odd)) {
 		t.Errorf("another origin: %v; want the redirect refused, its URL quoted", err)
 	}
@@ -106,7 +109,7 @@ func TestGranuleFollowsTheLinkServiceOnItsOrigin(t *testing.T) {
 		body := string(repoFile(t, granule41))
 		f.set(govLink41, govRedirect(govContent41))
 		f.set(govContent41, reply{body: body})
-		from, got, err := c.Granule(ctx, "1024.41")
+		from, got, err := c.Granule(ctx, source41)
 		if err != nil || string(got) != body || from != c.Govinfo+govContent41 {
 			t.Fatalf("Granule = %q, %d bytes, %v; want %q and the granule's bytes", from, len(got), err, c.Govinfo+govContent41)
 		}
@@ -122,7 +125,7 @@ func TestGranuleFollowsTheLinkServiceOnItsOrigin(t *testing.T) {
 		defer otherSrv.Close()
 		f, c := newFake(t)
 		f.set(govLink41, govRedirect(otherSrv.URL+govContent41))
-		if _, _, err := c.Granule(ctx, "1024.41"); err == nil || !strings.Contains(err.Error(), "redirect") {
+		if _, _, err := c.Granule(ctx, source41); err == nil || !strings.Contains(err.Error(), "redirect") {
 			t.Errorf("err %v; want a refused redirect", err)
 		}
 		if n := len(other.requests()); n != 0 {
@@ -132,14 +135,14 @@ func TestGranuleFollowsTheLinkServiceOnItsOrigin(t *testing.T) {
 	t.Run("an HTTP error", func(t *testing.T) {
 		f, c := newFake(t)
 		f.set(govLink41, reply{status: http.StatusServiceUnavailable, body: "down", raw: true})
-		if _, _, err := c.Granule(ctx, "1024.41"); err == nil || !strings.Contains(err.Error(), "503") || !strings.Contains(err.Error(), govLink41) {
+		if _, _, err := c.Granule(ctx, source41); err == nil || !strings.Contains(err.Error(), "503") || !strings.Contains(err.Error(), govLink41) {
 			t.Errorf("err %v; want one naming 503 and the link", err)
 		}
 	})
 	t.Run("no govinfo URL", func(t *testing.T) {
 		f, c := newFake(t)
 		c.Govinfo = ""
-		if _, _, err := c.Granule(ctx, "1024.41"); err == nil {
+		if _, _, err := c.Granule(ctx, source41); err == nil {
 			t.Errorf("no error; want one, and no request")
 		}
 		if n := len(f.requests()); n != 0 {

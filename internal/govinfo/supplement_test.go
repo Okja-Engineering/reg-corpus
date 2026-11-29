@@ -1,0 +1,140 @@
+// Tests for reading govinfo's granule of Supplement I to Part 1024 (R1;
+// plan step 8, ADR 0016: the owner's F1, "Everything, incl. govinfo"; the
+// chief of staff's F12): its path, the comments on 1024.41 it gives, which
+// hash to supplement-i/41's sha256_text, and the granules it refuses.
+package govinfo_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/okja-engineering/reg-corpus/internal/govinfo"
+	"github.com/okja-engineering/reg-corpus/internal/l0"
+	"github.com/okja-engineering/reg-corpus/internal/meta"
+	"github.com/okja-engineering/reg-corpus/internal/parse"
+)
+
+// The committed granule: govinfo's CFR 2026 edition of Supplement I to
+// Part 1024, as govinfo served it on 2026-11-29 at SupplementIPath and
+// regcorpus fetch --verify supplement-i/41 kept it in .cache/.
+const (
+	granuleSupp       = "testdata/CFR-2026-title12-vol8-part1024-appI.xml"
+	granuleSuppSHA256 = "143f69a117d7bce9f392e22ef671570e25bed335b3c89fbf2e56a5abfbfc22d4"
+	// suppText is supplement-i/41's sha256_text, derived from eCFR's XML by
+	// internal/parse: govinfo's slice, read by this package, hashes to it.
+	suppText = "b106fe3191f4f2883af4edd2c748f7c81aeae79cef22b9315d9e6f5430246628"
+)
+
+func TestSupplementIPath(t *testing.T) {
+	const want = "/content/pkg/CFR-2026-title12-vol8/xml/CFR-2026-title12-vol8-part1024-appI.xml"
+	if got := govinfo.SupplementIPath("12", "1024", "2026"); got != want {
+		t.Errorf("SupplementIPath = %q, want %q", got, want)
+	}
+	if govinfo.Volume != "8" || govinfo.Indent != parse.LayoutIndent {
+		t.Errorf("Volume %q, Indent %d; want 8 and parse.LayoutIndent", govinfo.Volume, govinfo.Indent)
+	}
+}
+
+// TestTheCommittedSupplementGranuleGivesSHA256Text: the comments on
+// 1024.41 in govinfo's granule, sliced from the HD that opens them to the
+// next HD, are 123 paragraphs under "§", a thin space and "1024.41—Loss
+// Mitigation Procedures", the comment headings among them, each <E>'s
+// text in place, each PRTPAGE dropped, the layout deleted; joined and
+// normalized as sha256_text's are, they give supplement-i/41's committed
+// sha256_text.
+func TestTheCommittedSupplementGranuleGivesSHA256Text(t *testing.T) {
+	b := read(t, granuleSupp)
+	if h := l0.SHA256Hex(b); h != granuleSuppSHA256 {
+		t.Fatalf("%s has sha256 %s, want %s, govinfo's bytes", granuleSupp, h, granuleSuppSHA256)
+	}
+	s, err := govinfo.ReadComments(b, "1024.41", govinfo.EditionDate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	heading := "§" + string(rune(0x2009)) + "1024.41—Loss Mitigation Procedures"
+	if s.Date != "2026-01-01" || s.Heading != heading || len(s.Paragraphs) != 123 {
+		t.Fatalf("Date %q, Heading %q, %d paragraphs; want 2026-01-01, %q, 123", s.Date, s.Heading, len(s.Paragraphs), heading)
+	}
+	if got := sectionText(t, s); got != suppText {
+		t.Errorf("sha256 of the comments' text = %s, want %s", got, suppText)
+	}
+	m, err := meta.Parse(read(t, "../../sources/ecfr/title-12/supplement-i/41/meta.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(m.SHA256Text) != suppText {
+		t.Errorf("supplement-i/41's committed sha256_text %s, want %s", m.SHA256Text, suppText)
+	}
+	for i, want := range map[int]string{
+		0:   "41(b) Receipt of a loss mitigation application.",
+		1:   "1. Successors in interest. i. If a servicer receives",
+		19:  "Paragraph 41(b)(2)(i)(B).",
+		122: "1. Obtaining evidence of borrower acceptance.",
+	} {
+		if !strings.HasPrefix(s.Paragraphs[i], want) {
+			t.Errorf("paragraph %d = %.120q, want it to start %q", i+1, s.Paragraphs[i], want)
+		}
+	}
+	for i, p := range s.Paragraphs {
+		if strings.Contains(p, "\n") || strings.Contains(p, "  ") || strings.HasPrefix(p, " ") || strings.HasSuffix(p, " ") {
+			t.Errorf("paragraph %d keeps layout: %.80q", i+1, p)
+		}
+	}
+	// A section's granule is not Supplement I's, nor Supplement I's a
+	// section's.
+	if _, err := govinfo.Read(b, "1024.41", govinfo.EditionDate); !errors.Is(err, govinfo.ErrNotGranule) {
+		t.Errorf("Read(Supplement I) = %v; want ErrNotGranule", err)
+	}
+	if _, err := govinfo.ReadComments(read(t, granule41), "1024.41", govinfo.EditionDate); !errors.Is(err, govinfo.ErrNotGranule) {
+		t.Errorf("ReadComments(1024.41's granule) = %v; want ErrNotGranule", err)
+	}
+}
+
+// TestReadCommentsRefusesWhatIsNotSupplementI: the committed granule with
+// one change each is refused, never read past: a form the grammar doesn't
+// read, another volume, part or edition, another appendix (its EAR), and
+// no HD, or two, opening the comments on 1024.41, or none of its <P>s.
+func TestReadCommentsRefusesWhatIsNotSupplementI(t *testing.T) {
+	ok := string(read(t, granuleSupp))
+	opens := "<HD SOURCE=\"HD2\">§" + string(rune(0x2009)) + "1024.41—Loss Mitigation Procedures</HD>"
+	if strings.Count(ok, opens) != 1 {
+		t.Fatalf("the committed granule holds %q %d times, want once", opens, strings.Count(ok, opens))
+	}
+	for _, tc := range []struct {
+		name, old, new string
+		want           error
+	}{
+		{"another volume", "<VOL>8</VOL>", "<VOL>7</VOL>", govinfo.ErrNotGranule},
+		{"another part", `HEADING="PART 1024"`, `HEADING="PART 1026"`, govinfo.ErrNotGranule},
+		{"another edition", "<DATE>2026-01-01</DATE>", "<DATE>2025-01-01</DATE>", govinfo.ErrOtherEdition},
+		{"another appendix", "<EAR>Pt. 1024, Supp. I</EAR>", "<EAR>Pt. 1026, Supp. I</EAR>", govinfo.ErrOtherSection},
+		{"no HD opens the comments", opens, strings.Replace(opens, "1024.41", "1024.42", 1), govinfo.ErrOtherSection},
+		{"two HDs open the comments", opens, opens + "\n" + opens, govinfo.ErrOtherSection},
+		{"no <P> in the comments", opens, opens + "\n<HD SOURCE=\"HD1\">Appendix X</HD>", govinfo.ErrNotGranule},
+		{"a SECTION in place of the APPENDIX", "<APPENDIX>", "<SECTION>", govinfo.ErrNotGranule},
+		{"an unknown element in the APPENDIX", opens, opens + "<GPH/>", govinfo.ErrNotGranule},
+		{"an HD with an attribute it doesn't read", opens, strings.Replace(opens, `SOURCE="HD2"`, `SOURCE="HD2" ID="x"`, 1), govinfo.ErrNotGranule},
+		{"an element in an HD", opens, strings.Replace(opens, "Loss", "<E T=\"03\">Loss</E>", 1), govinfo.ErrNotGranule},
+		{"the EAR after an HD", "<EAR>Pt. 1024, Supp. I</EAR>", "<HD SOURCE=\"HED\">x</HD><EAR>Pt. 1024, Supp. I</EAR>", govinfo.ErrNotGranule},
+		{"the TITLE after the ANCESTORS", "<TITLE>Official Bureau Interpretations</TITLE>", "", govinfo.ErrNotGranule},
+		{"a P after the CITA", "</APPENDIX>", "<P>x</P></APPENDIX>", govinfo.ErrNotGranule},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if !strings.Contains(ok, tc.old) {
+				t.Fatalf("%q is not in the committed granule", tc.old)
+			}
+			b := strings.Replace(ok, tc.old, tc.new, 1)
+			if tc.name == "the TITLE after the ANCESTORS" {
+				b = strings.Replace(b, "</ANCESTORS>", "</ANCESTORS>\n<TITLE>Official Bureau Interpretations</TITLE>", 1)
+			}
+			if tc.name == "a SECTION in place of the APPENDIX" {
+				b = strings.Replace(b, "</APPENDIX>", "</SECTION>", 1)
+			}
+			s, err := govinfo.ReadComments([]byte(b), "1024.41", govinfo.EditionDate)
+			if !errors.Is(err, tc.want) {
+				t.Errorf("ReadComments = %v, %v; want %v", s, err, tc.want)
+			}
+		})
+	}
+}

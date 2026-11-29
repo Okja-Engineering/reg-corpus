@@ -28,7 +28,11 @@ func textMain(root string, args []string, stdout, stderr io.Writer) int {
 func corpus(root string) lookup.Corpus {
 	c := lookup.Corpus{Root: root, Dir: sourcesDir}
 	for _, s := range sources {
-		c.Sources = append(c.Sources, lookup.Source{Name: s.Name, Stored: s.stored(), Pending: s.Goldens, Comments: s.Comments})
+		ls := lookup.Source{Name: s.Name, Stored: s.stored(), Pending: s.Goldens}
+		if s.Comments != "" { // red stub for plan step 8
+			ls.Comments = &lookup.Source{Name: "supplement-i/41", Pending: s.Comments}
+		}
+		c.Sources = append(c.Sources, ls)
 	}
 	return c
 }

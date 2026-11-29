@@ -30,6 +30,12 @@ type Source struct {
 	// raw XML against Section and names the source by Name (round 2 of PR
 	// #11, §2).
 	Section, Name string
+	// Interprets is, for a slice of Supplement I (plan step 8, ADR 0016),
+	// the stored section whose paragraphs its comment headings resolve
+	// against, as internal/anchors checks that section (anchors.CheckStored;
+	// the chief of staff's F8); nil for a section. This package never reads
+	// it either.
+	Interprets *Source
 }
 
 // Identity is the part of s's meta.yaml that names the source: cfr, tier

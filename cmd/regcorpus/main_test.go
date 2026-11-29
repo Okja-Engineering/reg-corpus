@@ -273,11 +273,13 @@ func storedSource(t *testing.T, edit func(string) string) func(*testing.T) strin
 
 // derivedSource returns a maker of corpus roots, each a storedSource(t,
 // edit) root beside what regcorpus parse derives from its raw XML: its
-// tree.json and text.md, and sha256_text in its meta.yaml, so text prints
+// tree.json and text.md, and sha256_text in its meta.yaml, and
+// supplement-i/41's committed files (committedComments), so text prints
 // its anchors.
 func derivedSource(t *testing.T, edit func(string) string) func(*testing.T) string {
 	t.Helper()
 	stored := storedSource(t, edit)
+	comments := committedComments(t)
 	return func(t *testing.T) string {
 		t.Helper()
 		root := stored(t)
@@ -311,8 +313,41 @@ func derivedSource(t *testing.T, edit func(string) string) func(*testing.T) stri
 				t.Fatal(err)
 			}
 		}
+		for name, b := range comments {
+			p := filepath.Join(root, filepath.FromSlash("sources/ecfr/title-12/supplement-i/41"), name)
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, b, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 		return root
 	}
+}
+
+// committedComments is supplement-i/41's committed files, Supplement I's
+// comments on 1024.41 (plan step 8, ADR 0016), by name in its directory:
+// a paragraph of 1024.41 prints the IDs of the comments on it, read from
+// them, so text reads and checks them too. Their headings resolve against
+// 1024.41 as an edit leaves it, which keeps its paths.
+func committedComments(t *testing.T) map[string][]byte {
+	t.Helper()
+	dir, err := filepath.Abs(filepath.FromSlash("../../sources/ecfr/title-12/supplement-i/41"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raws, err := filepath.Glob(filepath.Join(dir, "raw", "*.xml"))
+	if err != nil || len(raws) != 1 {
+		t.Fatalf("supplement-i/41's raw XML: %q, %v; want one file", raws, err)
+	}
+	out := map[string][]byte{}
+	for _, name := range []string{"meta.yaml", "tree.json", "text.md", filepath.Join("raw", filepath.Base(raws[0]))} {
+		if out[name], err = os.ReadFile(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
 }
 
 // TestEveryCommandWritesThroughTheSink: for every command run dispatches,

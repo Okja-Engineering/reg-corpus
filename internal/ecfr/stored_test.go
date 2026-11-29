@@ -200,6 +200,7 @@ func TestEachReaderWordsItsRefusals(t *testing.T) {
 func TestTextPrintsTheUncheckedFieldsAsStored(t *testing.T) {
 	root := corpusRoot(t)
 	stored41(t, root, &meta.NullDate{Date: "1999-01-01", Valid: true})
+	storedSupp(t, root)
 	setMeta41(t, root, func(m *meta.Meta) {
 		m.VersionEffectiveDate, m.RetrievedAt, m.ECFRUpToDateAsOf = "1990-01-01", "1980-01-01", "1970-01-01"
 	})
@@ -222,6 +223,7 @@ func TestTextPrintsTheUncheckedFieldsAsStored(t *testing.T) {
 func TestParseNullsVerifiedOnOnlyForANewSHA256Text(t *testing.T) {
 	root := corpusRoot(t)
 	kept := stored41(t, root, &meta.NullDate{Date: "2026-11-20", Valid: true})
+	storedSupp(t, root)
 	metaLine := func(verb string, sum meta.SHA256, verified string) string {
 		return "1024.41: " + verb + " " + metaPath("1024.41") + `: sha256_text: "` + string(sum) + `", verified_on: ` + verified + "\n"
 	}

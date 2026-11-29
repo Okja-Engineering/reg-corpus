@@ -158,7 +158,7 @@ func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, store
 	if err != nil {
 		return findingf("eCFR's fresh XML at %s doesn't build as regcorpus parse builds the stored version: %v; nothing is written", sd.latest, err)
 	}
-	changed, rawOnly := compareTrees(s.Identifier, stored, d.Tree)
+	changed, rawOnly, _ := compareTrees(stored, d.Tree)
 	var differs []string
 	if len(changed) == 0 {
 		say("tree: equal (%d nodes: the same paths in the same order, each with the same sha256)", len(anchors.NewDocument(stored).Nodes()))
@@ -195,7 +195,8 @@ func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, store
 // order; it is empty when both have the same paths in the same order with
 // the same sha256s. rawOnly names the nodes whose own text differs while
 // their sha256 is the same: raw differences, information only (F1: A).
-func compareTrees(section string, stored, fresh *parse.Tree) (changed, rawOnly []string) {
+func compareTrees(stored, fresh *parse.Tree) (changed, rawOnly []string, err error) {
+	section := stored.Section // red stub for plan step 8: no heading named by its paragraph yet
 	sn, fn := anchors.NewDocument(stored).Nodes(), anchors.NewDocument(fresh).Nodes()
 	id := func(n *parse.Node) string { return anchors.ID(section, n.Path) }
 	same := len(sn) == len(fn)
@@ -208,7 +209,7 @@ func compareTrees(section string, stored, fresh *parse.Tree) (changed, rawOnly [
 				rawOnly = append(rawOnly, id(n))
 			}
 		}
-		return nil, rawOnly
+		return nil, rawOnly, nil
 	}
 	byID := func(ns []*parse.Node) map[string]*parse.Node {
 		out := map[string]*parse.Node{}
@@ -234,7 +235,7 @@ func compareTrees(section string, stored, fresh *parse.Tree) (changed, rawOnly [
 	if len(changed) == 0 {
 		changed = []string{"the same nodes in another order"}
 	}
-	return changed, nil
+	return changed, nil, nil
 }
 
 // outsideNodes says, for two trees of section whose nodes compareTrees
@@ -285,7 +286,7 @@ func outsideNodes(section string, stored, fresh *parse.Tree) (string, error) {
 // govinfo.Read refuses is an error (exit 2), with nothing written. It
 // returns the granule and its cache path.
 func (f fetcher) edition(ctx context.Context, s Source, m *meta.Meta, stored *anchors.Derived, say func(string, ...any)) (*granule, error) {
-	from, body, err := f.client.Granule(ctx, s.Identifier)
+	from, body, err := f.client.Granule(ctx, s)
 	if err != nil {
 		return nil, fmt.Errorf("govinfo: %w", err)
 	}

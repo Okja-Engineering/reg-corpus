@@ -22,10 +22,11 @@ type Source struct {
 	Name    string    // the section, e.g. "1024.41"; its anchor IDs start with anchors.ID(Name, nil), "1024-41"
 	Stored  l0.Source // its directory, and who its meta.yaml must say it is
 	Pending string    // the plan step that builds its anchors (the table's Goldens), "" once they are built
-	// Comments is the plan step that builds Supplement I's comment anchors
-	// on its paragraphs (the table's Comments), "" when Supplement I's
-	// slice has none on it, so an "interp" segment under it is no anchor.
-	Comments string
+	// Comments is the source holding Supplement I's comments on its
+	// paragraphs, nil when Supplement I's slice has none on it, so an
+	// "interp" segment under it is no anchor. Red stub for plan step 8:
+	// its anchors don't resolve yet.
+	Comments *Source
 }
 
 // Corpus is the L0 a lookup reads: the corpus root, the slash path from it
@@ -124,10 +125,10 @@ func (c Corpus) Anchor(id string) (*Anchor, error) {
 	switch {
 	case id == anchors.ID(s.Name, nil):
 		return nil, missf(ErrNoAnchor, "no anchor %q in %s: a section's own ID is no anchor", id, s.Name)
-	case slices.Contains(strings.Split(id, "-"), commentSegment) && s.Comments == "":
+	case slices.Contains(strings.Split(id, "-"), commentSegment) && s.Comments == nil:
 		return nil, missf(ErrNoAnchor, "no anchor %q in %s: Supplement I's comments the corpus keeps are on no paragraph of it", id, s.Name)
 	case slices.Contains(strings.Split(id, "-"), commentSegment):
-		return nil, missf(ErrNotBuilt, "%q is a comment anchor: Supplement I comment anchors are %s's", id, s.Comments)
+		return nil, missf(ErrNotBuilt, "%q is a comment anchor: Supplement I comment anchors are %s's", id, "plan step 8")
 	case s.Pending != "":
 		return nil, missf(ErrNotBuilt, "%q: anchors for %s are %s's", id, s.Name, s.Pending)
 	}

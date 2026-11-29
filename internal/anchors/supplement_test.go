@@ -1,0 +1,177 @@
+// Supplement I's official comments on 1024.41 (R1, R1a; plan step 8, ADR
+// 0016): BuildOn hashes each comment and sub-item, gives the comment
+// headings no sha256 of their own (the owner's F5), and makes text.md and
+// sha256_text of the slice, its headings included (the owner's F4); the
+// committed files are its build; and a slice is checked against the stored
+// section its headings resolve against.
+package anchors_test
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/okja-engineering/reg-corpus/internal/anchors"
+	"github.com/okja-engineering/reg-corpus/internal/l0"
+	"github.com/okja-engineering/reg-corpus/internal/meta"
+	"github.com/okja-engineering/reg-corpus/internal/parse"
+)
+
+// The stored slice of Supplement I, by slash path from the corpus root.
+const (
+	dirSupp  = "sources/ecfr/title-12/supplement-i/41"
+	rawSupp  = dirSupp + "/raw/2025-07-15.xml"
+	treeSupp = dirSupp + "/tree.json"
+	textSupp = dirSupp + "/text.md"
+	metaSupp = dirSupp + "/meta.yaml"
+)
+
+// suppText is the slice's sha256_text. govinfo's 2026 edition of
+// Supplement I, read by its own reader (internal/govinfo, ReadComments)
+// and sliced alike, hashes to the same value: an independent derivation of
+// the same text (plan step 8, phase 0: 123 of 123 paragraphs match).
+const suppText = "b106fe3191f4f2883af4edd2c748f7c81aeae79cef22b9315d9e6f5430246628"
+
+var srcSupp = l0.Source{
+	Dir: dirSupp, CFR: "12 CFR Part 1024, Supplement I, Section 1024.41", Tier: meta.TierRegulatorInterpretation,
+	Role: meta.RoleInventoried, Section: "Supplement I to Part 1024", Name: "supplement-i/41", Interprets: &src41,
+}
+
+func buildSupp(t *testing.T) *anchors.Derived {
+	t.Helper()
+	on := build41(t).Tree
+	d, err := anchors.BuildOn(readRepo(t, rawSupp), on)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.On != on {
+		t.Errorf("Derived.On is not the section's tree its headings resolved against")
+	}
+	return d
+}
+
+// TestBuildOnHashesEveryCommentAndNoHeading: each comment and sub-item
+// carries the sha256 of its normalized own text; a comment heading, no
+// anchor, carries none, and Operative refuses it; sha256_text is of the
+// slice's heading, then every <P> of it, headings included (F4).
+func TestBuildOnHashesEveryCommentAndNoHeading(t *testing.T) {
+	d := buildSupp(t)
+	kinds := map[parse.Kind]int{}
+	var notOperative []string
+	for _, n := range walk(d.Tree.Children) {
+		kinds[n.Kind]++
+		if n.Kind == parse.Heading {
+			if n.SHA256 != "" {
+				t.Errorf("%s: sha256 %q, want none", anchors.Name(d.Tree, n), n.SHA256)
+			}
+			if _, err := anchors.Operative(n); err == nil {
+				t.Errorf("%s: Operative gave a verdict on a heading", anchors.Name(d.Tree, n))
+			}
+			continue
+		}
+		if n.SHA256 != sum(normalize(t, n.Text)) {
+			t.Errorf("%s: sha256 %q, want sha256 of %q", anchors.Name(d.Tree, n), n.SHA256, normalize(t, n.Text))
+		}
+		if ok, err := anchors.Operative(n); err != nil {
+			t.Fatal(err)
+		} else if !ok {
+			notOperative = append(notOperative, anchors.Name(d.Tree, n))
+		}
+	}
+	if kinds[parse.Heading] != 35 || kinds[parse.Comment] != 63 || kinds[parse.SubItem] != 28 {
+		t.Errorf("kinds %v, want 35 headings, 63 comments, 28 sub-items", kinds)
+	}
+	// A comment whose heading a sub-item follows in its <P> holds its
+	// number and heading only (lines 355, 405, 455).
+	if want := "1024-41-b-interp-1 1024-41-c-2-iii-interp-5 1024-41-k-1-i-interp-1"; strings.Join(notOperative, " ") != want {
+		t.Errorf("not operative: %q, want %q", notOperative, want)
+	}
+	if d.SHA256Text != suppText {
+		t.Errorf("sha256_text = %s, want %s", d.SHA256Text, suppText)
+	}
+	if got := anchors.SectionText(d.Tree); !strings.HasPrefix(got, "§ 1024.41—Loss Mitigation Procedures 41(b) Receipt of a loss mitigation application. 1. Successors in interest. i. If a servicer") {
+		t.Errorf("the slice's text starts %q", got[:120])
+	}
+}
+
+// TestSupplementTextMD: text.md is the slice as it reads: its opening
+// heading, its closing layout deleted, then each <P>, comment headings
+// included, and no citation note.
+func TestSupplementTextMD(t *testing.T) {
+	d := buildSupp(t)
+	md := string(d.TextMD)
+	const start = "# § 1024.41—Loss Mitigation Procedures\n\n41(b) Receipt of a loss mitigation application.\n\n1. Successors in interest. i. If a servicer"
+	if !strings.HasPrefix(md, start) {
+		t.Errorf("text.md starts %q, want %q", md[:min(len(md), len(start))], start)
+	}
+	if n := strings.Count(md, "\n\n"); n != 123 {
+		t.Errorf("text.md has %d paragraphs after its heading, want 123", n)
+	}
+	// It ends with the slice's last <P>, read from the raw XML, and one LF.
+	raw := string(readRepo(t, rawSupp))
+	end := strings.Index(raw, "<HD1>Appendix MS to Part 1024")
+	last := raw[strings.LastIndex(raw[:end], "<P>")+len("<P>") : strings.LastIndex(raw[:end], "</P>")]
+	last = strings.NewReplacer("<I>", "", "</I>", "").Replace(last)
+	if !strings.HasSuffix(md, "\n\n"+last+"\n") {
+		t.Errorf("text.md ends %q, want the slice's last <P>, %q, and one LF", md[max(0, len(md)-80):], last)
+	}
+	if strings.Contains(md, "[78 FR") {
+		t.Errorf("text.md holds the appendix's citation note, which is outside the slice")
+	}
+}
+
+// TestCommittedSupplementFilesAreTheBuild: supplement-i/41's committed
+// tree.json and text.md are byte for byte what BuildOn makes from its
+// stored raw XML against 1024.41's stored tree, and its meta.yaml's
+// sha256_text is BuildOn's; text.md regenerates from tree.json.
+func TestCommittedSupplementFilesAreTheBuild(t *testing.T) {
+	d := buildSupp(t)
+	if got := readRepo(t, treeSupp); !bytes.Equal(got, d.TreeJSON) {
+		t.Errorf("%s is not what BuildOn makes from %s; run regcorpus parse supplement-i/41", treeSupp, rawSupp)
+	}
+	if got := readRepo(t, textSupp); !bytes.Equal(got, d.TextMD) {
+		t.Errorf("%s is not what BuildOn makes from %s; run regcorpus parse supplement-i/41", textSupp, rawSupp)
+	}
+	m, err := meta.Parse(readRepo(t, metaSupp))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.SHA256Text != suppText {
+		t.Errorf("%s sha256_text = %q, want %q", metaSupp, m.SHA256Text, suppText)
+	}
+	if !strings.Contains(string(readRepo(t, treeSupp)), "\n  \"interprets\": \"1024.41\",\n") {
+		t.Errorf("%s does not name the section it interprets", treeSupp)
+	}
+}
+
+// TestASliceIsCheckedAgainstTheStoredSection: Write and CheckStored read
+// supplement-i/41 against 1024.41 as CheckStored vouches for it (the
+// chief of staff's F8): with 1024.41's derived files committed, the slice
+// derives and writes; with 1024.41's tree.json stale, it refuses, naming
+// both, and writes nothing.
+func TestASliceIsCheckedAgainstTheStoredSection(t *testing.T) {
+	root, _ := stored(t, dirSupp, rawSupp)
+	for _, f := range []string{raw41, meta41, tree41, text41} {
+		put(t, root, f, readRepo(t, f))
+	}
+	d := buildSupp(t)
+	if _, err := anchors.Write(root, srcSupp); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := get(t, root, treeSupp); got != string(d.TreeJSON) {
+		t.Errorf("tree.json is not BuildOn's")
+	}
+	if _, _, err := anchors.CheckStored(root, srcSupp, "a test reads only what it derives again"); err != nil {
+		t.Errorf("CheckStored = %v, want the slice vouched for", err)
+	}
+
+	put(t, root, tree41, []byte("{}\n"))
+	before, _ := get(t, root, treeSupp)
+	_, err := anchors.Write(root, srcSupp)
+	if !isConflict(err) || !strings.Contains(err.Error(), "supplement-i/41's comment headings resolve against 1024.41, which refuses") || !strings.Contains(err.Error(), "tree.json") {
+		t.Errorf("Write = %v; want a conflict naming the slice, 1024.41 and its tree.json", err)
+	}
+	if after, _ := get(t, root, treeSupp); after != before {
+		t.Errorf("tree.json written after a refusal")
+	}
+}

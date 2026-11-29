@@ -18,7 +18,22 @@ type Derived struct {
 	TreeJSON   []byte      // tree.json: EncodeTree(Tree)
 	TextMD     []byte      // text.md: TextMD(Tree)
 	SHA256Text meta.SHA256 // sha256_text: SHA256Text(Tree)
+	On         *parse.Tree // red stub: the section a slice of Supplement I resolved against
 }
+
+// BuildOn is a red stub for plan step 8 (compile only): it builds a section
+// as Build does and refuses a slice of Supplement I.
+func BuildOn(raw []byte, on *parse.Tree) (*Derived, error) {
+	if on == nil {
+		return Build(raw)
+	}
+	_, err := parse.ParseOn(raw, on)
+	return nil, err
+}
+
+// Name is a red stub for plan step 8 (compile only): n's anchor ID under
+// t's own section.
+func Name(t *parse.Tree, n *parse.Node) string { return ID(t.Section, n.Path) }
 
 // Build parses raw (internal/parse), sets each node's sha256 to Hash of its
 // own text, separator and all (ADR 0013, the owner's F1 call: the hash

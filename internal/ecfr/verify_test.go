@@ -47,6 +47,37 @@ func stored41(t *testing.T, root string, v *meta.NullDate) string {
 	return string(b)
 }
 
+// dirSupp is Supplement I's comments on 1024.41 (plan step 8, ADR 0016).
+const dirSupp = "sources/ecfr/title-12/supplement-i/41/"
+
+// storedSupp puts supplement-i/41's committed raw XML, tree.json, text.md
+// and meta.yaml into root, as committed, and returns that meta.yaml. Its
+// headings resolve against 1024.41 (stored41).
+func storedSupp(t *testing.T, root string) string {
+	t.Helper()
+	for _, p := range []string{rawPath("supplement-i/41"), dirSupp + "tree.json", dirSupp + "text.md", metaPath("supplement-i/41")} {
+		writeFile(t, root, p, string(repoFile(t, p)))
+	}
+	return readFile(t, root, metaPath("supplement-i/41"))
+}
+
+// storedSuppOn is storedSupp with verified_on set to v (nil: absent).
+func storedSuppOn(t *testing.T, root string, v *meta.NullDate) string {
+	t.Helper()
+	storedSupp(t, root)
+	m, err := meta.Parse(repoFile(t, metaPath("supplement-i/41")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.VerifiedOn = v
+	b, err := meta.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, root, metaPath("supplement-i/41"), string(b))
+	return string(b)
+}
+
 // withVerifiedOn is meta.yaml b with line added after ecfr_up_to_date_as_of
 // (spec order: verified_on comes before sha256_raw).
 func withVerifiedOn(t *testing.T, b, line string) string {
@@ -835,11 +866,48 @@ func TestCompareTreesNamesEachDifference(t *testing.T) {
 		{"added", tr(a, c), tr(a, b, c), "1024-41-b added"},
 		{"another order", tr(a, b), tr(b, a), "the same nodes in another order"},
 	} {
-		changed, _ := compareTrees("1024.41", tc.stored, tc.fresh)
-		if got := strings.Join(changed, ", "); got != tc.want {
-			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		changed, _, err := compareTrees(tc.stored, tc.fresh)
+		if got := strings.Join(changed, ", "); got != tc.want || err != nil {
+			t.Errorf("%s: %q, %v; want %q", tc.name, got, err, tc.want)
 		}
 	}
+}
+
+// TestCompareTreesNamesAHeadingByItsParagraph: in a slice of Supplement I,
+// nodes are named under the section it interprets, and a comment heading,
+// which has no sha256 of its own (the owner's F5), is compared by its
+// text's hash and named as the heading on its paragraph (plan step 8, ADR
+// 0016).
+func TestCompareTreesNamesAHeadingByItsParagraph(t *testing.T) {
+	tr := func(heading, comment string) *parse.Tree {
+		c := &parse.Node{Path: []string{"b", parse.Interp, "1"}, Kind: parse.Comment, Para: 2, Text: comment, SHA256: hashOf(t, comment)}
+		h := &parse.Node{Path: []string{"b"}, Kind: parse.Heading, Para: 1, Text: heading, Children: []*parse.Node{c}}
+		return &parse.Tree{Section: "Supplement I to Part 1024", Interprets: "1024.41", Children: []*parse.Node{h}}
+	}
+	for _, tc := range []struct {
+		name          string
+		stored, fresh *parse.Tree
+		want          string
+	}{
+		{"equal", tr("41(b) Receipt.", "1. Text."), tr("41(b) Receipt.", "1. Text."), ""},
+		{"normalized alike", tr("41(b) Receipt.", "1. Text."), tr("41(b)  Receipt.", "1. Text."), ""},
+		{"a heading", tr("41(b) Receipt.", "1. Text."), tr("41(b) Receipts.", "1. Text."), "the heading on 1024-41-b changed"},
+		{"a comment", tr("41(b) Receipt.", "1. Text."), tr("41(b) Receipt.", "1. Texts."), "1024-41-b-interp-1 changed"},
+	} {
+		changed, _, err := compareTrees(tc.stored, tc.fresh)
+		if got := strings.Join(changed, ", "); got != tc.want || err != nil {
+			t.Errorf("%s: %q, %v; want %q", tc.name, got, err, tc.want)
+		}
+	}
+}
+
+func hashOf(t *testing.T, s string) string {
+	t.Helper()
+	h, err := anchors.Hash(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
 }
 
 // TestDatesAreUTCDates: verified_on and retrieved_at are the run's UTC

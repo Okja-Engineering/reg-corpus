@@ -74,11 +74,11 @@ func NewClient() *Client {
 // govinfo's own origin, and returns the body as served, after get's checks
 // (status, size cap, gzip). govinfo.Read checks what it is. A client with
 // no Govinfo asks nothing and errs.
-func (c *Client) Granule(ctx context.Context, section string) (from string, body []byte, err error) {
+func (c *Client) Granule(ctx context.Context, s Source) (from string, body []byte, err error) {
 	if c.Govinfo == "" {
 		return "", nil, errors.New("no govinfo base URL: the client asks govinfo nothing")
 	}
-	p, err := govinfo.LinkPath(title, section, govinfo.EditionYear)
+	p, err := govinfo.LinkPath(title, s.Identifier, govinfo.EditionYear)
 	if err != nil {
 		return "", nil, err
 	}

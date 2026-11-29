@@ -18,12 +18,13 @@ func latestAt(t *testing.T, root string, c *Client, args ...string) (int, string
 	return fetchAt(t, root, c, "2026-11-25", append([]string{"--latest"}, args...)...)
 }
 
-// storedAll puts the three sections' committed raw XML and meta.yaml in a
-// new corpus root (1024.41's tree.json and text.md too).
+// storedAll puts every source's committed raw XML and meta.yaml in a new
+// corpus root (1024.41's and supplement-i/41's tree.json and text.md too).
 func storedAll(t *testing.T) string {
 	t.Helper()
 	root := corpusRoot(t)
 	stored41(t, root, nil)
+	storedSupp(t, root)
 	storedSource(t, root, "1024.30")
 	storedSource(t, root, "1024.31")
 	return root
@@ -35,6 +36,7 @@ func TestLatestFindsNoNewerVersionAndWritesNothing(t *testing.T) {
 	before := tree(t, root)
 	code, stdout, stderr := latestAt(t, root, c)
 	want := "1024.41: stored source_version_date 2025-07-15, eCFR's latest 2025-07-15: no newer version\n" +
+		"supplement-i/41: stored source_version_date 2025-07-15, eCFR's latest 2025-07-15: no newer version\n" +
 		"1024.30: stored source_version_date 2018-04-19, eCFR's latest 2018-04-19: no newer version\n" +
 		"1024.31: stored source_version_date 2025-07-15, eCFR's latest 2025-07-15: no newer version\n"
 	if code != 0 || stdout != want || stderr != "" {

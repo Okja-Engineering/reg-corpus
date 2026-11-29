@@ -206,7 +206,7 @@ func TestParseUsage(t *testing.T) {
 		// usage is written apart, a line at a time).
 		{"a flag", root, []string{"--all"}, 2, "", "regcorpus parse: \"--all\": parse takes no flags\nusage: regcorpus parse"},
 		{"a flag after a section", root, []string{"1024.41", "-n"}, 2, "", `regcorpus parse: "-n": parse takes no flags`},
-		{"unknown section", root, []string{"1024.99"}, 2, "", `regcorpus parse: unknown section "1024.99" (known: 1024.41, 1024.30, 1024.31)`},
+		{"unknown section", root, []string{"1024.99"}, 2, "", `regcorpus parse: unknown section "1024.99" (known: 1024.41, supplement-i/41, 1024.30, 1024.31)`},
 		{"not the corpus root", t.TempDir(), []string{"1024.41"}, 2, "", "regcorpus parse: "},
 		{"no meta.yaml", root, []string{"1024.41"}, 1, "", "regcorpus parse: 1024.41: " + metaPath("1024.41") + " does not exist"},
 		{"no goldens", root, []string{"1024.30"}, 1, "", "regcorpus parse: 1024.30: goldens are plan step 9's"},
@@ -230,8 +230,10 @@ func TestParseUsageGivesExitCodes(t *testing.T) {
 	_, stdout, _ := parseAt(t, corpusRoot(t), "-h")
 	usage := strings.Join(strings.Fields(stdout), " ")
 	for _, want := range []string{
-		"Exit 0:", "Exit 1:", "Exit 2:", "offline", "overrides.yaml", "1024.41, 1024.30 or 1024.31",
-		"today 1024.41's", "plan step 9's", "a re-run writes the rest", "nothing written for that section",
+		"Exit 0:", "Exit 1:", "Exit 2:", "offline", "overrides.yaml", "1024.41, supplement-i/41, 1024.30 or 1024.31",
+		"today 1024.41's and supplement-i/41's", "plan step 9's", "a re-run writes the rest", "nothing written for that section",
+		"1024-41-b-2-i-interp-1", "must name one paragraph of 1024.41's stored tree", "no ID or sha256 of its own",
+		"close an eCFR heading element are layout",
 		`no markup but the "# " that starts its heading line`,
 		"anywhere but one LF ending it", "shows as an empty line",
 	} {
