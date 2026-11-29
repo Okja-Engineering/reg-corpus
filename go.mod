@@ -4,4 +4,4 @@ module github.com/okja-engineering/reg-corpus
 
 go 1.27
 
-require golang.org/x/text v0.42.0
+require golang.org/x/text v0.44.0
