@@ -68,19 +68,24 @@ func NewClient() *Client {
 	return &Client{BaseURL: DefaultBaseURL, Govinfo: govinfo.DefaultBaseURL}
 }
 
-// Granule returns section's granule XML in govinfo's annual edition of
-// title 12 for govinfo.EditionYear, and the URL it came from: it asks
+// Granule returns s's granule XML in govinfo's annual edition of title 12
+// for govinfo.EditionYear, and the URL it came from: for a section, it asks
 // govinfo's link service (govinfo.LinkPath), whose redirect get follows on
-// govinfo's own origin, and returns the body as served, after get's checks
-// (status, size cap, gzip). govinfo.Read checks what it is. A client with
-// no Govinfo asks nothing and errs.
+// govinfo's own origin; for Supplement I, which the link service has no
+// form for, it asks for the granule by its package and name
+// (govinfo.SupplementIPath; the chief of staff's F12, plan step 8). It
+// returns the body as served, after get's checks (status, size cap, gzip).
+// govinfo.Read, or ReadComments, checks what it is. A client with no
+// Govinfo asks nothing and errs.
 func (c *Client) Granule(ctx context.Context, s Source) (from string, body []byte, err error) {
 	if c.Govinfo == "" {
 		return "", nil, errors.New("no govinfo base URL: the client asks govinfo nothing")
 	}
-	p, err := govinfo.LinkPath(title, s.Identifier, govinfo.EditionYear)
-	if err != nil {
-		return "", nil, err
+	p := govinfo.SupplementIPath(title, part, govinfo.EditionYear)
+	if s.Kind != KindAppendix {
+		if p, err = govinfo.LinkPath(title, s.Identifier, govinfo.EditionYear); err != nil {
+			return "", nil, err
+		}
 	}
 	body, at, err := c.getFrom(ctx, c.Govinfo+p)
 	if err != nil {

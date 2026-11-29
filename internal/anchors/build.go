@@ -14,45 +14,44 @@ import (
 // Derived is what Build makes from a source's raw XML: its derived L0
 // files, and the value of meta.yaml's sha256_text.
 type Derived struct {
-	Tree       *parse.Tree // the parsed tree, each node's SHA256 set
+	Tree       *parse.Tree // the parsed tree, each anchor's SHA256 set
 	TreeJSON   []byte      // tree.json: EncodeTree(Tree)
 	TextMD     []byte      // text.md: TextMD(Tree)
 	SHA256Text meta.SHA256 // sha256_text: SHA256Text(Tree)
-	On         *parse.Tree // red stub: the section a slice of Supplement I resolved against
+	// On is, for a slice of Supplement I, the section's tree its comment
+	// headings resolved against (BuildOn); nil for a section.
+	On *parse.Tree
 }
 
-// BuildOn is a red stub for plan step 8 (compile only): it builds a section
-// as Build does and refuses a slice of Supplement I.
+// Build is BuildOn with no section to interpret: a section's raw XML.
+func Build(raw []byte) (*Derived, error) { return BuildOn(raw, nil) }
+
+// BuildOn parses raw (internal/parse, ParseOn: a section, or Supplement I
+// sliced to the comments on on's section, its headings resolved against
+// on), sets each anchor's sha256 to Hash of its own text, separator and all
+// (ADR 0013, the owner's F1 call: the hash covers every character), a
+// comment heading having none (the owner's F5), and renders tree.json,
+// text.md and sha256_text from the tree. It does no I/O, so every error is
+// about raw: a parse failure is the parser's *parse.Error, with its
+// location, and text that text.md can't hold as it reads is TextMD's
+// error, naming where it is. The same bytes and on give the same output.
 func BuildOn(raw []byte, on *parse.Tree) (*Derived, error) {
-	if on == nil {
-		return Build(raw)
-	}
-	_, err := parse.ParseOn(raw, on)
-	return nil, err
-}
-
-// Name is a red stub for plan step 8 (compile only): n's anchor ID under
-// t's own section.
-func Name(t *parse.Tree, n *parse.Node) string { return ID(t.Section, n.Path) }
-
-// Build parses raw (internal/parse), sets each node's sha256 to Hash of its
-// own text, separator and all (ADR 0013, the owner's F1 call: the hash
-// covers every character), and renders tree.json, text.md and sha256_text
-// from the tree. It does no I/O, so every error is about raw: a parse
-// failure is the parser's *parse.Error, with its location, and text that
-// text.md can't hold as it reads is TextMD's error, naming where it is. The
-// same bytes give the same output.
-func Build(raw []byte) (*Derived, error) {
-	t, err := parse.Parse(raw)
+	t, err := parse.ParseOn(raw, on)
 	if err != nil {
 		return nil, err
 	}
 	for _, n := range walk(t.Children) {
+		if n.Kind == parse.Heading {
+			continue
+		}
 		if n.SHA256, err = Hash(n.Text); err != nil {
 			return nil, err
 		}
 	}
 	d := &Derived{Tree: t}
+	if t.Interprets != "" {
+		d.On = on
+	}
 	if d.TreeJSON, err = EncodeTree(t); err != nil {
 		return nil, err
 	}
@@ -105,7 +104,7 @@ func TextMD(t *parse.Tree) ([]byte, error) {
 		return nil, err
 	}
 	for _, n := range doc.nodes {
-		if err := shown(ID(t.Section, n.Path), n.Text); err != nil {
+		if err := shown(Name(t, n), n.Text); err != nil {
 			return nil, err
 		}
 	}

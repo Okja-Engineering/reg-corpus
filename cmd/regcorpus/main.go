@@ -83,9 +83,9 @@ commands:
   check --corpus [--root DIR] [--tree TREE-ISH]
         run the per-commit corpus check (C6)
   fetch [--date YYYY-MM-DD | --verify | --latest] [section ...]
-        store eCFR's latest raw XML for 1024.41, 1024.30, 1024.31 under
-        sources/ (R1), or with --date a point-in-time copy under .cache/,
-        from the corpus root;
+        store eCFR's latest raw XML for 1024.41, supplement-i/41 (Supplement
+        I, whole), 1024.30, 1024.31 under sources/ (R1), or with --date a
+        point-in-time copy under .cache/, from the corpus root;
         --verify: compare each stored section with a fresh fetch and the
         govinfo 2026 edition, and set verified_on in its meta.yaml (R1);
         --latest: exit 1 unless eCFR's latest version of each stored
@@ -101,8 +101,9 @@ commands:
         sha256_text sets verified_on, if present, to null
   text [--json] <anchor>
         print one anchor's own text, verbatim, its sha256, its children's
-        anchor IDs and its source's meta.yaml, offline, from the corpus
-        root (R8); <anchor> is an exact ID, e.g. 1024-41-b-2-i-B
+        anchor IDs, a paragraph's comment IDs and its source's meta.yaml,
+        offline, from the corpus root (R8); <anchor> is an exact ID, e.g.
+        1024-41-b-2-i-B, or a comment's, 1024-41-b-2-i-interp-1
   verify <ID>
         move a staged record into registry/ (a person, in a terminal; R2a);
         not implemented yet (plan step 19)

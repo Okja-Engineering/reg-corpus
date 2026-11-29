@@ -50,7 +50,7 @@ type Node struct {
 	// SHA256 is the sha256 of the normalized own text; empty until
 	// internal/anchors fills it (plan step 5), and for a comment heading,
 	// which has none of its own (the owner's F5).
-	SHA256   string  `json:"sha256"` // red stub: omitempty in green
+	SHA256   string  `json:"sha256,omitempty"`
 	Children []*Node `json:"children,omitempty"`
 }
 
@@ -72,7 +72,7 @@ const (
 	SubItem             // i., lowercase roman
 )
 
-var kindNames = [...]string{"letter", "number", "roman", "capital", "italic"} // red stub: Supplement I's kinds have no names yet
+var kindNames = [...]string{"letter", "number", "roman", "capital", "italic", "heading", "comment", "subitem"}
 
 // Label is how a label of kind k with value v reads in the text: "(" v ")"
 // for the regulation's kinds, v "." for a comment or a sub-item, and ""

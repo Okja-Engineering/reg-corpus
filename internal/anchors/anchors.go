@@ -17,6 +17,19 @@ func ID(section string, path []string) string {
 	return strings.Join(append([]string{strings.ReplaceAll(section, ".", "-")}, path...), "-")
 }
 
+// Name is how a message names n, a node of t: its anchor ID, under the
+// section t's anchors are under (parse.Tree.AnchorSection), so a comment of
+// Supplement I is 1024-41-b-2-i-interp-1; a comment heading, no anchor of
+// its own (the owner's F5), is "the heading on" the ID of the paragraph it
+// names.
+func Name(t *parse.Tree, n *parse.Node) string {
+	id := ID(t.AnchorSection(), n.Path)
+	if n.Kind == parse.Heading {
+		return "the heading on " + id
+	}
+	return id
+}
+
 // Operative reports whether n is an operative anchor (spec "Definitions";
 // ADR 0013, the owner's F1 call): n's own text minus its label, the one
 // space before its heading, the heading, and the one dash or space that
@@ -66,13 +79,18 @@ func Operative(n *parse.Node) (bool, error) {
 }
 
 // lead is the start of n's own text, verbatim, that the operative test
-// takes away before the separator: its label and, if n has a heading, one
-// space and the heading. An error means n's own text doesn't start so.
+// takes away before the separator: its label ("(b)", or a Supplement I
+// comment's "1." or sub-item's "i.": parse.Kind.Label) and, if n has a
+// heading, one space and the heading. An error means n's own text doesn't
+// start so, or n is a comment heading, which is no anchor (the owner's F5).
 func lead(n *parse.Node) (string, error) {
 	if len(n.Path) == 0 {
 		return "", fmt.Errorf("anchors: a node with no label path, own text %q", n.Text)
 	}
-	label := "(" + n.Path[len(n.Path)-1] + ")"
+	if n.Kind == parse.Heading {
+		return "", fmt.Errorf("anchors: node %s is a comment heading, not an anchor: it is neither operative nor not", strings.Join(n.Path, "-"))
+	}
+	label := n.Kind.Label(n.Path[len(n.Path)-1])
 	if !strings.HasPrefix(n.Text, label) {
 		return "", fmt.Errorf("anchors: node %s: own text %q does not start with its label %s", strings.Join(n.Path, "-"), n.Text, label)
 	}

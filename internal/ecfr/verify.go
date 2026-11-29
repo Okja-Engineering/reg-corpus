@@ -71,7 +71,7 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := f.freshVersion(ctx, s, m, stored.Tree, say); err != nil {
+		if err := f.freshVersion(ctx, s, m, stored, say); err != nil {
 			return nil, err
 		}
 		if g, err = f.edition(ctx, s, m, stored, say); err != nil {
@@ -132,33 +132,38 @@ func storedVersion(root string, s Source, raw []byte, st l0.State, say func(stri
 // freshVersion asks eCFR's version list where the stored version stands
 // (standOf): eCFR's latest must be it, dated m's source_version_date. Then
 // it fetches that version, builds it as regcorpus parse does
-// (anchors.Build), and compares it with stored, the stored tree, and m's
-// sha256_text (F6: i, T2), naming what differs. The normalized text is the
-// version (F1: A): raw bytes that differ are information only. Any
-// difference is a *Finding.
-func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, stored *parse.Tree, say func(string, ...any)) error {
+// (anchors.BuildOn: a slice of Supplement I against the section its
+// headings resolved against in the stored version, sd.On), and compares
+// it with sd's tree and m's sha256_text (F6: i, T2), naming what differs.
+// The normalized text is the version (F1: A): raw bytes that differ are
+// information only. Any difference is a *Finding.
+func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, sd *anchors.Derived, say func(string, ...any)) error {
+	stored := sd.Tree
 	vs, err := f.client.Versions(ctx, s)
 	if err != nil {
 		return err
 	}
-	sd, err := standOf(vs, m.SourceVersionDate)
+	st, err := standOf(vs, m.SourceVersionDate)
 	if err != nil {
 		return err
 	}
-	if sd.stand != standCurrent {
-		say("version: eCFR's latest %s, stored source_version_date %s: %s", sd.latestText(), m.SourceVersionDate, sd.verdict)
-		return findingf("stored source_version_date %s, eCFR's latest %s: %s%s; nothing is written (R1)", m.SourceVersionDate, sd.latestText(), sd.verdict, sd.advice())
+	if st.stand != standCurrent {
+		say("version: eCFR's latest %s, stored source_version_date %s: %s", st.latestText(), m.SourceVersionDate, st.verdict)
+		return findingf("stored source_version_date %s, eCFR's latest %s: %s%s; nothing is written (R1)", m.SourceVersionDate, st.latestText(), st.verdict, st.advice())
 	}
-	say("version: eCFR's latest %s, stored source_version_date %s: equal", sd.latest, m.SourceVersionDate)
-	body, err := f.client.XML(ctx, s, sd.latest)
+	say("version: eCFR's latest %s, stored source_version_date %s: equal", st.latest, m.SourceVersionDate)
+	body, err := f.client.XML(ctx, s, st.latest)
 	if err != nil {
 		return err
 	}
-	d, err := anchors.Build(body)
+	d, err := anchors.BuildOn(body, sd.On)
 	if err != nil {
-		return findingf("eCFR's fresh XML at %s doesn't build as regcorpus parse builds the stored version: %v; nothing is written", sd.latest, err)
+		return findingf("eCFR's fresh XML at %s doesn't build as regcorpus parse builds the stored version: %v; nothing is written", st.latest, err)
 	}
-	changed, rawOnly, _ := compareTrees(stored, d.Tree)
+	changed, rawOnly, err := compareTrees(stored, d.Tree)
+	if err != nil {
+		return err
+	}
 	var differs []string
 	if len(changed) == 0 {
 		say("tree: equal (%d nodes: the same paths in the same order, each with the same sha256)", len(anchors.NewDocument(stored).Nodes()))
@@ -171,7 +176,7 @@ func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, store
 	} else {
 		var where string
 		if len(changed) == 0 {
-			if where, err = outsideNodes(s.Identifier, stored, d.Tree); err != nil {
+			if where, err = outsideNodes(stored, d.Tree); err != nil {
 				return err
 			}
 		}
@@ -183,53 +188,76 @@ func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, store
 		say("raw text differs, normalized alike (information only): %s", strings.Join(rawOnly, ", "))
 	}
 	if len(differs) > 0 {
-		return findingf("eCFR's fresh fetch of %s differs from the stored version: %s; nothing is written (R1)", sd.latest, strings.Join(differs, "; "))
+		return findingf("eCFR's fresh fetch of %s differs from the stored version: %s; nothing is written (R1)", st.latest, strings.Join(differs, "; "))
 	}
 	return nil
 }
 
-// compareTrees compares stored and fresh, two trees of section, node by
-// node in document order (F6: T2): changed names, by anchor ID, each node
-// whose sha256 differs ("changed"), that only stored has ("removed") or
-// that only fresh has ("added"), or says the nodes are the same in another
-// order; it is empty when both have the same paths in the same order with
-// the same sha256s. rawOnly names the nodes whose own text differs while
-// their sha256 is the same: raw differences, information only (F1: A).
+// compareTrees compares stored and fresh, two trees of one source, node by
+// node in document order (F6: T2): changed names each node (anchors.Name:
+// its anchor ID, or the heading on one) whose sha256 differs ("changed"),
+// that only stored has ("removed") or that only fresh has ("added"), or
+// says the nodes are the same in another order; it is empty when both have
+// the same nodes in the same order with the same sha256s. A comment
+// heading of Supplement I, which has no sha256 of its own (the owner's
+// F5), is compared by the Hash of its own text, the sha256 it would have.
+// rawOnly names the nodes whose own text differs while their sha256 is the
+// same: raw differences, information only (F1: A). An error is a text
+// that Hash refuses.
 func compareTrees(stored, fresh *parse.Tree) (changed, rawOnly []string, err error) {
-	section := stored.Section // red stub for plan step 8: no heading named by its paragraph yet
-	sn, fn := anchors.NewDocument(stored).Nodes(), anchors.NewDocument(fresh).Nodes()
-	id := func(n *parse.Node) string { return anchors.ID(section, n.Path) }
+	type node struct{ name, sum, text string }
+	nodes := func(t *parse.Tree) ([]node, error) {
+		var out []node
+		for _, n := range anchors.NewDocument(t).Nodes() {
+			sum := n.SHA256
+			if n.Kind == parse.Heading {
+				if sum, err = anchors.Hash(n.Text); err != nil {
+					return nil, err
+				}
+			}
+			out = append(out, node{anchors.Name(t, n), sum, n.Text})
+		}
+		return out, nil
+	}
+	sn, err := nodes(stored)
+	if err != nil {
+		return nil, nil, err
+	}
+	fn, err := nodes(fresh)
+	if err != nil {
+		return nil, nil, err
+	}
 	same := len(sn) == len(fn)
 	for i := 0; same && i < len(sn); i++ {
-		same = id(sn[i]) == id(fn[i]) && sn[i].SHA256 == fn[i].SHA256
+		same = sn[i].name == fn[i].name && sn[i].sum == fn[i].sum
 	}
 	if same {
 		for i, n := range sn {
-			if n.Text != fn[i].Text {
-				rawOnly = append(rawOnly, id(n))
+			if n.text != fn[i].text {
+				rawOnly = append(rawOnly, n.name)
 			}
 		}
 		return nil, rawOnly, nil
 	}
-	byID := func(ns []*parse.Node) map[string]*parse.Node {
-		out := map[string]*parse.Node{}
+	byName := func(ns []node) map[string]node {
+		out := map[string]node{}
 		for _, n := range ns {
-			out[id(n)] = n
+			out[n.name] = n
 		}
 		return out
 	}
-	sm, fm := byID(sn), byID(fn)
+	sm, fm := byName(sn), byName(fn)
 	for _, n := range sn {
-		switch f, ok := fm[id(n)]; {
+		switch f, ok := fm[n.name]; {
 		case !ok:
-			changed = append(changed, id(n)+" removed")
-		case f.SHA256 != n.SHA256:
-			changed = append(changed, id(n)+" changed")
+			changed = append(changed, n.name+" removed")
+		case f.sum != n.sum:
+			changed = append(changed, n.name+" changed")
 		}
 	}
 	for _, n := range fn {
-		if _, ok := sm[id(n)]; !ok {
-			changed = append(changed, id(n)+" added")
+		if _, ok := sm[n.name]; !ok {
+			changed = append(changed, n.name+" added")
 		}
 	}
 	if len(changed) == 0 {
@@ -238,13 +266,13 @@ func compareTrees(stored, fresh *parse.Tree) (changed, rawOnly []string, err err
 	return changed, nil, nil
 }
 
-// outsideNodes says, for two trees of section whose nodes compareTrees
+// outsideNodes says, for two trees of one source whose nodes compareTrees
 // finds the same, what else sha256_text covers that differs (F1: "names
 // the changed nodes"; worklist round 1, §7): the heading, normalized, and
 // which nodes start a <P> (Para), since sha256_text joins the own texts of
 // one <P> with nothing between them and two <P>s with a space. It is ""
 // when neither differs, and otherwise starts with "; ".
-func outsideNodes(section string, stored, fresh *parse.Tree) (string, error) {
+func outsideNodes(stored, fresh *parse.Tree) (string, error) {
 	var named []string
 	sh, err := anchors.Normalize(stored.Heading)
 	if err != nil {
@@ -262,9 +290,9 @@ func outsideNodes(section string, stored, fresh *parse.Tree) (string, error) {
 	for i := range sn {
 		switch s, f := starts(sn, i), starts(fn, i); {
 		case f && !s:
-			named = append(named, anchors.ID(section, sn[i].Path)+" starts a paragraph in the fresh fetch, not in the stored version")
+			named = append(named, anchors.Name(stored, sn[i])+" starts a paragraph in the fresh fetch, not in the stored version")
 		case s && !f:
-			named = append(named, anchors.ID(section, sn[i].Path)+" starts a paragraph in the stored version, not in the fresh fetch")
+			named = append(named, anchors.Name(stored, sn[i])+" starts a paragraph in the stored version, not in the fresh fetch")
 		}
 	}
 	if len(named) == 0 {
@@ -274,24 +302,30 @@ func outsideNodes(section string, stored, fresh *parse.Tree) (string, error) {
 }
 
 // edition fetches s's granule in govinfo's 2026 edition (Client.Granule),
-// checks it (govinfo.Read) and compares it with stored, the stored version
-// storedVersion derived again (F3: C1; worklist round 1, §4 d; round 2,
-// §1): it matches when its heading and its paragraphs, one for one and as
-// many, equal the stored version's, each side normalized by decision 13
-// alone, nothing trimmed, and its text, joined and normalized as
-// sha256_text's is, hashes to m's sha256_text. On a mismatch it says what
-// differs (F4 b): the hash, the paragraph counts, the heading, and each run
-// of paragraphs between those that match (align), so a paragraph split,
-// merged, added or removed shows alone. An HTTP error or a granule
-// govinfo.Read refuses is an error (exit 2), with nothing written. It
-// returns the granule and its cache path.
+// checks it (govinfo.Read; for a slice of Supplement I, ReadComments,
+// which slices it as parse slices eCFR's: plan step 8, ADR 0016) and
+// compares it with stored, the stored version storedVersion derived again
+// (F3: C1; worklist round 1, §4 d; round 2, §1): it matches when its
+// heading and its paragraphs, one for one and as many, equal the stored
+// version's, each side normalized by decision 13 alone, nothing trimmed,
+// and its text, joined and normalized as sha256_text's is, hashes to m's
+// sha256_text. On a mismatch it says what differs (F4 b): the hash, the
+// paragraph counts, the heading, and each run of paragraphs between those
+// that match (align), so a paragraph split, merged, added or removed shows
+// alone. An HTTP error or a granule govinfo refuses is an error (exit 2),
+// with nothing written. It returns the granule and its cache path.
 func (f fetcher) edition(ctx context.Context, s Source, m *meta.Meta, stored *anchors.Derived, say func(string, ...any)) (*granule, error) {
 	from, body, err := f.client.Granule(ctx, s)
 	if err != nil {
 		return nil, fmt.Errorf("govinfo: %w", err)
 	}
 	sum := l0.SHA256Hex(body)
-	g, err := govinfo.Read(body, s.Identifier, govinfo.EditionDate)
+	var g *govinfo.Section
+	if s.Interprets != "" {
+		g, err = govinfo.ReadComments(body, s.Interprets, govinfo.EditionDate)
+	} else {
+		g, err = govinfo.Read(body, s.Identifier, govinfo.EditionDate)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("govinfo: %s (sha256 %s): %w", from, sum, err)
 	}

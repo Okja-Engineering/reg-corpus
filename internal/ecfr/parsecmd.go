@@ -14,9 +14,10 @@ const parseUsage = `usage: regcorpus parse <section> ...
 
 Writes each named section's derived L0 files from its stored raw XML,
 offline, run from the corpus root (R1, R1a; plan step 5, ADR 0013).
-<section> is 1024.41, 1024.30 or 1024.31; name at least one. parse writes
-a section's files only once its parser goldens are in: today 1024.41's.
-1024.30 and 1024.31 are refused (their goldens are plan step 9's). In
+<section> is 1024.41, supplement-i/41, 1024.30 or 1024.31; name at least
+one. parse writes a section's files only once its parser goldens are in:
+today 1024.41's and supplement-i/41's. 1024.30 and 1024.31 are refused
+(their goldens are plan step 9's). In
 sources/ecfr/title-12/<section>/ it writes:
   tree.json   the parsed tree (internal/parse), each node with the sha256
               of its normalized own text
@@ -32,6 +33,21 @@ sets a date). A file that already holds what would be written is left as
 it is, so a re-run changes nothing. Each file it writes is printed
 ("wrote"), and each it leaves ("unchanged"); meta.yaml's line gives its
 sha256_text and, when it has one, its verified_on.
+
+supplement-i/41 is Supplement I's official comments on 1024.41 (plan step
+8, ADR 0016). Its raw XML is the whole appendix, whose form is checked;
+parse keeps the slice from the heading element that opens the comments on
+1024.41 ("§ 1024.41—Loss Mitigation Procedures") to the next heading
+element, and refuses an XREF inside it. Each comment heading in it
+("41(b)(2)(i) Requirements.", "Paragraph 41(b)(2)(i)(B).") must name one
+paragraph of 1024.41's stored tree, checked as text checks it, each after
+the one before in its order. A heading is a node of tree.json with no ID
+or sha256 of its own (it counts in text.md and sha256_text); the comments
+under it are its children, each numbered "1." and anchored
+<paragraph>-interp-<n> (1024-41-b-2-i-interp-1), with sub-items "i."
+anchored <paragraph>-interp-<n>-<roman>. The slice's heading is the one
+that opens it, and it has no citation note. The line break and up to 12
+spaces that close an eCFR heading element are layout, not text.
 
 Before writing, parse checks what is stored, as fetch --verify and text
 check it (internal/anchors): meta.yaml is in the spec's schema and names

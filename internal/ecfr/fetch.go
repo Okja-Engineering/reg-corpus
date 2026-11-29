@@ -18,9 +18,12 @@ import (
 
 const usage = `usage: regcorpus fetch [--date YYYY-MM-DD | --verify | --latest] [section ...]
 
-Fetches each named section (default: all of 1024.41, 1024.30, 1024.31) from
-the eCFR versioner API, run from the corpus root (R1). Flags go before the
-sections; --date, --verify and --latest exclude each other.
+Fetches each named section (default: all of 1024.41, supplement-i/41,
+1024.30, 1024.31) from the eCFR versioner API, run from the corpus root
+(R1). supplement-i/41 is Supplement I to Part 1024, which eCFR versions and
+serves whole, as an appendix; the corpus keeps its comments on 1024.41
+(plan step 8, ADR 0016), and its directory is supplement-i/41. Flags go
+before the sections; --date, --verify and --latest exclude each other.
 
 Without a flag: stores eCFR's latest version, untouched, at
 sources/ecfr/title-12/<section>/raw/<date>.xml, and writes meta.yaml's
@@ -94,6 +97,17 @@ before the lock: their tree and sha256_text are plan step 9's.
      version's, one for one (what step 1 derived, not the fresh fetch),
      and joined and normalized as sha256_text's are, must hash to the
      stored sha256_text.
+supplement-i/41 is checked in the same three steps, as its comments on
+1024.41: in steps 1 and 2 its comment headings resolve against 1024.41's
+stored tree, checked as text checks it, and its tree and sha256_text are
+the slice from the heading that opens the comments on 1024.41 to the next
+heading (regcorpus parse -h); step 3 reads Supplement I's granule,
+asked by its name, since govinfo's link service has none for an appendix:
+/content/pkg/CFR-2026-title12-vol8/xml/CFR-2026-title12-vol8-part1024-
+appI.xml. Its form is a section granule's but for an APPENDIX in place of
+the SECTION, holding an EAR ("Pt. 1024, Supp. I"), headings (HD) and
+<P>s, and one citation note, and its VOL must be 8; its comments on
+1024.41, sliced alike, are the heading and paragraphs compared.
 It holds the source's lock from the stored-state check through the write
 of verified_on, and writes only verified_on in meta.yaml (through
 internal/l0), keeping every other field. On a match it sets the run's UTC
@@ -111,12 +125,17 @@ eCFR's latest date, the list's own ("(removed)" when that version removed
 the section), and every date after the stored one. An entry for the
 stored date whose issue_date is on or after retrieved_at's day, a
 possible reissue, or isn't a date, is printed as information and doesn't
-change the exit code: --verify compares its text. R1b's Supplement I
-clause, a fresh 41() slice's hash, is plan step 8's, which stores
-Supplement I.
+change the exit code: --verify compares its text. For supplement-i/41,
+whose stored files are checked as --verify's step 1 checks them, a newer
+version that removed nothing is fetched and built as regcorpus parse
+builds the stored one, and its comments on 1024.41 decide (R1b; the
+owner's F11 call): their sha256_text is printed, and only one other than
+the stored one, or XML that doesn't build, exits 1; a newer version that
+leaves them as stored is information.
 
 Exit 0: ok; with --verify, matched, verified_on set or kept; with --latest,
-eCFR's latest version is the stored one. Exit 1: under sources/, a
+eCFR's latest version is the stored one, or for supplement-i/41 a newer
+one with the stored comments on 1024.41. Exit 1: under sources/, a
 conflict with a stored file, a symlink or a file in place of a directory,
 or a name that differs only in case from meta.yaml, tree.json, text.md or
 overrides.yaml, from a directory on the way, or from the file it stores
@@ -126,8 +145,10 @@ lock (plan step 9's); step 1 refuses; eCFR's latest version is not the
 stored one (newer, older, or it removed the section); the fresh fetch
 doesn't build; or its tree or sha256_text differs. And a govinfo
 mismatch, which writes verified_on: null and exits 1. With --latest,
-also eCFR's latest version is newer than the stored one, older (eCFR no
-longer lists the stored version as latest), or removed the section;
+also eCFR's latest version is newer than the stored one (for
+supplement-i/41, with other comments on 1024.41, or ones that don't
+build), older (eCFR no longer lists the stored version as latest), or
+removed the section;
 --latest writes nothing. Exit 2: a usage error, no
 sources/ecfr/title-12/ (not the corpus root), a network, eCFR or govinfo
 error (an HTTP error, eCFR mid-import, a response that isn't the section's

@@ -2,11 +2,14 @@ package ecfr
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/okja-engineering/reg-corpus/internal/anchors"
 	"github.com/okja-engineering/reg-corpus/internal/l0"
+	"github.com/okja-engineering/reg-corpus/internal/meta"
 )
 
 // newer is `regcorpus fetch --latest` for s (R1b; plan step 6, ADR 0014),
@@ -21,15 +24,37 @@ import (
 // reissue, is printed as information, for fetch --verify to compare its
 // text; its issue_date is printed as a date only once read as one, and
 // quoted otherwise (worklist round 2, §3).
+//
+// A slice of Supplement I is the one source --latest fetches XML for (R1b;
+// the owner's F11 call, "Only a changed slice"; plan step 8, ADR 0016):
+// eCFR versions the whole appendix, so a newer version may leave the
+// comments the slice keeps as they are. Its stored files are checked as
+// fetch --verify checks them (anchors.CheckStored), since sha256_text is
+// what it compares, and where eCFR's latest is newer and removes nothing
+// (latestSlice), that version's slice decides: one whose sha256_text, built
+// as regcorpus parse builds the stored one, differs, or that doesn't build,
+// is a *Finding; one with the stored sha256_text is printed as information,
+// and the run exits 0. An older latest version, or one that removed the
+// appendix, is a *Finding by its date, as for a section.
 func (f fetcher) newer(ctx context.Context, s Source) ([]string, error) {
-	st, err := l0.Read(f.root, s.stored())
-	if err != nil {
-		return nil, err
+	var stored *anchors.Derived
+	var m *meta.Meta
+	if s.Interprets != "" {
+		d, sm, err := anchors.CheckStored(f.root, s.stored(), "fetch --latest compares only what it derives again")
+		if err != nil {
+			return nil, err
+		}
+		stored, m = d, sm
+	} else {
+		st, err := l0.Read(f.root, s.stored())
+		if err != nil {
+			return nil, err
+		}
+		if _, err := st.Stored(f.root, s.stored()); err != nil {
+			return nil, err
+		}
+		m = st.Meta
 	}
-	if _, err := st.Stored(f.root, s.stored()); err != nil {
-		return nil, err
-	}
-	m := st.Meta
 	vs, err := f.client.Versions(ctx, s)
 	if err != nil {
 		return nil, err
@@ -40,6 +65,18 @@ func (f fetcher) newer(ctx context.Context, s Source) ([]string, error) {
 	}
 	line := "stored source_version_date " + string(m.SourceVersionDate) + ", eCFR's latest " + sd.latestText() + ": " + sd.verdict
 	lines := []string{s.Name + ": " + line}
+	if stored != nil && sd.stand == standNewer && !sd.removed {
+		slice, changed, err := f.latestSlice(ctx, s, sd.latest, stored, m)
+		if err != nil {
+			return lines, err
+		}
+		if changed {
+			lines = append(lines, s.Name+": "+slice)
+			return lines, findingf("%s; %s (R1b); nothing is written", line, slice)
+		}
+		sd.stand = standCurrent // the slice is the stored one: the newer date is information
+		lines = append(lines, s.Name+": information: "+slice)
+	}
 	var noted []string
 	for _, v := range vs {
 		if v.Date != m.SourceVersionDate || v.IssueDate == "" || slices.Contains(noted, v.IssueDate) {
@@ -63,6 +100,27 @@ func (f fetcher) newer(ctx context.Context, s Source) ([]string, error) {
 		return lines, findingf("%s (R1b); nothing is written", line)
 	}
 	return lines, nil
+}
+
+// latestSlice fetches s, a slice of Supplement I, at latest, eCFR's latest
+// version, newer than the stored one, builds it as regcorpus parse builds
+// the stored version (anchors.BuildOn, its comment headings resolved
+// against the section stored's resolved against), and says whether its
+// sha256_text is m's, the stored one: changed when it differs or the XML
+// doesn't build. A request that fails is an error.
+func (f fetcher) latestSlice(ctx context.Context, s Source, latest Date, stored *anchors.Derived, m *meta.Meta) (line string, changed bool, err error) {
+	body, err := f.client.XML(ctx, s, latest)
+	if err != nil {
+		return "", false, err
+	}
+	d, err := anchors.BuildOn(body, stored.On)
+	switch {
+	case err != nil:
+		return fmt.Sprintf("the comments on %s at %s don't build as regcorpus parse builds the stored version: %v", s.Interprets, latest, err), true, nil
+	case d.SHA256Text != m.SHA256Text:
+		return fmt.Sprintf("the comments on %s at %s differ from the stored version: sha256_text %s, stored %s", s.Interprets, latest, d.SHA256Text, m.SHA256Text), true, nil
+	}
+	return fmt.Sprintf("the comments on %s at %s are the stored version's: sha256_text %s", s.Interprets, latest, d.SHA256Text), false, nil
 }
 
 // stand is where a stored version stands in eCFR's version list.

@@ -35,23 +35,21 @@ const (
 // Indent is the most indentation govinfo's pretty-printer puts after a line
 // break inside a section's text: 12 spaces, a <P>'s content being three
 // levels of four in. A line break and up to Indent spaces after it are
-// layout; a thirteenth space is text (ADR 0014, F3: C1).
-const Indent = 12
+// layout; a thirteenth space is text (ADR 0014, F3: C1). It is
+// parse.LayoutIndent, the one bound of layout, which also bounds the layout
+// that closes an eCFR heading element (plan step 8, ADR 0016).
+const Indent = parse.LayoutIndent
 
-// Red stubs for plan step 8 (compile only; the green commit builds them).
-
-// Volume is the CFR volume holding Part 1024.
+// Volume is the volume of title 12's edition that holds part 1024, in
+// whose package Supplement I's granule is (SupplementIPath): govinfo's link
+// service has no form for an appendix, so it is stated, not asked, its
+// source the link service's redirect for 1024.41 in the 2026 edition, to
+// CFR-2026-title12-vol8 (the chief of staff's F12; plan step 8, ADR 0016).
+// ReadComments refuses a granule whose VOL is another.
 const Volume = "8"
 
-// SupplementIPath is govinfo's content path of Supplement I's granule.
-func SupplementIPath(title, part, year string) string { return "" }
-
-// ReadComments reads the comments on section from Supplement I's granule.
-func ReadComments(granule []byte, section string, date meta.Date) (*Section, error) {
-	return nil, errors.New("govinfo: Supplement I is not built yet (plan step 8)")
-}
-
-// The granules Read refuses, each named in the error it returns.
+// The granules Read and ReadComments refuse, each named in the error they
+// return.
 var (
 	ErrNotGranule   = errors.New("not a govinfo CFR section granule as this reads one")
 	ErrOtherSection = errors.New("a granule for another section")
@@ -61,10 +59,12 @@ var (
 // Section is a granule's section text, its layout deleted (Layout), each
 // string raw otherwise: what fetch --verify compares with eCFR's heading
 // and paragraphs, and hashes with anchors.JoinSection to compare with the
-// stored sha256_text.
+// stored sha256_text. For Supplement I's comments on a section
+// (ReadComments), the heading is the heading that opens them and the
+// paragraphs are theirs.
 type Section struct {
 	Date       meta.Date // the FDSYS DATE: the edition's "revised as of" date
-	Heading    string    // the SECTNO, one space, the SUBJECT
+	Heading    string    // the SECTNO, one space, the SUBJECT; or the HD that opens the comments
 	Paragraphs []string  // each <P>'s text: <E>'s text kept, PRTPAGE dropped
 }
 
@@ -84,6 +84,17 @@ func LinkPath(title, section, year string) (string, error) {
 	}
 	q := url.Values{"link-type": {"xml"}, "sectionnum": {m[2]}, "year": {year}}
 	return "/link/cfr/" + url.PathEscape(title) + "/" + m[1] + "?" + q.Encode(), nil
+}
+
+// SupplementIPath is the path, below DefaultBaseURL, of part's Supplement I
+// granule XML in year's annual edition of title, in volume Volume, by
+// govinfo's package and granule naming, since its link service has none for
+// an appendix (the chief of staff's F12): /content/pkg/CFR-<year>-title
+// <title>-vol<Volume>/xml/CFR-<year>-title<title>-vol<Volume>-part<part>-
+// appI.xml. ReadComments checks what it is.
+func SupplementIPath(title, part, year string) string {
+	pkg := "CFR-" + year + "-title" + title + "-vol" + Volume
+	return "/content/pkg/" + url.PathEscape(pkg) + "/xml/" + url.PathEscape(pkg+"-part"+part+"-appI.xml")
 }
 
 // Layout deletes govinfo's layout from s, a run of a granule's character
@@ -146,10 +157,10 @@ func whiteSpaceReference(raw []byte) string {
 //   - one well-formed document (parse.WellFormed, fetch's check) whose root
 //     is CFRGRANULE, holding its FDSYS and then one SECTION;
 //   - the FDSYS holding CFRTITLE, CFRTITLETEXT, VOL, DATE, COVERONLY,
-//     ORIGINALDATE and ANCESTORS, in that order, each at most once, the
-//     ANCESTORS PARENTs: its CFRTITLE must be EditionTitle, one PARENT
-//     must name the section's part ("PART 1024"), and its DATE must be date
-//     (else ErrOtherEdition);
+//     ORIGINALDATE, TITLE and ANCESTORS, in that order, each at most once,
+//     the ANCESTORS PARENTs: its CFRTITLE must be EditionTitle, the PARENTs
+//     must name one part, the section's ("PART 1024"), and its DATE must be
+//     date (else ErrOtherEdition);
 //   - the SECTION holding a SECTNO, a SUBJECT, then one or more <P>s and
 //     any page breaks (PRTPAGE), and last one citation note (CITA), as the
 //     granules of 1024.30, 1024.31 and 1024.41 do; its SECTNO, normalized,
@@ -171,6 +182,77 @@ func whiteSpaceReference(raw []byte) string {
 // dropped. The CITA is left out, as sha256_text leaves out eCFR's (ADR
 // 0013, F3). A value of the granule's that an error names is quoted.
 func Read(granule []byte, section string, date meta.Date) (*Section, error) {
+	r, err := read(granule, section, date, "SECTION")
+	if err != nil {
+		return nil, err
+	}
+	sectno := r.text["SECTNO"]
+	if n, err := anchors.Normalize(sectno); err != nil || n != "§ "+section {
+		return nil, fmt.Errorf("%w: SECTNO %q, want § %s", ErrOtherSection, sectno, section)
+	}
+	return &Section{Date: date, Heading: sectno + " " + r.text["SUBJECT"], Paragraphs: r.paras()}, nil
+}
+
+// ReadComments reads granule, govinfo's XML for Supplement I to section's
+// part in title 12's edition dated date, as Read reads a section's, and
+// returns the official comments on section (plan step 8, ADR 0016: the
+// owner's F1, "Everything, incl. govinfo"; the chief of staff's F12). Its
+// form is Read's, but that the root holds, after its FDSYS, one APPENDIX
+// (not a SECTION), as the 2026 edition's granule of Supplement I to Part
+// 1024 does: an EAR, then heading elements (HD, each with any SOURCE) and
+// <P>s, which hold what a section's do, and any page breaks (PRTPAGE), in
+// any order, then one CITA, last. Beyond Read's checks, its VOL must be
+// Volume, and its EAR, one run of character data as written, "Pt. ", the
+// part, ", Supp. I" (else ErrOtherSection). The comments are sliced as
+// regcorpus parse slices eCFR's (the chief of staff's F2): exactly one HD
+// opens them (parse.OpensComments: govinfo writes "§", a thin space and
+// "1024.41—"), else ErrOtherSection, and they run to the next HD or the
+// APPENDIX's end, holding one or more <P>s. The heading is that HD's text,
+// and the paragraphs are the slice's <P>s, each read as Read reads one;
+// the CITA, the appendix's one note, is left out, as the slice's tree
+// leaves out eCFR's.
+func ReadComments(granule []byte, section string, date meta.Date) (*Section, error) {
+	r, err := read(granule, section, date, "APPENDIX")
+	if err != nil {
+		return nil, err
+	}
+	part := sectionNumber.FindStringSubmatch(section)[1] // read has matched it
+	if got := r.text["VOL"]; got != Volume {
+		return nil, fmt.Errorf("%w: VOL %q, want %s, the volume of the edition's package that holds part %s", ErrNotGranule, got, Volume, part)
+	}
+	if got, want := r.text["EAR"], "Pt. "+part+", Supp. I"; got != want {
+		return nil, fmt.Errorf("%w: EAR %q, want %q", ErrOtherSection, got, want)
+	}
+	opens := -1
+	for i, b := range r.blocks {
+		if b.name != "HD" || !parse.OpensComments(b.text, section) {
+			continue
+		}
+		if opens >= 0 {
+			return nil, fmt.Errorf("%w: a second HD opens the comments on %s, %q after %q", ErrOtherSection, section, b.text, r.blocks[opens].text)
+		}
+		opens = i
+	}
+	if opens < 0 {
+		return nil, fmt.Errorf("%w: no HD opens the comments on %s (\"§ %s—\" or \"Section %s\")", ErrOtherSection, section, section, section)
+	}
+	var paras []string
+	for _, b := range r.blocks[opens+1:] {
+		if b.name == "HD" {
+			break
+		}
+		paras = append(paras, b.text)
+	}
+	if len(paras) == 0 {
+		return nil, fmt.Errorf("%w: the comments on %s, under %q, hold no <P>", ErrNotGranule, section, r.blocks[opens].text)
+	}
+	return &Section{Date: date, Heading: r.blocks[opens].text, Paragraphs: paras}, nil
+}
+
+// read reads granule's whole form (grammar), for section's part in the
+// edition dated date, its root holding body (SECTION or APPENDIX) after its
+// FDSYS: the checks Read and ReadComments share.
+func read(granule []byte, section string, date meta.Date, body string) (*reader, error) {
 	notGranule := func(format string, a ...any) error {
 		return fmt.Errorf("%w: %s", ErrNotGranule, fmt.Sprintf(format, a...))
 	}
@@ -193,7 +275,7 @@ func Read(granule []byte, section string, date meta.Date) (*Section, error) {
 	if err != nil {
 		return nil, notGranule("%v", err)
 	}
-	r := &reader{}
+	r := &reader{body: body}
 	d := xml.NewDecoder(bytes.NewReader(granule))
 	d.Strict = true
 	for {
@@ -218,11 +300,7 @@ func Read(granule []byte, section string, date meta.Date) (*Section, error) {
 	if got := r.text["DATE"]; got != string(date) {
 		return nil, fmt.Errorf("%w: DATE %q, want %s", ErrOtherEdition, got, date)
 	}
-	sectno := r.text["SECTNO"]
-	if n, err := anchors.Normalize(sectno); err != nil || n != "§ "+section {
-		return nil, fmt.Errorf("%w: SECTNO %q, want § %s", ErrOtherSection, sectno, section)
-	}
-	return &Section{Date: date, Heading: sectno + " " + r.text["SUBJECT"], Paragraphs: r.paras}, nil
+	return r, nil
 }
 
 // What an element holds.
@@ -251,9 +329,12 @@ type element struct {
 var schemaLocation = parse.Qualified(xml.Name{Space: "http://www.w3.org/2001/XMLSchema-instance", Local: "noNamespaceSchemaLocation"})
 
 // grammar is every element a granule holds, as govinfo's granules of
-// 1024.30, 1024.31 and 1024.41 in the 2026 edition do: what Read reads.
+// 1024.30, 1024.31 and 1024.41, and of Supplement I to Part 1024, in the
+// 2026 edition do: what Read and ReadComments read. The root holds one
+// body after its FDSYS, a SECTION or an APPENDIX, whichever the reader
+// reads (reader.body).
 var grammar = map[string]element{
-	"CFRGRANULE":   {parents: []string{""}, holds: elements, needs: []string{"FDSYS", "SECTION"}, attrs: map[string]string{"xmlns:xsi": "", schemaLocation: ""}},
+	"CFRGRANULE":   {parents: []string{""}, holds: elements, needs: []string{"FDSYS"}, attrs: map[string]string{"xmlns:xsi": "", schemaLocation: ""}},
 	"FDSYS":        {parents: []string{"CFRGRANULE"}, holds: elements, order: 0, once: true, needs: []string{"CFRTITLE", "DATE"}},
 	"CFRTITLE":     {parents: []string{"FDSYS"}, holds: plainText, order: 0, once: true},
 	"CFRTITLETEXT": {parents: []string{"FDSYS"}, holds: text, order: 1, once: true},
@@ -261,15 +342,19 @@ var grammar = map[string]element{
 	"DATE":         {parents: []string{"FDSYS"}, holds: plainText, order: 3, once: true},
 	"COVERONLY":    {parents: []string{"FDSYS"}, holds: text, order: 4, once: true},
 	"ORIGINALDATE": {parents: []string{"FDSYS"}, holds: text, order: 5, once: true},
-	"ANCESTORS":    {parents: []string{"FDSYS"}, holds: elements, order: 6, once: true},
+	"TITLE":        {parents: []string{"FDSYS"}, holds: text, order: 6, once: true},
+	"ANCESTORS":    {parents: []string{"FDSYS"}, holds: elements, order: 7, once: true},
 	"PARENT":       {parents: []string{"ANCESTORS"}, holds: text, attrs: map[string]string{"HEADING": "", "SEQ": ""}},
 	"SECTION":      {parents: []string{"CFRGRANULE"}, holds: elements, order: 1, once: true, needs: []string{"SECTNO", "SUBJECT", "P", "CITA"}},
 	"SECTNO":       {parents: []string{"SECTION"}, holds: plainText, order: 0, once: true},
 	"SUBJECT":      {parents: []string{"SECTION"}, holds: text, order: 1, once: true},
-	"P":            {parents: []string{"SECTION"}, holds: paragraph, order: 2},
-	"PRTPAGE":      {parents: []string{"SECTION", "P"}, holds: nothing, order: 2, attrs: map[string]string{"P": ""}},
+	"APPENDIX":     {parents: []string{"CFRGRANULE"}, holds: elements, order: 1, once: true, needs: []string{"EAR", "HD", "P", "CITA"}},
+	"EAR":          {parents: []string{"APPENDIX"}, holds: plainText, order: 0, once: true},
+	"HD":           {parents: []string{"APPENDIX"}, holds: text, order: 2, attrs: map[string]string{"SOURCE": ""}},
+	"P":            {parents: []string{"SECTION", "APPENDIX"}, holds: paragraph, order: 2},
+	"PRTPAGE":      {parents: []string{"SECTION", "APPENDIX", "P"}, holds: nothing, order: 2, attrs: map[string]string{"P": ""}},
 	"E":            {parents: []string{"P"}, holds: text, order: 2, attrs: map[string]string{"T": "03"}},
-	"CITA":         {parents: []string{"SECTION"}, holds: text, order: 3, once: true},
+	"CITA":         {parents: []string{"SECTION", "APPENDIX"}, holds: text, order: 3, once: true},
 }
 
 // frame is an open element as the reader reads it.
@@ -283,12 +368,27 @@ type frame struct {
 	text  strings.Builder // its text, each run's layout deleted; an <E>'s goes to its <P>
 }
 
-// reader reads a granule's tokens in order (Read).
+// reader reads a granule's tokens in order (read).
 type reader struct {
-	stack []*frame
-	text  map[string]string // each CFRTITLE, DATE, SECTNO and SUBJECT text
-	parts []string          // each PARENT HEADING that names a part
-	paras []string
+	body   string // the root's body it reads: SECTION or APPENDIX
+	stack  []*frame
+	text   map[string]string // each CFRTITLE, VOL, DATE, SECTNO, SUBJECT and EAR text
+	parts  []string          // each PARENT HEADING that names a part
+	blocks []block           // the body's <P>s and HDs, in order
+}
+
+// block is one <P> or HD of the body, by its element's name, and its text.
+type block struct{ name, text string }
+
+// paras is the body's <P>s' texts, in order.
+func (r *reader) paras() []string {
+	var out []string
+	for _, b := range r.blocks {
+		if b.name == "P" {
+			out = append(out, b.text)
+		}
+	}
+	return out
 }
 
 func (r *reader) top() *frame {
@@ -341,7 +441,7 @@ func (r *reader) start(t xml.StartElement) error {
 	}
 	rule, ok := grammar[name]
 	switch {
-	case !ok || !slices.Contains(rule.parents, pname):
+	case !ok || !slices.Contains(rule.parents, pname), pname == "CFRGRANULE" && name != "FDSYS" && name != r.body:
 		return fmt.Errorf("<%s> inside <%s>, where this reads none", name, pname)
 	case parent != nil && rule.order < parent.last:
 		return fmt.Errorf("<%s> after another child of <%s> that comes after it", name, pname)
@@ -404,7 +504,11 @@ func (r *reader) chars(f *frame, s, raw string) error {
 func (r *reader) end() error {
 	f := r.top()
 	r.stack = r.stack[:len(r.stack)-1]
-	for _, n := range f.rule.needs {
+	needs := f.rule.needs
+	if f.name == "CFRGRANULE" {
+		needs = append(slices.Clone(needs), r.body)
+	}
+	for _, n := range needs {
 		if !f.seen[n] {
 			return fmt.Errorf("<%s> without its <%s>", f.name, n)
 		}
@@ -415,9 +519,9 @@ func (r *reader) end() error {
 		return fmt.Errorf("<%s> is not one run of text as written: no reference, CDATA section, comment or element in it", f.name)
 	case f.rule.holds == paragraph && strings.IndexFunc(t, func(c rune) bool { return !unicode.Is(unicode.White_Space, c) }) < 0:
 		return fmt.Errorf("an empty <P>, with no text but White_Space: a paragraph with no text is not one this reads")
-	case f.rule.holds == paragraph:
-		r.paras = append(r.paras, t)
-	case f.name == "CFRTITLE" || f.name == "DATE" || f.name == "SECTNO" || f.name == "SUBJECT":
+	case f.rule.holds == paragraph || f.name == "HD":
+		r.blocks = append(r.blocks, block{f.name, t})
+	case f.name == "CFRTITLE" || f.name == "VOL" || f.name == "DATE" || f.name == "SECTNO" || f.name == "SUBJECT" || f.name == "EAR":
 		if r.text == nil {
 			r.text = map[string]string{}
 		}

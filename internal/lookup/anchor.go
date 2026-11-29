@@ -11,6 +11,7 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/anchors"
 	"github.com/okja-engineering/reg-corpus/internal/l0"
 	"github.com/okja-engineering/reg-corpus/internal/meta"
+	"github.com/okja-engineering/reg-corpus/internal/parse"
 	"github.com/okja-engineering/reg-corpus/internal/sink"
 )
 
@@ -23,9 +24,10 @@ type Source struct {
 	Stored  l0.Source // its directory, and who its meta.yaml must say it is
 	Pending string    // the plan step that builds its anchors (the table's Goldens), "" once they are built
 	// Comments is the source holding Supplement I's comments on its
-	// paragraphs, nil when Supplement I's slice has none on it, so an
-	// "interp" segment under it is no anchor. Red stub for plan step 8:
-	// its anchors don't resolve yet.
+	// paragraphs (supplement-i/41 for 1024.41; plan step 8, ADR 0016), nil
+	// when the slice the corpus keeps has none on it, so an "interp"
+	// segment under it is no anchor. Its anchor IDs are under this
+	// source's section: 1024-41-b-2-i-interp-1.
 	Comments *Source
 }
 
@@ -42,10 +44,14 @@ type Corpus struct {
 // is what regcorpus parse derives from the stored raw XML, which the stored
 // files are, byte for byte (Corpus.Anchor).
 type Anchor struct {
-	ID       string    // the anchor ID asked for, e.g. 1024-41-b-2-i-B
-	Text     string    // its own text, verbatim, as tree.json holds it
-	SHA256   string    // its own text's sha256, as tree.json holds it
-	Children []string  // its children's anchor IDs, in document order
+	ID       string   // the anchor ID asked for, e.g. 1024-41-b-2-i-B
+	Text     string   // its own text, verbatim, as tree.json holds it
+	SHA256   string   // its own text's sha256, as tree.json holds it
+	Children []string // its children's anchor IDs, in document order
+	// Comments is, for a regulation paragraph, the IDs of the official
+	// comments on it, in document order, empty when none (the owner's F14
+	// call; plan step 8, ADR 0016); nil for a comment, which has none.
+	Comments []string
 	MetaPath string    // its source's meta.yaml, by slash path from the corpus root
 	Meta     meta.Meta // that meta.yaml
 }
@@ -76,10 +82,6 @@ func (m *miss) Unwrap() error { return m.kind }
 func missf(kind error, format string, a ...any) error {
 	return &miss{kind, fmt.Sprintf(format, a...)}
 }
-
-// commentSegment is the segment that makes an anchor ID a Supplement I
-// comment's (spec "Definitions": 1024-41-b-2-i-interp-1).
-const commentSegment = "interp"
 
 // Anchor resolves id, an anchor ID matched exactly and case-sensitively
 // (the owner's F3 call), to the own text regcorpus parse derives for that
@@ -122,32 +124,86 @@ func (c Corpus) Anchor(id string) (*Anchor, error) {
 	if err != nil {
 		return nil, err
 	}
+	comment := slices.Contains(strings.Split(id, "-"), parse.Interp)
 	switch {
 	case id == anchors.ID(s.Name, nil):
 		return nil, missf(ErrNoAnchor, "no anchor %q in %s: a section's own ID is no anchor", id, s.Name)
-	case slices.Contains(strings.Split(id, "-"), commentSegment) && s.Comments == nil:
+	case comment && s.Comments == nil:
 		return nil, missf(ErrNoAnchor, "no anchor %q in %s: Supplement I's comments the corpus keeps are on no paragraph of it", id, s.Name)
-	case slices.Contains(strings.Split(id, "-"), commentSegment):
-		return nil, missf(ErrNotBuilt, "%q is a comment anchor: Supplement I comment anchors are %s's", id, "plan step 8")
-	case s.Pending != "":
+	case comment && s.Comments.Pending != "":
+		return nil, missf(ErrNotBuilt, "%q is a comment anchor: Supplement I comment anchors are %s's", id, s.Comments.Pending)
+	case !comment && s.Pending != "":
 		return nil, missf(ErrNotBuilt, "%q: anchors for %s are %s's", id, s.Name, s.Pending)
 	}
-	d, m, err := anchors.CheckStored(c.Root, s.Stored, "regcorpus text prints only what it derives again")
+	from := s
+	if comment {
+		from = *s.Comments
+	}
+	d, m, err := anchors.CheckStored(c.Root, from.Stored, checkUse)
 	if err != nil {
 		return nil, err
 	}
-	tr := d.Tree
-	for _, n := range anchors.NewDocument(tr).Nodes() {
-		if anchors.ID(tr.Section, n.Path) != id {
+	n := find(d.Tree, id)
+	if n == nil {
+		return nil, missf(ErrNoAnchor, "no anchor %q in %s", id, from.Name)
+	}
+	a := &Anchor{ID: id, Text: n.Text, SHA256: n.SHA256, Children: []string{}, MetaPath: from.Stored.MetaPath(), Meta: *m}
+	for _, ch := range n.Children {
+		a.Children = append(a.Children, anchors.ID(d.Tree.AnchorSection(), ch.Path))
+	}
+	if !comment {
+		if a.Comments, err = c.comments(s, id); err != nil {
+			return nil, err
+		}
+	}
+	return a, nil
+}
+
+// checkUse is what text does only with what it derives again, as a
+// refusal of a stored file reads.
+const checkUse = "regcorpus text prints only what it derives again"
+
+// find is the anchor of t whose ID is id: any node but a comment heading,
+// which is no anchor (the owner's F5); nil if none.
+func find(t *parse.Tree, id string) *parse.Node {
+	for _, n := range anchors.NewDocument(t).Nodes() {
+		if n.Kind != parse.Heading && anchors.ID(t.AnchorSection(), n.Path) == id {
+			return n
+		}
+	}
+	return nil
+}
+
+// comments is the IDs of the official comments on the paragraph id of s,
+// in document order (the owner's F14 call, "Add a comments: line"): the
+// comments under the comment heading that names it, in s's Comments,
+// checked as any source text prints from is (anchors.CheckStored), so a
+// paragraph prints nothing while they refuse. None when s has no Comments,
+// or no heading names the paragraph. Sub-items are not listed: they are a
+// comment's children. While the comments are a later plan step's
+// (Pending), nil: text prints no comments line, since none can be listed.
+func (c Corpus) comments(s Source, id string) ([]string, error) {
+	out := []string{}
+	switch {
+	case s.Comments == nil:
+		return out, nil
+	case s.Comments.Pending != "":
+		return nil, nil
+	}
+	d, _, err := anchors.CheckStored(c.Root, s.Comments.Stored, checkUse)
+	if err != nil {
+		return nil, err
+	}
+	t := d.Tree
+	for _, h := range t.Children {
+		if h.Kind != parse.Heading || anchors.ID(t.AnchorSection(), h.Path) != id {
 			continue
 		}
-		a := &Anchor{ID: id, Text: n.Text, SHA256: n.SHA256, Children: []string{}, MetaPath: s.Stored.MetaPath(), Meta: *m}
-		for _, ch := range n.Children {
-			a.Children = append(a.Children, anchors.ID(tr.Section, ch.Path))
+		for _, ch := range h.Children {
+			out = append(out, anchors.ID(t.AnchorSection(), ch.Path))
 		}
-		return a, nil
 	}
-	return nil, missf(ErrNoAnchor, "no anchor %q in %s", id, s.Name)
+	return out, nil
 }
 
 // source is the source id names: the one whose section ID is id, or
@@ -167,20 +223,27 @@ func (c Corpus) source(id string) (Source, error) {
 
 // lines is a's plain output, one string per line, each ending in an LF:
 // the anchor ID; its own text; an empty line; "sha256: " and its sha256;
-// "children: " and its children's IDs, space-separated, or "none";
-// "meta.yaml: " and its source's meta.yaml path; then each line of that
-// meta.yaml as meta.Marshal writes it, which is the stored file's bytes,
-// since meta.Parse reads only what Marshal writes.
+// "children: " and its children's IDs, space-separated, or "none"; for a
+// regulation paragraph, "comments: " and the IDs of the comments on it, or
+// "none"; "meta.yaml: " and its source's meta.yaml path; then each line of
+// that meta.yaml as meta.Marshal writes it, which is the stored file's
+// bytes, since meta.Parse reads only what Marshal writes.
 func (a *Anchor) lines() ([]string, error) {
 	mb, err := meta.Marshal(a.Meta)
 	if err != nil {
 		return nil, err
 	}
-	children := "none"
-	if len(a.Children) > 0 {
-		children = strings.Join(a.Children, " ")
+	ids := func(s []string) string {
+		if len(s) == 0 {
+			return "none"
+		}
+		return strings.Join(s, " ")
 	}
-	out := []string{a.ID + "\n", a.Text + "\n", "\n", "sha256: " + a.SHA256 + "\n", "children: " + children + "\n", "meta.yaml: " + a.MetaPath + "\n"}
+	out := []string{a.ID + "\n", a.Text + "\n", "\n", "sha256: " + a.SHA256 + "\n", "children: " + ids(a.Children) + "\n"}
+	if a.Comments != nil {
+		out = append(out, "comments: "+ids(a.Comments)+"\n")
+	}
+	out = append(out, "meta.yaml: "+a.MetaPath+"\n")
 	for l := range strings.Lines(string(mb)) {
 		out = append(out, l)
 	}
@@ -189,20 +252,26 @@ func (a *Anchor) lines() ([]string, error) {
 
 // writeJSON writes a's --json output to w as one line (sink.JSON): a JSON
 // object with the keys anchor, text, sha256, children (an array, empty for
-// a leaf), meta_path and meta (meta.JSON), in that order. Through the sink
-// the line is JSON that decodes to the stored text. An error rendering
-// meta.yaml or encoding the object is returned, and nothing is written.
+// a leaf), for a regulation paragraph comments (an array, empty when none),
+// meta_path and meta (meta.JSON), in that order. Through the sink the line
+// is JSON that decodes to the stored text. An error rendering meta.yaml or
+// encoding the object is returned, and nothing is written.
 func (a *Anchor) writeJSON(w io.Writer) error {
 	mj, err := meta.JSON(a.Meta)
 	if err != nil {
 		return err
+	}
+	var comments *[]string // absent for a comment
+	if a.Comments != nil {
+		comments = &a.Comments
 	}
 	return sink.JSON(w, struct {
 		Anchor   string          `json:"anchor"`
 		Text     string          `json:"text"`
 		SHA256   string          `json:"sha256"`
 		Children []string        `json:"children"`
+		Comments *[]string       `json:"comments,omitempty"`
 		MetaPath string          `json:"meta_path"`
 		Meta     json.RawMessage `json:"meta"`
-	}{a.ID, a.Text, a.SHA256, a.Children, a.MetaPath, mj})
+	}{a.ID, a.Text, a.SHA256, a.Children, comments, a.MetaPath, mj})
 }

@@ -1,10 +1,12 @@
 package anchors
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/okja-engineering/reg-corpus/internal/l0"
 	"github.com/okja-engineering/reg-corpus/internal/meta"
+	"github.com/okja-engineering/reg-corpus/internal/parse"
 )
 
 // derive is the one derivation of a stored source (round 2 of PR #11,
@@ -22,15 +24,32 @@ import (
 //  5. a version_fr_citations its citation note doesn't cite (Cited, the
 //     check meta set makes, ADR 0011).
 //
+// For a slice of Supplement I (s.Interprets), step 3 builds the raw XML
+// against the section it interprets as this check vouches for that
+// section (CheckStored, the chief of staff's F8; plan step 8, ADR 0016):
+// a refusal of that section is a refusal of s, naming both.
+//
 // Write, regcorpus parse's writer, is its write half; Check, step 6, is
 // its check half. end is how the caller ends refusals 2 and 3, so each
 // command keeps its own words (round 3 of PR #11, §1).
-func derive(s l0.Source, st l0.State, raw []byte, end ending) (*Derived, error) {
+func derive(root string, s l0.Source, st l0.State, raw []byte, end ending) (*Derived, error) {
 	if st.Overrides() {
 		return nil, l0.Conflictf("%s exists, and applying overrides isn't built yet: the first source that needs a reviewed override builds it%s", s.OverridesPath(), end.overrides)
 	}
+	var on *parse.Tree
+	if s.Interprets != nil {
+		reg, _, err := CheckStored(root, *s.Interprets, s.Name+"'s comment headings resolve only against what it derives again")
+		var c *l0.Conflict
+		if errors.As(err, &c) {
+			return nil, l0.Conflictf("%s's comment headings resolve against %s, which refuses: %v", s.Name, s.Interprets.Name, err)
+		}
+		if err != nil {
+			return nil, err
+		}
+		on = reg.Tree
+	}
 	rawPath := s.RawPath(st.Meta.SourceVersionDate)
-	d, err := Build(raw)
+	d, err := BuildOn(raw, on)
 	if err != nil {
 		return nil, l0.Conflictf("%s: %v%s", rawPath, err, end.build)
 	}
@@ -73,7 +92,7 @@ var (
 // what it derives again"). It returns what it derived. Every refusal is an
 // *l0.Conflict; a derived file it can't read is an error as is.
 func Check(root string, s l0.Source, st l0.State, raw []byte, use string) (*Derived, error) {
-	d, err := derive(s, st, raw, checkEnding)
+	d, err := derive(root, s, st, raw, checkEnding)
 	if err != nil {
 		return nil, err
 	}

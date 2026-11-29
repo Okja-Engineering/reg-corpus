@@ -22,15 +22,21 @@ func textMain(root string, args []string, stdout, stderr io.Writer) int {
 }
 
 // corpus is the source table as internal/lookup reads it, under root: each
-// source by its name and stored form, its anchors pending until its parser
-// goldens are in (Goldens names the plan step that adds them), and the plan
-// step that adds Supplement I's comment anchors on it, if any (Comments).
+// section by its name and stored form, its anchors pending until its parser
+// goldens are in (Goldens names the plan step that adds them), and the
+// source holding Supplement I's comments on it, if the table has one
+// (commentsOn: supplement-i/41 for 1024.41; plan step 8, ADR 0016). A slice
+// of Supplement I is reached only through the section it interprets, since
+// its anchor IDs are under that section's.
 func corpus(root string) lookup.Corpus {
 	c := lookup.Corpus{Root: root, Dir: sourcesDir}
 	for _, s := range sources {
+		if s.Interprets != "" {
+			continue
+		}
 		ls := lookup.Source{Name: s.Name, Stored: s.stored(), Pending: s.Goldens}
-		if s.Comments != "" { // red stub for plan step 8
-			ls.Comments = &lookup.Source{Name: "supplement-i/41", Pending: s.Comments}
+		if cs, ok := commentsOn(s); ok {
+			ls.Comments = &lookup.Source{Name: cs.Name, Stored: cs.stored(), Pending: cs.Goldens}
 		}
 		c.Sources = append(c.Sources, ls)
 	}

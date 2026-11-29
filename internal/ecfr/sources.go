@@ -13,13 +13,13 @@ import (
 // versioner API, which also names the source in its version list.
 type Kind string
 
-// KindSection selects a CFR section. eCFR versions whole sections and whole
-// appendices (spec "Granularity"); Supplement I (plan step 8) adds "appendix".
-const KindSection Kind = "section"
-
-// KindAppendix selects an appendix. Red stub for plan step 8 (compile
-// only): no source is an appendix yet.
-const KindAppendix Kind = "appendix"
+// KindSection selects a CFR section, KindAppendix an appendix: eCFR versions
+// whole sections and whole appendices (spec "Granularity"). Supplement I is
+// an appendix, fetched whole (plan step 8).
+const (
+	KindSection  Kind = "section"
+	KindAppendix Kind = "appendix"
+)
 
 // rootElement is the root element of eCFR's full XML for one source: the
 // element name and its TYPE and N attributes, e.g. <DIV8 TYPE="SECTION"
@@ -41,10 +41,12 @@ func (r rootElement) String() string {
 }
 
 // kindRoots is the root element eCFR serves for each kind, its N being the
-// source's Identifier (as in the committed raw XML). Supplement I (plan step
-// 8) adds KindAppendix: {"DIV9", "APPENDIX"}, as eCFR served it on 2026-11-22.
+// source's Identifier (as in the committed raw XML): for an appendix
+// <DIV9 TYPE="APPENDIX">, as eCFR served Supplement I on 2026-11-22 and
+// 2026-11-29 (plan step 8).
 var kindRoots = map[Kind]rootElement{
-	KindSection: {Name: "DIV8", Type: "SECTION"},
+	KindSection:  {Name: "DIV8", Type: "SECTION"},
+	KindAppendix: {Name: "DIV9", Type: "APPENDIX"},
 }
 
 const (
@@ -74,34 +76,57 @@ type Source struct {
 	// writes none of its derived files (stage 01: until a source's goldens
 	// exist, make test says nothing about R1a for it; ADR 0013).
 	Goldens string
-	// Comments is the plan step that adds Supplement I's comment anchors on
-	// the source's paragraphs (an "interp" segment: 1024-41-b-2-i-interp-1),
-	// empty when the slice of Supplement I the corpus keeps has none on it:
-	// plan step 8 slices out the 41() comments only (`regcorpus text`; round
-	// 1 of PR #11, §5).
-	Comments string
-	// Interprets is, for a slice of Supplement I, the section whose
-	// comments it keeps. Red stub for plan step 8 (compile only).
+	// Interprets is, for a slice of Supplement I, the section whose official
+	// comments it keeps, e.g. "1024.41": its comment headings resolve against
+	// that section's stored tree (the chief of staff's F8), and its anchor
+	// IDs are under it (1024-41-b-2-i-interp-1). Empty for a section. A
+	// section's comments are the source whose Interprets is its Identifier
+	// (commentsOn); the corpus keeps the 41() comments only, so 1024.30 and
+	// 1024.31 have none (plan step 8, ADR 0016).
 	Interprets string
 }
 
 // sources is the fixed source table, in fetch order (R1; spec "Upstream" and
-// "Granularity").
-// Supplement I to Part 1024 (plan step 8) joins it as an "appendix" source
-// with Identifier "Supplement I to Part 1024", Dir "supplement-i/41" and tier
-// regulator_interpretation; eCFR versions it whole.
+// "Granularity"). Supplement I to Part 1024 is an appendix, fetched whole,
+// whose 41() slice is kept (plan step 8; ADR 0016, the chief of staff's F13):
+// named for its directory, supplement-i/41, as each section is.
 var sources = []Source{
-	section("1024.41", meta.RoleInventoried, "", "plan step 8"),
-	section("1024.30", meta.RoleCiteOnly, "plan step 9", ""),
-	section("1024.31", meta.RoleCiteOnly, "plan step 9", ""),
+	section("1024.41", meta.RoleInventoried, ""),
+	{
+		Name: "supplement-i/41", Dir: "supplement-i/41", CFR: "12 CFR Part 1024, Supplement I, Section 1024.41",
+		Tier: meta.TierRegulatorInterpretation, Role: meta.RoleInventoried,
+		Kind: KindAppendix, Identifier: "Supplement I to Part 1024", Interprets: "1024.41",
+	},
+	section("1024.30", meta.RoleCiteOnly, "plan step 9"),
+	section("1024.31", meta.RoleCiteOnly, "plan step 9"),
 }
 
-func section(id string, role meta.Role, goldens, comments string) Source {
+func section(id string, role meta.Role, goldens string) Source {
 	return Source{
 		Name: id, Dir: id, CFR: "12 CFR " + id,
 		Tier: meta.TierLaw, Role: role, Kind: KindSection, Identifier: id,
-		Goldens: goldens, Comments: comments,
+		Goldens: goldens,
 	}
+}
+
+// commentsOn is the source holding Supplement I's comments on s's
+// paragraphs (its Interprets is s's Identifier), if the table has one.
+func commentsOn(s Source) (Source, bool) {
+	for _, c := range sources {
+		if c.Interprets != "" && c.Interprets == s.Identifier {
+			return c, true
+		}
+	}
+	return Source{}, false
+}
+
+// interpreted is the section s's comments interpret, if s is a slice of
+// Supplement I.
+func interpreted(s Source) (Source, bool) {
+	if s.Interprets == "" {
+		return Source{}, false
+	}
+	return sourceNamed(s.Interprets)
 }
 
 // sourceNamed returns the source named name.
@@ -133,9 +158,15 @@ func (s Source) dir() string { return path.Join(sourcesDir, s.Dir) }
 
 // stored is s as internal/l0 reads and writes it: its directory, the cfr,
 // tier and role its meta.yaml must name, the section its raw XML must be
-// (its Identifier, the root's N), and its name.
+// (its Identifier, the root's N), its name, and, for a slice of Supplement
+// I, the stored section its comment headings resolve against (Interprets).
 func (s Source) stored() l0.Source {
-	return l0.Source{Dir: s.dir(), CFR: s.CFR, Tier: s.Tier, Role: s.Role, Section: s.Identifier, Name: s.Name}
+	st := l0.Source{Dir: s.dir(), CFR: s.CFR, Tier: s.Tier, Role: s.Role, Section: s.Identifier, Name: s.Name}
+	if on, ok := interpreted(s); ok {
+		reg := on.stored()
+		st.Interprets = &reg
+	}
+	return st
 }
 
 // root is the root element of s's full XML. A kind with no entry in kindRoots

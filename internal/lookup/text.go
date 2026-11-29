@@ -18,9 +18,12 @@ run from the corpus root. <anchor> is one anchor ID, matched exactly and
 case-sensitively: the section with "." made "-", then the label path
 joined by "-", e.g. 1024-41-b-2-i-B, or 1024-41-c-2-v-A-1 for the italic
 level. No other form is read: not 1024.41(b)(2)(i)(B), not 1024-41-B for
-1024-41-b. Today 1024.41's anchors resolve; 1024.30's and 1024.31's are
-plan step 9's, and Supplement I's comment anchors on 1024.41 (an "interp"
-segment, as in 1024-41-b-2-i-interp-1) plan step 8's.
+1024-41-b. Today 1024.41's anchors resolve, and Supplement I's official
+comments on them (plan step 8, ADR 0016): the paragraph's ID, "interp" and
+the comment's number, e.g. 1024-41-b-2-i-interp-1, and for a sub-item its
+roman numeral, e.g. 1024-41-b-interp-1-ii, read from supplement-i/41. A
+comment heading is no anchor. 1024.30's and 1024.31's anchors are plan
+step 9's.
 
 It prints, a line each:
   the anchor ID
@@ -31,10 +34,13 @@ It prints, a line each:
   sha256: the sha256 of its normalized own text, as tree.json holds it
   children: its children's anchor IDs in document order, or none (their
   text is not printed: text one of them to read it)
+  comments: for a paragraph of a section, the IDs of the official
+  comments on it in document order, or none (not for a comment)
   meta.yaml: the source's meta.yaml path
   then each line of that meta.yaml, as stored
 --json prints one line instead: a JSON object with the keys anchor, text,
-sha256, children (an array), meta_path and meta (meta.yaml's fields in its
+sha256, children (an array), comments (an array, for a paragraph of a
+section only), meta_path and meta (meta.yaml's fields in its
 order, each a string but official, a boolean, and version_fr_citations, an
 array; verified_on null when null). Every line goes through the sink: a
 control character, U+2028 or U+2029 in a text is written escaped, as \xNN
@@ -65,7 +71,10 @@ text. parse sets it, if present, to null when it writes a new
 sha256_text, but nothing binds a date to the text a run saw: a git merge
 of a re-parsed branch into one that ran fetch --verify, or a sha256_text
 or verified_on set by hand, can pair a date with text no run saw. Run
-fetch --verify to vouch for it.
+fetch --verify to vouch for it. A comment is read from supplement-i/41,
+checked alike, and 1024.41 with it, against which its headings resolve; a
+paragraph's comments line reads and checks supplement-i/41 too, so a
+paragraph of 1024.41 prints nothing while either refuses.
 
 Exit 0: printed. Exit 1, with nothing printed: no such anchor in the
 source the ID names (an unknown label, another case, a section's own ID

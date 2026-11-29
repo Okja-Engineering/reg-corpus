@@ -6,18 +6,31 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
-// Parse parses one eCFR section's XML into a Tree. It reads in three passes
-// and fails with an *Error at the first failure of the first pass that
-// fails: the XML's form (Malformed: WellFormed, then 1024.41's form), each
-// paragraph's lead (Unlabeled; Unplaceable for a label's shape or position;
-// Malformed for a misplaced heading), then each label's place in document
-// order (Skipped, Repeated, OutOfOrder, Unplaceable).
-func Parse(data []byte) (*Tree, error) {
-	p := &parser{data: data, dec: xml.NewDecoder(bytes.NewReader(data))}
+// Parse parses one eCFR section's XML into a Tree: ParseOn with no section
+// to interpret, so an appendix fails as Malformed.
+func Parse(data []byte) (*Tree, error) { return ParseOn(data, nil) }
+
+// ParseOn parses one eCFR source's XML into a Tree: a section, whose root
+// is <DIV8 TYPE="SECTION">, or Supplement I, whose root is <DIV9
+// TYPE="APPENDIX">, sliced to the official comments on on's section, whose
+// comment headings resolve against on's nodes (plan step 8, ADR 0016). on
+// is read for an appendix only, which fails as Malformed without one. It
+// reads in three passes and fails with an *Error at the first failure of
+// the first pass that fails: the XML's form (Malformed: WellFormed, then
+// the section's or the appendix's form and, for an appendix, its slice),
+// each paragraph's lead (Unlabeled; Unplaceable for a label's shape or
+// position; Malformed for a misplaced heading), then each label's place in
+// document order (Skipped, Repeated, OutOfOrder, Unplaceable: for a comment
+// heading, a paragraph of on that is not there, or not after the last).
+func ParseOn(data []byte, on *Tree) (*Tree, error) {
+	p := &parser{data: data, dec: xml.NewDecoder(bytes.NewReader(data)), on: on}
 	if err := WellFormed(data, nil); err != nil {
 		var fe *FormError
 		errors.As(err, &fe) // with no root func, WellFormed's only error
@@ -26,6 +39,13 @@ func Parse(data []byte) (*Tree, error) {
 	paras, err := p.section()
 	if err != nil {
 		return nil, err
+	}
+	p.open, p.last = levels{scheme: regulation}, -1
+	if p.appendix() {
+		p.order = map[string]int{}
+		for i, path := range paths(on.Children, nil) {
+			p.order[path] = i
+		}
 	}
 	var leads []lead
 	for i, pa := range paras {
@@ -45,8 +65,28 @@ type parser struct {
 	data []byte
 	dec  *xml.Decoder
 	tree *Tree
+	on   *Tree  // the section an appendix's comments interpret; nil for a section
 	open levels // the open levels while labels are placed
+	// For a slice of Supplement I: the paths of on's nodes in document
+	// order, by joined path, the last comment heading placed (-1 before
+	// the first), and the node of that heading, under which comments go.
+	order   map[string]int
+	last    int
+	current *Node
 }
+
+// paths lists nodes and their descendants' paths, each joined by "-", in
+// document order, each node before its children.
+func paths(nodes []*Node, out []string) []string {
+	for _, n := range nodes {
+		out = append(out, strings.Join(n.Path, "-"))
+		out = paths(n.Children, out)
+	}
+	return out
+}
+
+// appendix reports whether the parser reads a slice of Supplement I.
+func (p *parser) appendix() bool { return p.tree.Interprets != "" }
 
 // next returns the next token and the byte offset where it starts. Tokens
 // are contiguous, so a token starts where the one before it ended. WellFormed
@@ -75,7 +115,7 @@ func (p *parser) next() (xml.Token, int, error) {
 		}
 		if allowed, ok := attrs[t.Name.Local]; ok {
 			for _, a := range t.Attr {
-				if a.Name.Space != "" || a.Name.Local != allowed {
+				if a.Name.Space != "" || !slices.Contains(allowed, a.Name.Local) {
 					return nil, off, p.fail(off, Malformed, "", fmt.Sprintf("unexpected attribute %q on <%s>", Qualified(a.Name), t.Name.Local))
 				}
 			}
@@ -90,10 +130,14 @@ func (p *parser) next() (xml.Token, int, error) {
 	return xml.CopyToken(tok), off, nil
 }
 
-// attrs is the one attribute each element of a section's content may carry,
-// "" for none. <DIV8> is not here: the section element's attributes are read
-// where it is.
-var attrs = map[string]string{"HEAD": "", "P": "", "I": "", "CITA": "TYPE"}
+// attrs is the attributes each element of a section's or an appendix's
+// content may carry, none for most. <DIV8> and <DIV9> are not here: the
+// root's attributes are read where it is. An XREF, eCFR's "Link to an
+// amendment", carries its three (the chief of staff's F11 detail).
+var attrs = map[string][]string{
+	"HEAD": nil, "HD1": nil, "HD2": nil, "HD3": nil, "P": nil, "I": nil,
+	"CITA": {"TYPE"}, "XREF": {"ID", "REFID", "AMDINSN"},
+}
 
 // surrogate finds the first character reference in raw XML to a surrogate,
 // U+D800 to U+DFFF: its index and its text, or -1.
@@ -163,7 +207,11 @@ func (p *parser) section() ([]*para, error) {
 	if err != nil {
 		return nil, err
 	}
-	var paras []*para
+	element := "the section element"
+	if p.appendix() {
+		element = "the appendix element"
+	}
+	var blocks []block
 	var head, cita bool
 	for {
 		tok, off, err := p.next()
@@ -172,42 +220,173 @@ func (p *parser) section() ([]*para, error) {
 		}
 		switch t := tok.(type) {
 		case xml.CharData:
-			if err := p.space(t, off, "text directly in the section element"); err != nil {
+			if err := p.space(t, off, "text directly in "+element); err != nil {
 				return nil, err
 			}
-		case xml.EndElement: // </DIV8>: the decoder has checked it matches
-			switch {
-			case !head:
-				return nil, p.fail(start, Malformed, "", "the section element has no <HEAD>")
-			case len(paras) == 0:
-				return nil, p.fail(start, Malformed, "", "the section element has no <P>")
+		case xml.EndElement: // </DIV8> or </DIV9>: the decoder has checked it matches
+			if !head {
+				return nil, p.fail(start, Malformed, "", element+" has no <HEAD>")
+			}
+			if p.appendix() {
+				if err := p.end(); err != nil {
+					return nil, err
+				}
+				return p.slice(start, blocks)
+			}
+			var paras []*para
+			for _, b := range blocks {
+				paras = append(paras, b.para)
+			}
+			if len(paras) == 0 {
+				return nil, p.fail(start, Malformed, "", element+" has no <P>")
 			}
 			return paras, p.end()
 		case xml.StartElement:
+			name := t.Name.Local
 			switch {
-			case t.Name.Local == "HEAD" && !head:
+			case name == "HEAD" && !head:
 				head = true
-				if p.tree.Heading, err = p.text("HEAD"); err != nil {
+				text, written, err := p.text(name)
+				if err != nil {
 					return nil, err
 				}
-			case t.Name.Local == "P" && head && !cita:
+				if !p.appendix() { // an appendix's own title is outside every slice
+					p.tree.Heading = closingLayout(text, written)
+				}
+			case name == "P" && head && !cita:
 				pa, err := p.readPara(off)
 				if err != nil {
 					return nil, err
 				}
-				paras = append(paras, pa)
-			case t.Name.Local == "CITA" && head && !cita:
-				cita = true
-				if p.tree.Citation, err = p.text("CITA"); err != nil {
+				blocks = append(blocks, block{name: name, off: off, para: pa})
+			case (headingElement(name) || name == "XREF") && p.appendix() && head && !cita:
+				text, written, err := p.text(name)
+				if err != nil {
 					return nil, err
 				}
+				blocks = append(blocks, block{name: name, off: off, text: closingLayout(text, written)})
+			case name == "CITA" && head && !cita:
+				cita = true
+				text, _, err := p.text(name)
+				if err != nil {
+					return nil, err
+				}
+				if !p.appendix() { // an appendix's one note is outside every slice
+					p.tree.Citation = text
+				}
 			default:
-				return nil, p.fail(off, Malformed, "", "unexpected "+what(tok)+" in the section element")
+				return nil, p.fail(off, Malformed, "", "unexpected "+what(tok)+" in "+element)
 			}
 		default:
-			return nil, p.fail(off, Malformed, "", "unexpected "+what(tok)+" in the section element")
+			return nil, p.fail(off, Malformed, "", "unexpected "+what(tok)+" in "+element)
 		}
 	}
+}
+
+// block is one child of the root as read: a <P>, or in an appendix a
+// heading element (HD1, HD2, HD3) or an XREF with its character data, its
+// closing layout deleted (closingLayout).
+type block struct {
+	name string
+	off  int // its start tag's offset
+	text string
+	para *para
+}
+
+// headingElement reports whether name is one of eCFR's heading elements
+// in an appendix below its HEAD.
+func headingElement(name string) bool { return name == "HD1" || name == "HD2" || name == "HD3" }
+
+// slice finds, in an appendix's blocks, the comments on p.on's section
+// (the chief of staff's F2): exactly one heading element opens them
+// (OpensComments), and they run to the next heading element of any level,
+// or to the appendix's end; that heading, its closing layout deleted
+// (block), is the tree's. The rest of the appendix is checked for
+// its form only. Inside the slice an XREF, eCFR's link to an amendment,
+// fails (the chief of staff's F11 detail), and so does a slice with no
+// paragraph. It returns the slice's <P>s.
+func (p *parser) slice(start int, blocks []block) ([]*para, error) {
+	sec := p.on.Section
+	opens := -1
+	for i, b := range blocks {
+		if !headingElement(b.name) || !OpensComments(b.text, sec) {
+			continue
+		}
+		if opens >= 0 {
+			return nil, p.fail(b.off, Malformed, "", "a second heading opens the comments on "+sec)
+		}
+		opens = i
+	}
+	if opens < 0 {
+		return nil, p.fail(start, Malformed, "", "no heading opens the comments on "+sec+` ("§ `+sec+`—" or "Section `+sec+`")`)
+	}
+	p.tree.Heading = blocks[opens].text
+	var paras []*para
+	for _, b := range blocks[opens+1:] {
+		if headingElement(b.name) {
+			break
+		}
+		if b.name == "XREF" {
+			return nil, p.fail(b.off, Malformed, "", "an XREF inside the comments on "+sec+": eCFR's link to an amendment is read only outside them")
+		}
+		paras = append(paras, b.para)
+	}
+	if len(paras) == 0 {
+		return nil, p.fail(blocks[opens].off, Malformed, "", "the comments on "+sec+" hold no <P>")
+	}
+	return paras, nil
+}
+
+// OpensComments reports whether text, a heading element's character data
+// in Supplement I, opens the official comments on section (plan step 8,
+// ADR 0016): "§" or "Section", one White_Space character, the section, and
+// then a dash (Pd) or a space. eCFR writes "§ 1024.41—Loss Mitigation
+// Procedures", "Section 1024.5 Coverage of RESPA" and "Section
+// 1024.38—General servicing policies…"; govinfo writes "§", a thin space
+// (U+2009) and "1024.41—". internal/govinfo slices its edition by it too.
+func OpensComments(text, section string) bool {
+	for _, word := range []string{"§", "Section"} {
+		rest, ok := strings.CutPrefix(text, word)
+		if !ok {
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(rest)
+		if n == 0 || !unicode.Is(unicode.White_Space, r) {
+			continue
+		}
+		if rest, ok = strings.CutPrefix(rest[n:], section); !ok {
+			continue
+		}
+		r, _ = utf8.DecodeRuneInString(rest)
+		if r == ' ' || isDash(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// LayoutIndent is the most spaces after a line break that are layout
+// (ADR 0014, F3: C1): govinfo's Indent, and the bound of the closing
+// layout of an eCFR heading element (closingLayout).
+const LayoutIndent = 12
+
+// closingLayout deletes the layout that closes an eCFR heading element, s
+// its character data and written its last run as written in the XML: its
+// last line break (LF) and up to LayoutIndent spaces after it, when nothing
+// else follows them and each was written as itself, as ADR 0014's layout
+// rule deletes a line break and the spaces after it (the owner's Q7 call,
+// "Layout, per ADR 0014", ADR 0016: every heading element of Supplement I
+// closes so, and govinfo's copy has no such break). A line break or a space
+// written as a character reference is text, as govinfo's are refused, and a
+// thirteenth space is text, as in govinfo's. Nothing else is deleted; the
+// raw XML stays as it is. 1024.41's HEAD has no such layout.
+func closingLayout(s, written string) string {
+	i := strings.LastIndexByte(s, '\n')
+	if i < 0 || strings.Trim(s[i+1:], " ") != "" || !strings.HasSuffix(written, s[i:]) {
+		return s
+	}
+	rest := s[i+1:]
+	return s[:i] + rest[min(len(rest), LayoutIndent):]
 }
 
 // root reads up to the section element, a <DIV8 TYPE="SECTION"> with an N,
@@ -230,11 +409,21 @@ func (p *parser) root() (int, error) {
 				return 0, err
 			}
 		case xml.StartElement:
-			if t.Name.Local != "DIV8" || attr(t, "TYPE") != "SECTION" {
+			section := t.Name.Local == "DIV8" && attr(t, "TYPE") == "SECTION"
+			appendix := t.Name.Local == "DIV9" && attr(t, "TYPE") == "APPENDIX" && p.on != nil
+			switch {
+			case !section && !appendix && p.on == nil:
 				return 0, p.fail(off, Malformed, "", "the root element is not <DIV8 TYPE=\"SECTION\">")
+			case !section && !appendix:
+				return 0, p.fail(off, Malformed, "", "the root element is not <DIV8 TYPE=\"SECTION\"> or <DIV9 TYPE=\"APPENDIX\">")
 			}
-			if p.tree = (&Tree{Section: attr(t, "N")}); p.tree.Section == "" {
-				return 0, p.fail(off, Malformed, "", "the section element has no N attribute")
+			p.tree = &Tree{Section: attr(t, "N")}
+			element := "the section element"
+			if appendix {
+				p.tree.Interprets, element = p.on.Section, "the appendix element"
+			}
+			if p.tree.Section == "" {
+				return 0, p.fail(off, Malformed, "", element+" has no N attribute")
 			}
 			return off, nil
 		default:
@@ -273,21 +462,23 @@ func attr(t xml.StartElement, name string) string {
 	return ""
 }
 
-// text reads the character data of an element that holds no elements.
-func (p *parser) text(name string) (string, error) {
+// text reads the character data of an element that holds no elements, and
+// its last run as written in the XML (closingLayout reads it).
+func (p *parser) text(name string) (text, written string, err error) {
 	var b strings.Builder
 	for {
 		tok, off, err := p.next()
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		switch t := tok.(type) {
 		case xml.CharData:
 			b.Write(t)
+			written = string(p.data[off:p.dec.InputOffset()])
 		case xml.EndElement:
-			return b.String(), nil
+			return b.String(), written, nil
 		default:
-			return "", p.fail(off, Malformed, "", fmt.Sprintf("unexpected %s in <%s>", what(tok), name))
+			return "", "", p.fail(off, Malformed, "", fmt.Sprintf("unexpected %s in <%s>", what(tok), name))
 		}
 	}
 }
@@ -408,19 +599,3 @@ func charRef(name string) (int64, bool) {
 	}
 	return r, err == nil
 }
-
-// Red stubs for plan step 8 (compile only; the green commit builds them).
-
-// ParseOn parses a slice of Supplement I against the section it interprets.
-func ParseOn(data []byte, on *Tree) (*Tree, error) {
-	if on == nil {
-		return Parse(data)
-	}
-	return nil, errors.New("parse: Supplement I is not built yet (plan step 8)")
-}
-
-// OpensComments reports whether a heading opens section's comments.
-func OpensComments(text, section string) bool { return false }
-
-// LayoutIndent is the most spaces after a line break that are layout.
-const LayoutIndent = 12
