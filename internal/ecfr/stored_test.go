@@ -118,6 +118,81 @@ func TestEveryReaderChecksAStoredSourceAlike(t *testing.T) {
 	}
 }
 
+// TestEachReaderWordsItsRefusals: the one check words a refusal as its
+// caller does (round 3, §1 and §3). parse keeps main's words for an
+// overrides.yaml and for raw XML that doesn't build (confirm2-code's
+// dump-main.txt); fetch --verify keeps its own, and text, since round 2,
+// fetch --verify's; a stale derived file names what the caller does only
+// with what it derives again (L2). Each is the whole of stderr, byte for
+// byte, exit 1.
+func TestEachReaderWordsItsRefusals(t *testing.T) {
+	raw31 := string(repoFile(t, rawPath("1024.31")))
+	_, err := anchors.Build([]byte(raw31))
+	if err == nil {
+		t.Fatal("1024.31's raw XML builds; the case needs raw XML that doesn't")
+	}
+	overrides := dir41 + "overrides.yaml exists, and applying overrides isn't built yet: the first source that needs a reviewed override builds it"
+	build := rawPath("1024.41") + ": " + err.Error()
+	stale := dir41 + "text.md: missing, or not what regcorpus parse derives from " + rawPath("1024.41") + ", and "
+	regen := ": run regcorpus parse 1024.41 to regenerate them; nothing is written (R1)\n"
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, root string)
+		want  map[string]string // each reader's whole stderr; a reader not named isn't run
+	}{
+		{"an overrides.yaml", func(t *testing.T, root string) { writeFile(t, root, dir41+"overrides.yaml", "") }, map[string]string{
+			"parse":          "regcorpus parse: 1024.41: " + overrides + " (R1a). Parsing as if it weren't there would drop its fixes, so nothing is written\n",
+			"fetch --verify": "regcorpus fetch: 1024.41: " + overrides + ", and fetch --verify then lists them (R1a); nothing is written\n",
+			"text":           "regcorpus text: " + overrides + ", and fetch --verify then lists them (R1a); nothing is written\n",
+		}},
+		{"raw XML that doesn't build", func(t *testing.T, root string) {
+			writeFile(t, root, rawPath("1024.41"), raw31)
+			setMeta41(t, root, func(m *meta.Meta) { m.SHA256Raw = meta.SHA256(sha(raw31)) })
+		}, map[string]string{
+			"parse":          "regcorpus parse: 1024.41: " + build + "\n",
+			"fetch --verify": "regcorpus fetch: 1024.41: " + build + "; nothing is written\n",
+			"text":           "regcorpus text: " + build + "; nothing is written\n",
+		}},
+		{"a stale text.md", func(t *testing.T, root string) {
+			writeFile(t, root, dir41+"text.md", strings.Replace(readFile(t, root, dir41+"text.md"), "A borrower may enforce", "A borrower may not enforce", 1))
+		}, map[string]string{
+			"fetch --verify": "regcorpus fetch: 1024.41: " + stale + "fetch --verify vouches only for what it derives again" + regen,
+			"text":           "regcorpus text: " + stale + "regcorpus text prints only what it derives again" + regen,
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, reader := range []string{"parse", "fetch --verify", "text"} {
+				want, ok := tc.want[reader]
+				if !ok {
+					continue
+				}
+				f, c := verifyFake(t)
+				root := corpusRoot(t)
+				stored41(t, root, &meta.NullDate{Date: "2026-11-20", Valid: true})
+				tc.setup(t, root)
+				before := tree(t, root)
+				var code int
+				var stdout, stderr string
+				switch reader {
+				case "parse":
+					code, stdout, stderr = parseAt(t, root, "1024.41")
+				case "fetch --verify":
+					code, stdout, stderr = verifyAt(t, root, c, "2026-11-25", "1024.41")
+					onlyTitlesAsked(t, f)
+				case "text":
+					code, stdout, stderr = textAtRoot(t, root, "1024-41-a")
+				}
+				if code != 1 || stdout != "" || stderr != want {
+					t.Errorf("%s: exit %d, stdout %q, stderr\n%q\nwant 1, nothing printed, and\n%q", reader, code, stdout, stderr, want)
+				}
+				if after := tree(t, root); !equalTrees(before, after) {
+					t.Errorf("%s: files changed", reader)
+				}
+			}
+		})
+	}
+}
+
 // TestTextPrintsTheUncheckedFieldsAsStored: the meta.yaml fields nothing
 // stored can check (version_effective_date, retrieved_at,
 // ecfr_up_to_date_as_of, verified_on) are printed as stored; fetch writes
