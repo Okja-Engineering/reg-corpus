@@ -83,10 +83,31 @@
 //     ADR 0014) refuses to vouch, and `regcorpus text` to print, while it
 //     names any.
 //
-// Operative and ID understand regulation paragraphs only, whose own text
-// starts with a parenthesized label. Supplement I's comment numbering
-// ("1.", "i."; plan step 8) and definition anchors (1024-31-day; plan step
-// 9) extend them.
+// Built (plan step 8; ADR 0016): Supplement I's official comments on
+// 1024.41 as anchors.
+//   - BuildOn(raw, on) is Build for a slice of Supplement I (Build is
+//     BuildOn(raw, nil)): parse.ParseOn against on, 1024.41's tree, then
+//     each comment's and sub-item's sha256 as a node's; a comment heading,
+//     no anchor (the owner's F5), has none. text.md is "# " and the heading
+//     that opens the comments, then each <P>'s text (headings and comments)
+//     after a blank line, with no citation note; sha256_text is that
+//     heading, one space and the slice joined as one run (the owner's F4).
+//     Derived.On is the tree its headings resolved against.
+//   - ID names a comment by its path: 1024-41-b-2-i-interp-1, a sub-item
+//     1024-41-b-interp-1-ii (parse.Tree.AnchorSection, the section the
+//     slice interprets). Name (anchors.go) is how a message names a node:
+//     its ID, or for a heading "the heading on" the ID of the paragraph it
+//     names. Operative reads a comment's label as "1." and a sub-item's as
+//     "i." (parse.Kind.Label), and refuses a heading; three comments are
+//     their number and heading only, so not operative.
+//   - The one check of a stored source (check.go): for a slice
+//     (l0.Source.Interprets), step 3 builds the raw XML against the section
+//     it interprets as CheckStored vouches for that section (the chief of
+//     staff's F8), so a refusal of 1024.41 is a refusal of the slice,
+//     naming both.
+//
+// Operative and ID understand regulation paragraphs and Supplement I's
+// comments; definition anchors (1024-31-day; plan step 9) extend them.
 //
 // This package imports internal/parse, internal/l0, internal/meta and
 // x/text, never internal/ecfr, so `fetch --verify` (internal/ecfr, plan
@@ -99,7 +120,7 @@
 // SectionText uses too).
 //
 // Not built here: applying overrides (the first source that needs one);
-// Supplement I's comment anchors (plan step 8); 1024.30's and 1024.31's
+// 1024.30's and 1024.31's
 // derived files and 1024.31's definition anchors (plan step 9); C6's quote
 // matching, within one run of a cite's Join, and its hash checks (plan step
 // 13); the conditional-lead-in test (plan step 13); inventory --init (plan

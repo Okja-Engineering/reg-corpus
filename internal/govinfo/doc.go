@@ -2,8 +2,10 @@
 // --verify` compares L0 with: govinfo's CFR annual edition, as one
 // section's granule XML (R1; spec "Upstream", "Concerns" 4). Built in plan
 // step 6; the owner's calls and the chief of staff's rulings are ADR 0014.
-// It does no I/O: internal/ecfr's client fetches the granule (through
-// govinfo's link service, LinkPath) and its --verify compares.
+// It does no I/O: internal/ecfr's client fetches the granule (a section's
+// through govinfo's link service, LinkPath; Supplement I's by its path,
+// SupplementIPath) and its --verify compares. Supplement I is plan step
+// 8's (ADR 0016; the bullet on ReadComments, below).
 //
 //   - The edition is pinned (EditionTitle, EditionYear, EditionDate): the
 //     CFR 2026 annual edition, title 12 revised as of 2026-01-01 (F2: G1).
@@ -51,12 +53,32 @@
 //     the paragraphs of the stored raw XML one for one, 8, 24 and 75 of
 //     them, with nothing trimmed (ADR 0014, "A correction to F3's option
 //     text", which corrects "never a false match").
+//   - ReadComments (plan step 8; ADR 0016: the owner's F1, "Everything,
+//     incl. govinfo"; the chief of staff's F12) reads govinfo's granule of
+//     Supplement I to Part 1024 through the same reader as Read, its form
+//     Read's but that the root holds an APPENDIX: an EAR ("Pt. 1024, Supp.
+//     I", else ErrOtherSection), then HDs (one SOURCE each) and <P>s, which
+//     hold what a section's do, and page breaks, in any order, then one
+//     CITA, last; and its FDSYS's VOL must be Volume, 8 (else
+//     ErrNotGranule). It slices the comments on a section as regcorpus
+//     parse slices eCFR's: exactly one HD opens them (parse.OpensComments;
+//     govinfo writes "§", a thin space and "1024.41—"), else
+//     ErrOtherSection, and they run to the next HD, holding one or more
+//     <P>s. The heading is that HD's text, its layout deleted, and the
+//     paragraphs the slice's; the CITA is left out. The 2026 granule's 123
+//     paragraphs equal supplement-i/41's stored ones and hash to its
+//     sha256_text. Volume is stated, not asked: the link service has no
+//     form for an appendix, and its redirect for 1024.41 names
+//     CFR-2026-title12-vol8; SupplementIPath is govinfo's package and
+//     granule naming for that volume.
 //   - An independent oracle, internal/anchors/testdata/oracle.py (Python's
 //     standard library), decodes the committed granule of 1024.41 with its
 //     own XML parser, refuses a CR, and inside the root a CDATA section or a
 //     reference to a White_Space character, applies the layout rule to each
 //     run on its own, trims nothing, and computes the same hash;
-//     granule_test.go pins it: 1024.41's sha256_text.
+//     granule_test.go pins it: 1024.41's sha256_text. It is not extended to
+//     Supplement I, whose granule supplement_test.go pins to the stored
+//     sha256_text.
 //
 // It holds no rule content and reads nothing into the text: the comparison
 // is equality of normalized text.

@@ -6,8 +6,8 @@
 // because the source table is here.
 //
 // Requirements: R1 (verbatim storage and source metadata), R1b (newer-version
-// check), R8 (text's handler). Built in plan steps 2, 3, 5, 6 and 7;
-// Supplement I in plan step 8 (see the TODO below).
+// check), R8 (text's handler). Built in plan steps 2, 3, 5, 6 and 7, and
+// Supplement I in plan step 8 (below).
 //
 // Who writes meta.yaml (ADR 0010): internal/meta owns its schema and
 // internal/l0 the file; every command here reads it through l0.Read
@@ -108,8 +108,8 @@
 // if present, to null when sha256_text changes), printing meta.yaml's
 // sha256_text and verified_on. Sections are named, never defaulted, and it
 // writes only a source whose parser goldens are in (the table's Goldens is
-// empty): today 1024.41. 1024.30 and 1024.31 are
-// refused (exit 1, "goldens are plan step 9's"), with nothing written. A
+// empty): today 1024.41 and, since plan step 8, supplement-i/41. 1024.30
+// and 1024.31 are refused (exit 1, "goldens are plan step 9's"), with nothing written. A
 // source that fails the stored-state check, whose raw XML doesn't parse (the
 // parser's line and column) or holds a line break or an empty line text.md
 // can't show, is another section's, or doesn't cite a version_fr_citations,
@@ -172,7 +172,7 @@
 //     issue_date (Version.IssueDate, read only here) is on or after
 //     retrieved_at's day, a possible reissue, or isn't a YYYY-MM-DD date, is
 //     printed as information only, a date as a date and anything else
-//     quoted. R1b's Supplement I clause is plan step 8's.
+//     quoted. R1b's Supplement I clause is plan step 8's (below).
 //   - No upstream byte reaches the output unescaped. The guarantee is the
 //     sink (internal/sink; worklist round 3, §1): every line fetch writes,
 //     to stdout or stderr, a say line or an error, goes through the Writer
@@ -197,14 +197,47 @@
 // table is (the chief of staff's F7): TextMain passes the table to
 // internal/lookup as a lookup.Corpus, each source by its name, its stored
 // form, its Goldens as Pending (1024.30's and 1024.31's anchors are plan
-// step 9's) and its Comments (Supplement I's comment anchors on 1024.41
-// are plan step 8's; it has none on 1024.30 or 1024.31), and
-// internal/lookup resolves and prints, offline, checking the source as
+// step 9's) and, since plan step 8, the source holding Supplement I's
+// comments on it (commentsOn: supplement-i/41 for 1024.41; none for
+// 1024.30 or 1024.31), and internal/lookup resolves and prints, offline, checking the source as
 // --verify's first check (storedVersion) and parse do, through the one
 // check, anchors.Check (round 2 of PR #11, §2). The corpus root check every
 // command here makes is l0.CorpusRoot (checkRoot), which internal/lookup
 // shares.
 //
-// TODO(plan step 8): Supplement I, an appendix source fetched whole, its
-// --verify and --latest's slice-hash clause.
+// Built (plan step 8; ADR 0016): Supplement I's official comments on
+// 1024.41, the source supplement-i/41 (the chief of staff's F13), second in
+// the source table: Kind appendix (KindAppendix, root <DIV9
+// TYPE="APPENDIX">), Identifier "Supplement I to Part 1024", tier
+// regulator_interpretation, role inventoried, and Interprets 1024.41, whose
+// stored source its comment headings resolve against (Source.stored gives
+// l0.Source.Interprets).
+//   - fetch stores the whole appendix as eCFR serves it, as for a section;
+//     with no section named it fetches supplement-i/41 too. meta set sets
+//     its version fields as for a section (the owner's F3: the stored
+//     appendix version, 2025-07-15 and ["90 FR 20793"]).
+//   - parse writes its tree.json, text.md and sha256_text through
+//     anchors.Write, which checks 1024.41 first (the chief of staff's F8).
+//   - --verify checks it in the same three steps: the stored source
+//     (anchors.Check, its headings resolved against 1024.41 as CheckStored
+//     vouches for it); eCFR's latest, fetched and built against the same
+//     tree, compareTrees naming a heading by the paragraph it names
+//     (anchors.Name); then govinfo, Client.Granule asking for Supplement
+//     I's granule by its path (govinfo.SupplementIPath, volume 8), never
+//     the link service, which has none for an appendix, and
+//     govinfo.ReadComments slicing it as parse does (the owner's F1, the
+//     chief of staff's F12).
+//   - --latest checks its stored files as --verify's first step does
+//     (anchors.CheckStored), since sha256_text is what it compares; when
+//     eCFR's latest is newer and removed nothing, it fetches that version
+//     and builds its slice (latestSlice, newer.go): a sha256_text other
+//     than the stored one, or XML that doesn't build, is a *Finding, exit
+//     1; the stored one is information, exit 0 (the owner's F11). An older
+//     latest version, or one that removed the appendix, is a *Finding by
+//     its date, as for a section. It is the one source --latest fetches XML
+//     for.
+//   - text passes each section's comments source to internal/lookup
+//     (corpus, textcmd.go); a slice of Supplement I is reached only through
+//     the section it interprets, since its anchor IDs are under that
+//     section's.
 package ecfr

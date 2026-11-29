@@ -15,8 +15,9 @@
 //     checks the corpus root first (l0.CorpusRoot), then names the source
 //     whose section ID (anchors.ID of its name, 1024-41) the ID is or
 //     starts with and a "-"; a section's own ID is no anchor, and an
-//     "interp" segment is plan step 8's under 1024.41 and no anchor under a
-//     section Supplement I's slice has no comments on (Source.Comments);
+//     "interp" segment names a comment, read from the section's comments
+//     source (since plan step 8, below), and is no anchor under a section
+//     Supplement I's slice has no comments on (Source.Comments nil);
 //     then it checks the source through anchors.CheckStored, the one check
 //     regcorpus parse and fetch --verify make too (round 2 of PR #11, §2):
 //     l0.Read and l0.State.Stored (meta.yaml names the source; raw/ holds
@@ -41,11 +42,28 @@
 //     writes each line in one Write to the sink cmd/regcorpus gives it
 //     (internal/sink), which keeps a write's error for cmd/regcorpus to exit
 //     2 on. Exit codes: 0 printed; 1 no such anchor, one a later plan step
-//     builds (1024.30's and 1024.31's anchors, plan step 9; Supplement I's
-//     comment anchors on 1024.41, plan step 8), or a stored file that
+//     builds (1024.30's and 1024.31's anchors, plan step 9), or a stored
+//     file that
 //     refuses; 2 usage, not the corpus root, an ID that names no source,
 //     or a file it can't read (the chief of staff's F4 and F5; round 1, §2
 //     and §5).
+//
+// Built (plan step 8; ADR 0016): Supplement I's official comments on
+// 1024.41.
+//   - A comment's anchor ID is under the section it interprets
+//     (1024-41-b-2-i-interp-1, a sub-item 1024-41-b-interp-1-ii), so the ID
+//     names 1024.41, and Corpus.Anchor resolves it, exactly, in the source
+//     Source.Comments names (supplement-i/41), checked through
+//     anchors.CheckStored as any source is; that check first checks
+//     1024.41, which the comment headings resolve against (the chief of
+//     staff's F8). A comment heading is no anchor (the owner's F5).
+//   - A regulation anchor of a section with a comments source also gets
+//     the IDs of the comments directly on it, in document order (Anchor's
+//     Comments; the owner's F14): TextMain prints them as "comments:" (or
+//     "none"), and --json as "comments". So text on 1024.41 reads and
+//     checks supplement-i/41 too, and refuses when it refuses. While the
+//     comments source is pending (Source.Pending), its anchors exit 1 as a
+//     later plan step's and a regulation anchor has no comments line.
 //
 // The source table is internal/ecfr's (sources.go), whose TextMain passes
 // it in as a Corpus (the chief of staff's F7). This package never imports
@@ -56,7 +74,6 @@
 //
 // Not built here: show and its --staging (plan step 15), topics, with
 // exact, case-insensitive term matching and no fuzzy search (plan step
-// 20), Supplement I's comment anchors (plan step 8), 1024.30's and
-// 1024.31's anchors (plan step 9), reading an embedded snapshot (plan step
-// 25).
+// 20), 1024.30's and 1024.31's anchors (plan step 9), reading an embedded
+// snapshot (plan step 25).
 package lookup

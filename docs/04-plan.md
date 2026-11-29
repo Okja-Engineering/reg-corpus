@@ -3,7 +3,7 @@
 - **Author:** Matt
 - **Status:** draft, revised after adversarial review 2026-11-21
 - **Date:** 2026-11-21
-- **Amended:** 2026-11-22 by ADRs 0007, 0010, 0011 and 0012; 2026-11-24 by ADR 0013; 2026-11-25 by ADR 0014; 2026-11-26 by ADR 0015
+- **Amended:** 2026-11-22 by ADRs 0007, 0010, 0011 and 0012; 2026-11-24 by ADR 0013; 2026-11-25 by ADR 0014; 2026-11-26 by ADR 0015; 2026-11-29 by ADR 0016
 - **Spec:** `docs/03-spec.md`
 - **Appetite:** four weekends plus the following week as buffer; decision by 2026-12-20
 
@@ -30,7 +30,7 @@ Makefile                          # setup, build (CORPUS_REF, LOOKUP_ONLY), test
 cmd/regcorpus/main.go             # fetch, meta, parse, check, inventory, verify, upgrade, release, show, text, topics, version
 internal/sink/                    # stdout and stderr: every line regcorpus writes, control characters and line separators escaped (ADR 0014)
 internal/ecfr/                    # versioner and govinfo client; full/{date} XML; fetch (--verify, --latest), meta set, parse and text's handler
-internal/govinfo/                 # the govinfo 2026 granule: its checks, the layout rule, heading and paragraphs (ADR 0014)
+internal/govinfo/                 # the govinfo 2026 granule: its checks, the layout rule, heading and paragraphs (ADR 0014); Supplement I's, sliced to its 41() comments (ADR 0016)
 internal/meta/                    # meta.yaml schema: strict parse and render (ADR 0010)
 internal/l0/                      # stored L0 files: store once, the stored-state check, meta.yaml updates (ADR 0010), derived files (ADR 0013)
 internal/parse/                   # deterministic label state machine: XML → tree.json (R1a)
@@ -95,15 +95,15 @@ VERSION  CHANGES.json             # after accept
    - Normalize the text, and write a per-node `sha256` of normalized own text into `tree.json`.
    - Set `sha256_text` in `meta.yaml` through `internal/l0`, keeping the other fields but `verified_on`, which, if present, a new `sha256_text` sets to `null` (ADRs 0010 and 0015).
    - A heading's "—" or space left at the end of a parent's own text doesn't count in the operative-anchor test and does count in the per-node hash; a multi-anchor cite joins own texts with nothing inside a `<P>` and one space between `<P>`s (spec decision 13).
-   - Write 1024.41's files; 1024.30's and 1024.31's are step 9's.
+   - Write 1024.41's files; Supplement I's are step 8's, 1024.30's and 1024.31's step 9's.
 6. `regcorpus fetch --verify`: compare the version date, tree and `sha256_text`, recording `sha256_raw` as information only. Then compare the normalized text to the govinfo CFR 2026 edition and set `verified_on`. Add `regcorpus fetch --latest` (R1b).
    - A version is its date plus its normalized text: the tree's node paths in order, each node's `sha256`, and `sha256_text` (spec decision 14).
    - govinfo's granule, its layout deleted (each line break and up to 12 spaces after it), must hash to `sha256_text`; `verified_on` is the first matching run's UTC date, `null` on a mismatch.
-   - `--verify` covers 1024.41; 1024.30 and 1024.31 are step 9's. `--latest` covers all three, writes nothing, and exits 1 when eCFR's latest version is newer or older than the stored one, or removed the section.
-7. `regcorpus text [--json] <anchor>` (ADR 0015): one anchor's own text, verbatim, its `sha256`, its children's anchor IDs and its source's `meta.yaml`, offline, from the source's stored files, derived again from its raw XML as `fetch --verify` does; exact, case-sensitive anchor IDs. 1024.41's anchors resolve; 1024.30's and 1024.31's are step 9's, Supplement I's step 8's.
+   - `--verify` covers 1024.41; Supplement I is step 8's, 1024.30 and 1024.31 step 9's. `--latest` covers all three, writes nothing, and exits 1 when eCFR's latest version is newer or older than the stored one, or removed the section; step 8 adds Supplement I, whose newer version fails only with another 41() slice (ADR 0016).
+7. `regcorpus text [--json] <anchor>` (ADR 0015): one anchor's own text, verbatim, its `sha256`, its children's anchor IDs and its source's `meta.yaml`, offline, from the source's stored files, derived again from its raw XML as `fetch --verify` does; exact, case-sensitive anchor IDs. 1024.41's anchors resolve; 1024.30's and 1024.31's are step 9's, Supplement I's step 8's, which adds a `comments:` line to 1024.41's (ADR 0016).
 
 ### Weekend 2 (Nov 28–29): rest of L0, eval freeze, early arm (a), schema, start extraction
-8. **Supplement I:** parse the whole appendix and slice out the 41() comments.
+8. **Supplement I** (ADR 0016): fetch the whole appendix and set its version fields; parse it and slice out the 41() comments; `text`, both halves of `fetch --verify` and `fetch --latest`'s slice clause cover them.
    - Headings must resolve to a regulation anchor, and may skip.
    - Comments number "1." then "i.".
    - Goldens: 41(b)(2)(i)-1, 41(c)(3)(i)-3, and a skipped heading.

@@ -136,17 +136,67 @@
 // the text, not the XML's layout.
 //
 // The tree's JSON form is the json tags on Tree and Node, kinds by name
-// ("letter", "number", "roman", "capital", "italic"). This package owns it.
-// Each node's sha256, of its normalized own text, is empty in what Parse
-// returns; internal/anchors sets it and writes the form to tree.json.
+// ("letter", "number", "roman", "capital", "italic", "heading", "comment",
+// "subitem"). This package owns it. Each node's sha256, of its normalized
+// own text, is empty in what Parse returns, and an empty sha256 is left
+// out of the JSON, as is an empty "interprets"; internal/anchors sets each
+// anchor's and writes the form to tree.json.
+//
+// Built (plan step 8; ADR 0016): ParseOn(data, on), of which Parse is
+// ParseOn(data, nil), the one parser for a section and for Supplement I's
+// official comments on on's section (1024.41).
+//   - Form: Supplement I is a <DIV9 TYPE="APPENDIX"> with an N, holding one
+//     HEAD, then <P>s, heading elements (HD1, HD2, HD3) and XREFs (eCFR's
+//     links to an amendment) in any order, then at most one CITA, with the
+//     same rules as a section's for what may be in a P and where; it is
+//     read only with on, and without on an appendix fails as Malformed. The
+//     whole appendix is checked for form, and nothing else outside the
+//     slice (the chief of staff's F2).
+//   - The slice (parse.go, slice): exactly one heading element opens the
+//     comments on on's section (OpensComments: "§" or "Section", one
+//     White_Space character, the section, then a dash or a space), and
+//     they run to the next heading element of any level or the appendix's
+//     end; an XREF inside them, a second opening heading, none, or a slice
+//     with no <P> fails as Malformed. The tree's Section is the appendix's
+//     N, its Interprets on's section, its Heading the opening heading's
+//     text, and it has no Citation: the appendix's one note is outside the
+//     slice.
+//   - Closing layout (closingLayout): the LF and up to LayoutIndent (12)
+//     spaces after it that close a heading element, each written as itself
+//     and nothing after them, are deleted, as govinfo's layout is (the
+//     owner's Q7 call); a character reference to either is text. It runs on
+//     a section's HEAD too, where 1024.41 has none.
+//   - Comment headings (label.go, headingLead and placeHeading): a <P> of
+//     the slice that starts "41(" or "Paragraph 41(" is a heading, one <I>
+//     holding the whole <P>; its labels name one node of on (41(b)(2)(i)
+//     names b-2-i), past which a title may follow with a space or none; any
+//     later "(" fails as Unplaceable, so a range or a second paragraph
+//     does. It must name a node of on (else Unplaceable) after the last
+//     heading's in on's document order (Repeated, OutOfOrder); any node may
+//     have none (the chief of staff's F7, F8). A heading is a top-level
+//     node of kind Heading with the path of the node it names: no anchor
+//     of its own (the owner's F5).
+//   - Comments and sub-items (commentAt): decision 12's lead rule with
+//     "1." (Comment) and "i." (SubItem) as the tokens, each followed by a
+//     space or the <P>'s end (the chief of staff's F9): a <P> starts with
+//     one, else it fails as Unlabeled; an italic comment number counts only
+//     at the start of its <P>, opening its <I>, whose rest is its heading
+//     (italicHeading); a sub-item may follow a comment's heading in one <P>.
+//     Comments count from 1 under each heading, sub-items from i under each
+//     comment, by one (else Skipped, Repeated or OutOfOrder, as a label of
+//     the regulation's fails); a comment before any heading
+//     fails as Unplaceable. A comment's path is its heading's path, Interp
+//     ("interp") and its number; a sub-item's that and its numeral.
+//   - The levels (levels): one scheme per source, the regulation's five or
+//     Supplement I's heading, comment and sub-item; Kind.Label gives how a
+//     label reads ("(b)", "1.", "i.").
 //
 // Not built here:
 //   - Writing tree.json, text.md and per-node hashes into sources/,
 //     normalizing text and anchor IDs from label paths (1024-41-b-2-i-B):
 //     internal/anchors (plan step 5) and `regcorpus parse`.
-//   - Overrides: 1024.41 parses with no override, so none are applied yet.
-//     The first source that needs a reviewed overrides.yaml entry builds its
-//     application, before parsing (R1a).
-//   - Supplement I comment headings and numbering: plan step 8.
+//   - Overrides: 1024.41 and Supplement I parse with no override, so none
+//     are applied yet. The first source that needs a reviewed
+//     overrides.yaml entry builds its application, before parsing (R1a).
 //   - 1024.30 and 1024.31, and definition anchors by term: plan step 9.
 package parse

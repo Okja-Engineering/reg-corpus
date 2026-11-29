@@ -69,6 +69,9 @@
 // handlers in internal/ecfr; parse's passes its Source to internal/anchors,
 // which does the work, so the table stays where it is (the chief of
 // staff's choice, ADR 0013), and text's passes the table to
-// internal/lookup, which reads (ADR 0015). A refusal is a *Conflict (exit
-// 1). It holds no rule content.
+// internal/lookup, which reads (ADR 0015). A slice of Supplement I's
+// Source carries, as Interprets, the stored section its comment headings
+// resolve against, which internal/anchors checks (plan step 8, ADR 0016);
+// this package never reads it. A refusal is a *Conflict (exit 1). It holds
+// no rule content.
 package l0
