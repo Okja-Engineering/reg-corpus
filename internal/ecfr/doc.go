@@ -2,11 +2,12 @@
 // point-in-time full/{date} XML for 12 CFR 1024.41, Supplement I to Part 1024,
 // 1024.30 and 1024.31, and for govinfo's annual-edition granules. It stores
 // raw XML untouched and backs `regcorpus fetch --verify` and `regcorpus
-// fetch --latest`.
+// fetch --latest`. It holds the handler of `regcorpus text` (textcmd.go),
+// because the source table is here.
 //
 // Requirements: R1 (verbatim storage and source metadata), R1b (newer-version
-// check). Built in plan steps 2, 3, 5 and 6; Supplement I in plan step 8
-// (see the TODO below).
+// check), R8 (text's handler). Built in plan steps 2, 3, 5, 6 and 7;
+// Supplement I in plan step 8 (see the TODO below).
 //
 // Who writes meta.yaml (ADR 0010): internal/meta owns its schema and
 // internal/l0 the file; every command here reads it through l0.Read
@@ -15,8 +16,12 @@
 // version_effective_date and version_fr_citations (plan step 3, l0.Update);
 // parse (plan step 5, internal/anchors) sets sha256_text and plan step 6
 // (fetch --verify) verified_on, each through l0.Update, each keeping the
-// fields it doesn't set. Before writing anything, each checks the same
-// stored state (l0's Stored).
+// fields it doesn't set, but for one rule of l0.Update's: a new
+// sha256_text sets verified_on, if present, to null in the same write
+// (the owner's call Q5, 2026-11-28, on the chief of staff's round-2 ruling
+// §1; ADR 0015). Before writing anything, each checks the same
+// stored state (l0's Stored); parse and fetch --verify then check the raw
+// XML as text does (anchors.Check, below).
 //
 // Built (plan step 2): `regcorpus fetch [--date YYYY-MM-DD] [section ...]`
 // for 1024.41, 1024.30 and 1024.31 (sources.go holds the fixed source table).
@@ -85,9 +90,11 @@
 // value a field has is a no-op. version_effective_date is set as given; only
 // its form is checked (internal/meta). Each citation, each given once, must
 // be cited in a citation note (<CITA>) of the raw XML meta.yaml describes
-// (citationNote reads each run of a note's text on its own, shorthand pages
-// too), and raw XML that is not well-formed, which parse.WellFormed (fetch's
-// check) refuses, refuses the citations (exit 1); that checks membership
+// (anchors.Cited, which parse, fetch --verify and text make on the stored
+// citations too, since round 2 of PR #11; it reads each run of a note's
+// text on its own, shorthand pages too), and raw XML that is not
+// well-formed, which parse.WellFormed (fetch's check) refuses, refuses the
+// citations (exit 1); that checks membership
 // only, not that the page is the amendment that produced the version. The
 // values are read from the Federal Register and eCFR outside the tool (plan
 // step 3's diff record, in its PR); meta set checks only what L0 itself can
@@ -97,13 +104,16 @@
 // (parsecmd.go), offline, the chief of staff's choice of command. Its handler
 // is here because the source table is; it passes each named source to
 // internal/anchors' Write, which, through l0.Update, writes tree.json and
-// text.md and sets sha256_text from the stored raw XML. Sections are named,
-// never defaulted, and it writes only a source whose parser goldens are in
-// (the table's Goldens is empty): today 1024.41. 1024.30 and 1024.31 are
+// text.md and sets sha256_text from the stored raw XML (and verified_on,
+// if present, to null when sha256_text changes), printing meta.yaml's
+// sha256_text and verified_on. Sections are named, never defaulted, and it
+// writes only a source whose parser goldens are in (the table's Goldens is
+// empty): today 1024.41. 1024.30 and 1024.31 are
 // refused (exit 1, "goldens are plan step 9's"), with nothing written. A
 // source that fails the stored-state check, whose raw XML doesn't parse (the
 // parser's line and column) or holds a line break or an empty line text.md
-// can't show, that holds an overrides.yaml, or a name like a source file's
+// can't show, is another section's, or doesn't cite a version_fr_citations,
+// that holds an overrides.yaml, or a name like a source file's
 // or a directory's on the way in another case, exits 1 with nothing written
 // for it; no section, an unknown one or a flag exits 2, as does a write
 // that fails part-way, after printing the files it wrote, its error naming
@@ -116,11 +126,14 @@
 //   - --verify refuses a source whose tree is a later plan step's (Goldens:
 //     1024.30 and 1024.31, plan step 9) before it takes the lock. Then,
 //     under the source's lock (l0.Update), before any other request, it
-//     refuses an overrides.yaml, a meta.yaml without sha256_text, and
-//     stored files that aren't what parse derives: it builds the stored raw
-//     XML again (anchors.Build, parse's one derivation) and compares
-//     tree.json and text.md (l0.State.Stale) and sha256_text, naming each
-//     that differs and regcorpus parse (worklist round 1, §1). Then eCFR:
+//     checks the stored source as parse and text do (anchors.Check, round 2
+//     of PR #11, §2): it refuses an overrides.yaml, raw XML that doesn't
+//     build or is another section's, a version_fr_citations its <CITA>
+//     doesn't cite, and stored files that aren't what parse derives,
+//     comparing tree.json and text.md (l0.State.Stale) and sha256_text,
+//     naming each that differs and regcorpus parse (worklist round 1, §1);
+//     its output is byte for byte what it was but where those new checks
+//     refuse. Then eCFR:
 //     its latest version, read from the version list (standOf, by Latest,
 //     the one reading plain fetch shares), must be source_version_date
 //     (newer, older or a removal is a *Finding, exit 1, its advice by
@@ -178,6 +191,19 @@
 //     encoding/xml's own messages for XML that is not well-formed are
 //     printed as it writes them, and a name there may hold a C1 control or
 //     a separator (U+0085, U+2028): the sink escapes it.
+//
+// Built (plan step 7; ADR 0015): `regcorpus text [--json] <anchor>`
+// (textcmd.go). Its handler is here, as parse's is, because the source
+// table is (the chief of staff's F7): TextMain passes the table to
+// internal/lookup as a lookup.Corpus, each source by its name, its stored
+// form, its Goldens as Pending (1024.30's and 1024.31's anchors are plan
+// step 9's) and its Comments (Supplement I's comment anchors on 1024.41
+// are plan step 8's; it has none on 1024.30 or 1024.31), and
+// internal/lookup resolves and prints, offline, checking the source as
+// --verify's first check (storedVersion) and parse do, through the one
+// check, anchors.Check (round 2 of PR #11, §2). The corpus root check every
+// command here makes is l0.CorpusRoot (checkRoot), which internal/lookup
+// shares.
 //
 // TODO(plan step 8): Supplement I, an appendix source fetched whole, its
 // --verify and --latest's slice-hash clause.

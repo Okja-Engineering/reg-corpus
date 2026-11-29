@@ -70,6 +70,12 @@ type Source struct {
 	// writes none of its derived files (stage 01: until a source's goldens
 	// exist, make test says nothing about R1a for it; ADR 0013).
 	Goldens string
+	// Comments is the plan step that adds Supplement I's comment anchors on
+	// the source's paragraphs (an "interp" segment: 1024-41-b-2-i-interp-1),
+	// empty when the slice of Supplement I the corpus keeps has none on it:
+	// plan step 8 slices out the 41() comments only (`regcorpus text`; round
+	// 1 of PR #11, §5).
+	Comments string
 }
 
 // sources is the fixed source table, in fetch order (R1; spec "Upstream" and
@@ -78,21 +84,21 @@ type Source struct {
 // with Identifier "Supplement I to Part 1024", Dir "supplement-i/41" and tier
 // regulator_interpretation; eCFR versions it whole.
 var sources = []Source{
-	section("1024.41", meta.RoleInventoried, ""),
-	section("1024.30", meta.RoleCiteOnly, "plan step 9"),
-	section("1024.31", meta.RoleCiteOnly, "plan step 9"),
+	section("1024.41", meta.RoleInventoried, "", "plan step 8"),
+	section("1024.30", meta.RoleCiteOnly, "plan step 9", ""),
+	section("1024.31", meta.RoleCiteOnly, "plan step 9", ""),
 }
 
-func section(id string, role meta.Role, goldens string) Source {
+func section(id string, role meta.Role, goldens, comments string) Source {
 	return Source{
 		Name: id, Dir: id, CFR: "12 CFR " + id,
 		Tier: meta.TierLaw, Role: role, Kind: KindSection, Identifier: id,
-		Goldens: goldens,
+		Goldens: goldens, Comments: comments,
 	}
 }
 
-// lookup returns the source named name.
-func lookup(name string) (Source, bool) {
+// sourceNamed returns the source named name.
+func sourceNamed(name string) (Source, bool) {
 	for _, s := range sources {
 		if s.Name == name {
 			return s, true
@@ -118,10 +124,11 @@ func (s Source) query() url.Values {
 // dir is s's source directory, by slash path from the corpus root.
 func (s Source) dir() string { return path.Join(sourcesDir, s.Dir) }
 
-// stored is s as internal/l0 reads and writes it: its directory, and the
-// cfr, tier and role its meta.yaml must name.
+// stored is s as internal/l0 reads and writes it: its directory, the cfr,
+// tier and role its meta.yaml must name, the section its raw XML must be
+// (its Identifier, the root's N), and its name.
 func (s Source) stored() l0.Source {
-	return l0.Source{Dir: s.dir(), CFR: s.CFR, Tier: s.Tier, Role: s.Role}
+	return l0.Source{Dir: s.dir(), CFR: s.CFR, Tier: s.Tier, Role: s.Role, Section: s.Identifier, Name: s.Name}
 }
 
 // root is the root element of s's full XML. A kind with no entry in kindRoots

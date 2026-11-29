@@ -66,7 +66,9 @@ func TestAFailedWriteStoresNothing(t *testing.T) {
 // nothing was written); a re-run, without the limit, writes the rest.
 func TestParsePrintsWhatItWroteWhenAWriteFails(t *testing.T) {
 	root := corpusRoot(t)
-	raw := []byte("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DIV8 N=\"1024.41\" TYPE=\"SECTION\">\n<HEAD>H</HEAD>\n<P>(a) x.</P>\n</DIV8>\n")
+	// The citation note cites meta.yaml's version_fr_citations, as parse
+	// checks (round 2 of PR #11, §2).
+	raw := []byte("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DIV8 N=\"1024.41\" TYPE=\"SECTION\">\n<HEAD>H</HEAD>\n<P>(a) x.</P>\n<CITA>[90 FR 20792]</CITA>\n</DIV8>\n")
 	storedSourceBody(t, root, "1024.41", raw)
 	d, err := anchors.Build(raw)
 	if err != nil {
@@ -87,7 +89,7 @@ func TestParsePrintsWhatItWroteWhenAWriteFails(t *testing.T) {
 	}
 	code, stdout, stderr := parseAt(t, root, "1024.41")
 	want := "1024.41: unchanged " + dir + "tree.json\n1024.41: unchanged " + dir + "text.md\n" +
-		"1024.41: wrote " + dir + `meta.yaml: sha256_text: "` + string(d.SHA256Text) + "\"\n"
+		"1024.41: wrote " + dir + `meta.yaml: sha256_text: "` + string(d.SHA256Text) + "\", verified_on: null\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Errorf("re-run: exit %d, stdout %q, stderr %q; want 0 and\n%s", code, stdout, stderr, want)
 	}

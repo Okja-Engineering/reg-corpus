@@ -17,8 +17,8 @@ import (
 )
 
 var (
-	src41 = l0.Source{Dir: dir41, CFR: "12 CFR 1024.41", Tier: meta.TierLaw, Role: meta.RoleInventoried}
-	src31 = l0.Source{Dir: dir31, CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly}
+	src41 = l0.Source{Dir: dir41, CFR: "12 CFR 1024.41", Tier: meta.TierLaw, Role: meta.RoleInventoried, Section: "1024.41", Name: "1024.41"}
+	src31 = l0.Source{Dir: dir31, CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.31", Name: "1024.31"}
 )
 
 // stored makes a corpus root holding the committed raw XML and meta.yaml of
@@ -72,16 +72,22 @@ func get(t *testing.T, root, slash string) (string, bool) {
 
 // TestWriteDerivesThenChangesNothing: the first run writes tree.json and
 // text.md as Build makes them and adds exactly one line to meta.yaml,
-// sha256_text, after sha256_raw; a second run changes nothing.
+// sha256_text, after sha256_raw, and, since that is a new sha256_text, sets
+// the verified_on it kept to null (the owner's call Q5, 2026-11-28, on the
+// chief of staff's round-2 ruling §1 of PR #11; ADR 0015); it returns that
+// meta.yaml. A second run changes nothing, and returns the same.
 func TestWriteDerivesThenChangesNothing(t *testing.T) {
 	root, before := stored(t, dir41, raw41)
+	if !strings.Contains(string(before), "\nverified_on: \"") {
+		t.Fatalf("the committed meta.yaml has no verified_on date:\n%s", before)
+	}
 	d := build41(t)
 	w, err := anchors.Write(root, src41)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (anchors.Written{Wrote: l0.Wrote{Tree: true, Text: true, Meta: true}, SHA256Text: d.SHA256Text}); w != want {
-		t.Errorf("first run: %+v, want %+v", w, want)
+	if want := (l0.Wrote{Tree: true, Text: true, Meta: true}); w.Wrote != want {
+		t.Errorf("first run: %+v, want %+v", w.Wrote, want)
 	}
 	if got, _ := get(t, root, tree41); got != string(d.TreeJSON) {
 		t.Errorf("tree.json is not Build's")
@@ -89,17 +95,26 @@ func TestWriteDerivesThenChangesNothing(t *testing.T) {
 	if got, _ := get(t, root, text41); got != string(d.TextMD) {
 		t.Errorf("text.md is not Build's")
 	}
-	wantMeta := string(before) + "sha256_text: \"" + string(d.SHA256Text) + "\"\n"
-	if got, _ := get(t, root, meta41); got != wantMeta {
-		t.Errorf("meta.yaml =\n%s\nwant\n%s", got, wantMeta)
+	m, err := meta.Parse(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.VerifiedOn = &meta.NullDate{}
+	nulled, err := meta.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMeta := string(nulled) + "sha256_text: \"" + string(d.SHA256Text) + "\"\n"
+	if got, _ := get(t, root, meta41); got != wantMeta || string(w.MetaYAML) != wantMeta {
+		t.Errorf("meta.yaml =\n%s\nreturned\n%s\nwant\n%s", got, w.MetaYAML, wantMeta)
 	}
 
 	w, err = anchors.Write(root, src41)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (anchors.Written{SHA256Text: d.SHA256Text}); w != want {
-		t.Errorf("second run: %+v, want %+v (nothing changed)", w, want)
+	if w.Wrote != (l0.Wrote{}) || string(w.MetaYAML) != wantMeta {
+		t.Errorf("second run: %+v, %s; want nothing written, and\n%s", w.Wrote, w.MetaYAML, wantMeta)
 	}
 	if got, _ := get(t, root, meta41); got != wantMeta {
 		t.Errorf("second run changed meta.yaml")
@@ -152,13 +167,13 @@ func TestWriteReplacesOnlyWhatDiffers(t *testing.T) {
 	d := build41(t)
 	put(t, root, tree41, []byte("{}\n"))
 	w, err := anchors.Write(root, src41)
-	if want := (anchors.Written{Wrote: l0.Wrote{Tree: true}, SHA256Text: d.SHA256Text}); err != nil || w != want {
-		t.Errorf("stale tree.json: %+v, %v; want %+v", w, err, want)
+	if want := (l0.Wrote{Tree: true}); err != nil || w.Wrote != want {
+		t.Errorf("stale tree.json: %+v, %v; want %+v", w.Wrote, err, want)
 	}
 	put(t, root, text41, []byte("stale\n"))
 	w, err = anchors.Write(root, src41)
-	if want := (anchors.Written{Wrote: l0.Wrote{Text: true}, SHA256Text: d.SHA256Text}); err != nil || w != want {
-		t.Errorf("stale text.md: %+v, %v; want %+v", w, err, want)
+	if want := (l0.Wrote{Text: true}); err != nil || w.Wrote != want {
+		t.Errorf("stale text.md: %+v, %v; want %+v", w.Wrote, err, want)
 	}
 	if got, _ := get(t, root, text41); got != string(d.TextMD) {
 		t.Errorf("text.md was not replaced")
@@ -266,6 +281,89 @@ func TestWriteRefusesWhatIsNotARegularFile(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestStaleNamesWhatIsNotDerived: Derived.Stale is the one comparison of a
+// source's stored L0 with what Build derives from its raw XML, which fetch
+// --verify and regcorpus text both make (round 1 of PR #11, §1): none on
+// the committed 1024.41; otherwise tree.json, text.md and meta.yaml's
+// sha256_text, each that differs, by slash path, a missing file among them;
+// a tree.json that isn't a regular file is a conflict.
+func TestStaleNamesWhatIsNotDerived(t *testing.T) {
+	d := build41(t)
+	committed := func(t *testing.T) string {
+		root := t.TempDir()
+		for _, f := range []string{raw41, tree41, text41, meta41} {
+			put(t, root, f, readRepo(t, f))
+		}
+		return root
+	}
+	stale := func(t *testing.T, root string) ([]string, error) {
+		t.Helper()
+		st, err := l0.Read(root, src41)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.Stale(root, src41, st)
+	}
+	setText := func(t *testing.T, root string, sum meta.SHA256) {
+		m, err := meta.Parse(readRepo(t, meta41))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.SHA256Text = sum
+		b, err := meta.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, root, meta41, b)
+	}
+	for _, tc := range []struct {
+		name  string
+		spoil func(t *testing.T, root string)
+		want  []string
+	}{
+		{"the committed files", func(*testing.T, string) {}, nil},
+		{"tree.json edited", func(t *testing.T, root string) {
+			put(t, root, tree41, append(readRepo(t, tree41), ' '))
+		}, []string{tree41}},
+		{"text.md missing", func(t *testing.T, root string) {
+			if err := os.Remove(filepath.Join(root, filepath.FromSlash(text41))); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{text41}},
+		{"sha256_text another", func(t *testing.T, root string) {
+			setText(t, root, meta.SHA256(strings.Repeat("0", 64)))
+		}, []string{meta41 + "'s sha256_text"}},
+		{"no sha256_text", func(t *testing.T, root string) { setText(t, root, "") }, []string{meta41 + "'s sha256_text"}},
+		{"all three", func(t *testing.T, root string) {
+			put(t, root, tree41, []byte("{}\n"))
+			put(t, root, text41, []byte("x\n"))
+			setText(t, root, "")
+		}, []string{tree41, text41, meta41 + "'s sha256_text"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := committed(t)
+			tc.spoil(t, root)
+			got, err := stale(t, root)
+			if err != nil || strings.Join(got, "|") != strings.Join(tc.want, "|") {
+				t.Errorf("Stale: %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+	t.Run("a directory where tree.json goes", func(t *testing.T) {
+		root := committed(t)
+		p := filepath.Join(root, filepath.FromSlash(tree41))
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := stale(t, root); !isConflict(err) {
+			t.Errorf("Stale: %v; want a conflict", err)
+		}
+	})
 }
 
 // TestWriteMakesTheStoredStateCheck: Write goes through l0.Update, so a

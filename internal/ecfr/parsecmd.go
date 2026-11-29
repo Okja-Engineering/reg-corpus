@@ -25,15 +25,22 @@ sources/ecfr/title-12/<section>/ it writes:
               markup but the "# " that starts its heading line
 and sets sha256_text in meta.yaml (the sha256 of the HEAD and paragraphs,
 normalized as one string, the citation note left out) through internal/l0,
-under the source's lock, keeping every other field. A file that already
-holds what would be written is left as it is, so a re-run changes nothing.
-Each file it writes is printed ("wrote"), and each it leaves ("unchanged").
+under the source's lock, keeping every other field but verified_on: when
+sha256_text changes, verified_on, if meta.yaml has one, is set to null in
+the same write, since it vouched for the old text (only fetch --verify
+sets a date). A file that already holds what would be written is left as
+it is, so a re-run changes nothing. Each file it writes is printed
+("wrote"), and each it leaves ("unchanged"); meta.yaml's line gives its
+sha256_text and, when it has one, its verified_on.
 
-Before writing, parse checks what is stored, as fetch and meta set do:
-meta.yaml is in the spec's schema and names the section as the source table
-does (cfr, tier, role, source, official), and raw/ holds exactly
-raw/<source_version_date>.xml, a regular file with sha256_raw's bytes. It
-reads nothing from the network.
+Before writing, parse checks what is stored, as fetch --verify and text
+check it (internal/anchors): meta.yaml is in the spec's schema and names
+the section as the source table does (cfr, tier, role, source, official),
+raw/ holds exactly raw/<source_version_date>.xml, a regular file with
+sha256_raw's bytes, there is no overrides.yaml, the raw XML parses, it is
+the section's (its root's N), and its citation note (<CITA>) cites each
+of version_fr_citations, as meta set checks a citation. It reads nothing
+from the network.
 
 Exit 0: written, or already so. Exit 1: refused, with nothing written for
 that section: its goldens aren't in (1024.30, 1024.31); the check above
@@ -42,7 +49,9 @@ fails (no meta.yaml: run regcorpus fetch first); the raw XML doesn't parse
 heading, a paragraph or a citation note that text.md can't show as it
 reads, on one line of its own: one with a line break in it (in the
 citation note, anywhere but one LF ending it), or one that shows as an
-empty line (nothing but whitespace); the source directory holds an
+empty line (nothing but whitespace); the raw XML is another section's; a
+citation in version_fr_citations its citation note doesn't cite; the
+source directory holds an
 overrides.yaml (applying overrides isn't built yet, R1a); a symlink, a
 directory or another non-regular file is where tree.json, text.md,
 meta.yaml or the raw file goes, or where a directory on the way should be;
@@ -108,7 +117,7 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 		}{
 			{w.Tree, st.TreePath()},
 			{w.Text, st.TextPath()},
-			{w.Meta, st.MetaPath() + `: sha256_text: "` + string(w.SHA256Text) + `"`},
+			{w.Meta, st.MetaPath() + ": " + parsedFields(w.MetaYAML)},
 		} {
 			switch {
 			case f.changed:
@@ -123,6 +132,18 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return code
+}
+
+// parsedFields is what parse prints of b, the meta.yaml it left: its
+// sha256_text and, when it has one, its verified_on, which a new
+// sha256_text sets to null (the owner's call Q5, 2026-11-28, on the chief
+// of staff's round-2 ruling §1; ADR 0015).
+func parsedFields(b []byte) string {
+	line := fieldLine(b, "sha256_text")
+	if v, ok := field(b, "verified_on"); ok {
+		line += ", " + v
+	}
+	return line
 }
 
 // parseSource writes s's derived files under root (anchors.Write), unless

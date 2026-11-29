@@ -4,6 +4,7 @@
 - **Date:** 2026-11-22
 - **Decided by:** the owner, 2026-11-22 15:48 CST, in chat (answer to "Who should own meta.yaml?"), recorded on issue #5: "One shared writer (Recommended)"
 - **Amended:** 2026-11-24 by ADR 0013, which made plan step 5's choice this left open. The Decision's "Step 5's writer, `internal/anchors`, needs a source too: whether the table is exported or moved is step 5's choice." describes the plan before step 5: the table stays unexported in `internal/ecfr`, whose `regcorpus parse` passes each `l0.Source` to `internal/anchors`.
+- **Amended:** 2026-11-26 by ADR 0015. The Decision's "keeping the fields it didn't set; each plan step sets only its own fields through it", and in its Spec changes row 10's "each plan step sets only its own fields through it, keeping the rest." and the plan step 5 line's "keeping the other fields (ADR 0010)", describe the writer before PR #11's round 2: since then `l0.Update` sets `verified_on`, if `meta.yaml` has one, to `null` in the same write when the `sha256_text` it writes differs from the stored one, whatever the step set. The rule was the chief of staff's ruling, from ADR 0014's F1 and F5; the owner then made it their call, 2026-11-28 about 19:30 CST, in chat, quoted on PR #11 (https://github.com/Okja-Engineering/reg-corpus/pull/11#issuecomment-7248834887): "Writer nulls it (Recommended)" (ADR 0015, Q5). The owner's call here, option 1's text, is quoted as given.
 
 ## Context
 The spec's "L0 `meta.yaml`" lists thirteen fields, and the plan fills them in

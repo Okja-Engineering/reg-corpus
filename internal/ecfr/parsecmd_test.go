@@ -65,12 +65,15 @@ func exists(root, slash string) bool {
 }
 
 // lines41 is what parse prints for 1024.41 when each file is verb ("wrote"
-// or "unchanged"), its sha256_text sum.
+// or "unchanged"), its sha256_text sum. storedSource keeps the committed
+// verified_on beside no sha256_text, so once parse writes one, verified_on
+// is null (the owner's call Q5, 2026-11-28, on the chief of staff's round-2
+// ruling §1 of PR #11; ADR 0015).
 func lines41(verb string, sum meta.SHA256) string {
 	dir := "sources/ecfr/title-12/1024.41/"
 	return "1024.41: " + verb + " " + dir + "tree.json\n" +
 		"1024.41: " + verb + " " + dir + "text.md\n" +
-		"1024.41: " + verb + " " + dir + "meta.yaml: sha256_text: \"" + string(sum) + "\"\n"
+		"1024.41: " + verb + " " + dir + "meta.yaml: sha256_text: \"" + string(sum) + "\", verified_on: null\n"
 }
 
 func TestParseWritesThenChangesNothing(t *testing.T) {

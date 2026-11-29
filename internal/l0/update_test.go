@@ -157,6 +157,77 @@ func TestUpdateWritesOnlyTheSourcesOwnFiles(t *testing.T) {
 	}
 }
 
+// TestUpdateNullsVerifiedOnWithANewSHA256Text: verified_on vouches for one
+// sha256_text (the owner's call Q5, 2026-11-28, on the chief of staff's
+// round-2 ruling §1 of PR #11, which came from the owner's step 6 calls F1
+// and F5; ADR 0015), so the one writer sets it to null in any write whose
+// sha256_text differs from the stored one, whatever set did with it, and
+// keeps it in a write whose sha256_text is the stored one. A verified_on
+// that is absent (no run has vouched) stays absent.
+func TestUpdateNullsVerifiedOnWithANewSHA256Text(t *testing.T) {
+	const (
+		old   = meta.SHA256("1111111111111111111111111111111111111111111111111111111111111111")
+		other = meta.SHA256("2222222222222222222222222222222222222222222222222222222222222222")
+	)
+	date := &meta.NullDate{Date: "2025-01-04", Valid: true}
+	for _, tc := range []struct {
+		name     string
+		stored   *meta.NullDate // verified_on as stored, beside sha256_text old
+		sum      meta.SHA256    // the sha256_text set writes
+		setDate  bool           // set also writes verified_on, a date
+		want     *meta.NullDate
+		wantMeta bool
+	}{
+		{"a date, the same sha256_text", date, old, false, date, false},
+		{"a date, another sha256_text", date, other, false, &meta.NullDate{}, true},
+		{"a date, sha256_text removed", date, "", false, &meta.NullDate{}, true},
+		{"null, another sha256_text", &meta.NullDate{}, other, false, &meta.NullDate{}, true},
+		{"absent, another sha256_text", nil, other, false, nil, true},
+		{"a date set with another sha256_text", nil, other, true, &meta.NullDate{}, true},
+		{"a date set with the same sha256_text", nil, old, true, date, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			full := filepath.Join(root, filepath.FromSlash(testSrc.Dir))
+			storeAt(t, full)
+			m, err := meta.Parse([]byte(snapshot(t, root)[testSrc.MetaPath()]))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.VerifiedOn, m.SHA256Text = tc.stored, old
+			b, err := meta.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			putFile(t, full, "meta.yaml", string(b))
+			b, w, err := Update(root, testSrc, func(m *meta.Meta, _ []byte, _ State) (*Derived, error) {
+				m.SHA256Text = tc.sum
+				if tc.setDate {
+					m.VerifiedOn = date
+				}
+				return nil, nil
+			})
+			if err != nil || w.Meta != tc.wantMeta {
+				t.Fatalf("Update: %+v, %v; want meta.yaml written %t", w, err, tc.wantMeta)
+			}
+			got, err := meta.Parse(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.SHA256Text != tc.sum || !equalNullDates(got.VerifiedOn, tc.want) {
+				t.Errorf("sha256_text %q, verified_on %+v; want %q, %+v", got.SHA256Text, got.VerifiedOn, tc.sum, tc.want)
+			}
+			if on := snapshot(t, root)[testSrc.MetaPath()]; on != string(b) {
+				t.Errorf("meta.yaml on disk %q; Update returned %q", on, b)
+			}
+		})
+	}
+}
+
+func equalNullDates(a, b *meta.NullDate) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
 // TestUpdateRefusesADirectoryOutsideTheRoot: a source directory with a "."
 // or ".." element, an empty one or a leading or trailing slash names no
 // directory below the root, and Update refuses it, writing nothing

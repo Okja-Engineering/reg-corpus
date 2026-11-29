@@ -5,7 +5,8 @@
 // step 3), parse (internal/anchors: tree.json, text.md and sha256_text,
 // plan step 5) and fetch --verify (verified_on, plan step 6, ADR 0014),
 // which compares tree.json and text.md with what is derived from the raw
-// XML again through State.Stale, the comparison Update's writes make, and
+// XML again through State.Stale (anchors.Check), the comparison Update's
+// writes make, and
 // then keeps the govinfo granule it compared under .cache/govinfo/
 // (StoreOnce), a git-ignored cache. It imports only internal/meta.
 //
@@ -33,15 +34,28 @@
 //     source table does (cfr, tier, role, source, official;
 //     Source.Identity), and raw/ holds exactly
 //     raw/<source_version_date>.xml, a regular file with sha256_raw's bytes.
+//     A reader makes Stored's check too (`regcorpus text`, internal/lookup,
+//     plan step 7, ADR 0015), then internal/anchors' check of the raw XML
+//     Stored returned (anchors.CheckStored: no overrides.yaml, it builds,
+//     it is Source.Section's, it cites version_fr_citations, and the
+//     derived files are what it derives, State.Stale), taking no lock:
+//     writers replace whole files.
+//     CorpusRoot is the one check that a root is the corpus root (a real
+//     sources/ecfr/title-12/; without it ErrNotRoot), which internal/ecfr's
+//     commands and internal/lookup's share.
 //   - Update is how an existing meta.yaml is changed, and the only writer of
 //     a source's derived files (tree.json, text.md): under the source's lock
 //     (flock(2) on its directory, so one Update per source at a time, across
 //     processes), it reads, checks (Stored), lets the caller set its fields
 //     and return the derived files' bytes, built from the raw XML Stored
-//     checked, then checks that each derived file is missing or a regular
-//     file before writing any, and replaces each file whose bytes differ
-//     whole (a temporary file renamed over it), so no update is lost and no
-//     reader sees half a file. No exported function replaces a file at a
+//     checked, sets verified_on, if present, to null when the caller set
+//     another sha256_text than the stored one (verified_on vouches for one
+//     sha256_text: the owner's call Q5, 2026-11-28, on the chief of
+//     staff's round-2 ruling §1, which came from the owner's step 6 calls
+//     F1 and F5; ADR 0015), then checks that each derived file is missing or
+//     a regular file before writing any, and replaces each file whose bytes
+//     differ whole (a temporary file renamed over it), so no update is lost
+//     and no reader sees half a file. No exported function replaces a file at a
 //     path its caller names: StoreOnce, given a path, stores a file that is
 //     not there and never replaces one, so raw XML is never overwritten,
 //     meta.yaml is only what internal/meta renders, and a derived file is
@@ -51,8 +65,10 @@
 //
 // The source table (cfr, tier, role per source) is unexported, in
 // internal/ecfr (sources.go); a caller passes each Source from it. fetch,
-// meta set, parse, fetch --verify and fetch --latest have their handlers in
-// internal/ecfr; parse's passes its Source to internal/anchors, which does
-// the work, so the table stays where it is (the chief of staff's choice,
-// ADR 0013). A refusal is a *Conflict (exit 1). It holds no rule content.
+// meta set, parse, fetch --verify, fetch --latest and text have their
+// handlers in internal/ecfr; parse's passes its Source to internal/anchors,
+// which does the work, so the table stays where it is (the chief of
+// staff's choice, ADR 0013), and text's passes the table to
+// internal/lookup, which reads (ADR 0015). A refusal is a *Conflict (exit
+// 1). It holds no rule content.
 package l0

@@ -1,0 +1,112 @@
+package anchors
+
+import (
+	"strings"
+
+	"github.com/okja-engineering/reg-corpus/internal/l0"
+	"github.com/okja-engineering/reg-corpus/internal/meta"
+)
+
+// derive is the one derivation of a stored source (round 2 of PR #11,
+// §2): s's raw XML, which l0's Stored check has just read (its identity
+// and raw file: step 1), derived as regcorpus parse derives it, refusing,
+// in this order, each refusal an *l0.Conflict, with nothing written (derive
+// writes nothing, and its callers write nothing after a refusal):
+//  2. an overrides.yaml in s's directory, whatever it is, as Read found it
+//     (l0.State.Overrides), since applying overrides isn't built (R1a) and
+//     a text built without one would drop a reviewed fix;
+//  3. raw XML that Build refuses, named with the raw file and Build's
+//     error (the parser's location, or where text.md would break a line or
+//     show an empty one);
+//  4. raw XML of another section than s's (s.Section, the root's N);
+//  5. a version_fr_citations its citation note doesn't cite (Cited, the
+//     check meta set makes, ADR 0011).
+//
+// Write, regcorpus parse's writer, is its write half; Check, step 6, is
+// its check half. end is how the caller ends refusals 2 and 3, so each
+// command keeps its own words (round 3 of PR #11, §1).
+func derive(s l0.Source, st l0.State, raw []byte, end ending) (*Derived, error) {
+	if st.Overrides() {
+		return nil, l0.Conflictf("%s exists, and applying overrides isn't built yet: the first source that needs a reviewed override builds it%s", s.OverridesPath(), end.overrides)
+	}
+	rawPath := s.RawPath(st.Meta.SourceVersionDate)
+	d, err := Build(raw)
+	if err != nil {
+		return nil, l0.Conflictf("%s: %v%s", rawPath, err, end.build)
+	}
+	if d.Tree.Section != s.Section {
+		return nil, l0.Conflictf("%s is section %q's raw XML, not %s's; nothing is written (R1)", rawPath, d.Tree.Section, s.Section)
+	}
+	if err := Cited(raw, rawPath, st.Meta.VersionFRCitations); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// ending is how a caller of derive ends its overrides refusal (after "the
+// first source that needs a reviewed override builds it") and its Build
+// refusal (after the raw file and Build's error).
+type ending struct{ overrides, build string }
+
+var (
+	// parseEnding is regcorpus parse's, its words before round 2.
+	parseEnding = ending{
+		overrides: " (R1a). Parsing as if it weren't there would drop its fixes, so nothing is written",
+	}
+	// checkEnding is fetch --verify's, its words before round 2, which
+	// regcorpus text uses too.
+	checkEnding = ending{
+		overrides: ", and fetch --verify then lists them (R1a); nothing is written",
+		build:     "; nothing is written",
+	}
+)
+
+// Check is the one check of a stored source before a command vouches for
+// it or prints from it: fetch --verify (internal/ecfr, inside l0.Update,
+// whose Stored check is step 1) and regcorpus text (CheckStored). Given
+// what l0.Read found (st) and the raw XML l0.State.Stored returned, it
+// derives the source (derive: steps 2 to 5), then, step 6, refuses unless
+// the stored tree.json, text.md and sha256_text are what that derives
+// (Derived.Stale), naming each that isn't, and that regcorpus parse
+// regenerates them; use says what the caller does only with what it
+// derives again, as the refusal reads ("fetch --verify vouches only for
+// what it derives again"). It returns what it derived. Every refusal is an
+// *l0.Conflict; a derived file it can't read is an error as is.
+func Check(root string, s l0.Source, st l0.State, raw []byte, use string) (*Derived, error) {
+	d, err := derive(s, st, raw, checkEnding)
+	if err != nil {
+		return nil, err
+	}
+	stale, err := d.Stale(root, s, st)
+	if err != nil {
+		return nil, err
+	}
+	if len(stale) > 0 {
+		return nil, l0.Conflictf("%s: missing, or not what regcorpus parse derives from %s, and %s: run regcorpus parse %s to regenerate them; nothing is written (R1)",
+			strings.Join(stale, ", "), s.RawPath(st.Meta.SourceVersionDate), use, s.Name)
+	}
+	return d, nil
+}
+
+// CheckStored is Check for a reader that writes nothing and takes no
+// lock: it reads s under root (l0.Read) and makes the Stored check (step
+// 1: meta.yaml names s, and raw/ holds exactly the raw file it describes,
+// with sha256_raw's bytes), then Check. It returns what it derived and the
+// meta.yaml it read. Every writer replaces a whole file by rename, so a
+// file it reads is never half written, and one replaced between two reads
+// differs from what it derives, and is refused.
+func CheckStored(root string, s l0.Source, use string) (*Derived, *meta.Meta, error) {
+	st, err := l0.Read(root, s)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw, err := st.Stored(root, s)
+	if err != nil {
+		return nil, nil, err
+	}
+	d, err := Check(root, s, st, raw, use)
+	if err != nil {
+		return nil, nil, err
+	}
+	return d, st.Meta, nil
+}
