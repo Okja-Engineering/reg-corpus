@@ -50,8 +50,9 @@
 //     and return the derived files' bytes, built from the raw XML Stored
 //     checked, sets verified_on, if present, to null when the caller set
 //     another sha256_text than the stored one (verified_on vouches for one
-//     sha256_text: round 2 of PR #11, §1, from the owner's step 6 calls F1
-//     and F5), then checks that each derived file is missing or a regular
+//     sha256_text: the owner's call Q5, 2026-11-28, on the chief of
+//     staff's round-2 ruling §1, which came from the owner's step 6 calls
+//     F1 and F5; ADR 0015), then checks that each derived file is missing or a regular
 //     file before writing any, and replaces each file whose bytes differ
 //     whole (a temporary file renamed over it), so no update is lost and no
 //     reader sees half a file. No exported function replaces a file at a

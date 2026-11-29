@@ -136,7 +136,8 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 
 // parsedFields is what parse prints of b, the meta.yaml it left: its
 // sha256_text and, when it has one, its verified_on, which a new
-// sha256_text sets to null (round 2 of PR #11, §1).
+// sha256_text sets to null (the owner's call Q5, 2026-11-28, on the chief
+// of staff's round-2 ruling §1; ADR 0015).
 func parsedFields(b []byte) string {
 	line := fieldLine(b, "sha256_text")
 	if v, ok := field(b, "verified_on"); ok {

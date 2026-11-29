@@ -22,15 +22,16 @@ import (
 //     check meta set makes, ADR 0011).
 //
 // Write, regcorpus parse's writer, is its write half; Check, step 6, is
-// its check half.
-func derive(s l0.Source, st l0.State, raw []byte) (*Derived, error) {
+// its check half. end is how the caller ends refusals 2 and 3, so each
+// command keeps its own words (round 3 of PR #11, §1).
+func derive(s l0.Source, st l0.State, raw []byte, end ending) (*Derived, error) {
 	if st.Overrides() {
-		return nil, l0.Conflictf("%s exists, and applying overrides isn't built yet: the first source that needs a reviewed override builds it, and fetch --verify then lists them (R1a); nothing is written", s.OverridesPath())
+		return nil, l0.Conflictf("%s exists, and applying overrides isn't built yet: the first source that needs a reviewed override builds it%s", s.OverridesPath(), end.overrides)
 	}
 	rawPath := s.RawPath(st.Meta.SourceVersionDate)
 	d, err := Build(raw)
 	if err != nil {
-		return nil, l0.Conflictf("%s: %v; nothing is written", rawPath, err)
+		return nil, l0.Conflictf("%s: %v%s", rawPath, err, end.build)
 	}
 	if d.Tree.Section != s.Section {
 		return nil, l0.Conflictf("%s is section %q's raw XML, not %s's; nothing is written (R1)", rawPath, d.Tree.Section, s.Section)
@@ -40,6 +41,24 @@ func derive(s l0.Source, st l0.State, raw []byte) (*Derived, error) {
 	}
 	return d, nil
 }
+
+// ending is how a caller of derive ends its overrides refusal (after "the
+// first source that needs a reviewed override builds it") and its Build
+// refusal (after the raw file and Build's error).
+type ending struct{ overrides, build string }
+
+var (
+	// parseEnding is regcorpus parse's, its words before round 2.
+	parseEnding = ending{
+		overrides: " (R1a). Parsing as if it weren't there would drop its fixes, so nothing is written",
+	}
+	// checkEnding is fetch --verify's, its words before round 2, which
+	// regcorpus text uses too.
+	checkEnding = ending{
+		overrides: ", and fetch --verify then lists them (R1a); nothing is written",
+		build:     "; nothing is written",
+	}
+)
 
 // Check is the one check of a stored source before a command vouches for
 // it or prints from it: fetch --verify (internal/ecfr, inside l0.Update,
@@ -53,7 +72,7 @@ func derive(s l0.Source, st l0.State, raw []byte) (*Derived, error) {
 // what it derives again"). It returns what it derived. Every refusal is an
 // *l0.Conflict; a derived file it can't read is an error as is.
 func Check(root string, s l0.Source, st l0.State, raw []byte, use string) (*Derived, error) {
-	d, err := derive(s, st, raw)
+	d, err := derive(s, st, raw, checkEnding)
 	if err != nil {
 		return nil, err
 	}

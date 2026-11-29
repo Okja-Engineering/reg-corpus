@@ -18,7 +18,8 @@
 // (fetch --verify) verified_on, each through l0.Update, each keeping the
 // fields it doesn't set, but for one rule of l0.Update's: a new
 // sha256_text sets verified_on, if present, to null in the same write
-// (round 2 of PR #11, §1). Before writing anything, each checks the same
+// (the owner's call Q5, 2026-11-28, on the chief of staff's round-2 ruling
+// §1; ADR 0015). Before writing anything, each checks the same
 // stored state (l0's Stored); parse and fetch --verify then check the raw
 // XML as text does (anchors.Check, below).
 //
@@ -103,10 +104,9 @@
 // (parsecmd.go), offline, the chief of staff's choice of command. Its handler
 // is here because the source table is; it passes each named source to
 // internal/anchors' Write, which, through l0.Update, writes tree.json and
-// text.md and sets sha256_text from the stored raw XML (and verified_on to
-// null when sha256_text changes), printing meta.yaml's sha256_text and
-// verified_on. Sections are named,
-// never defaulted, and it writes only a source whose parser goldens are in
+// text.md and sets sha256_text from the stored raw XML (and verified_on,
+// if present, to null when sha256_text changes), printing meta.yaml's
+// sha256_text and verified_on. Sections are named, never defaulted, and it writes only a source whose parser goldens are in
 // (the table's Goldens is empty): today 1024.41. 1024.30 and 1024.31 are
 // refused (exit 1, "goldens are plan step 9's"), with nothing written. A
 // source that fails the stored-state check, whose raw XML doesn't parse (the

@@ -275,8 +275,9 @@ type Wrote struct{ Tree, Text, Meta bool }
 // return s's derived files or nil. A sha256_text set leaves other than
 // the stored one sets verified_on, if meta.yaml has one, to null in the
 // same write, whatever set did with it: verified_on says a matching run
-// saw that sha256_text (the owner's step 6 calls F1 and F5; round 2 of PR
-// #11, §1), and only fetch --verify, which never changes sha256_text,
+// saw that sha256_text (the owner's call Q5, 2026-11-28, on the chief of
+// staff's round-2 ruling §1 of PR #11, from the owner's step 6 calls F1
+// and F5; ADR 0015), and only fetch --verify, which never changes sha256_text,
 // sets a date. Before writing anything it checks
 // each derived file: missing, or a regular file (anything else is a
 // *Conflict); one it can't read is an error, not a difference. Then it

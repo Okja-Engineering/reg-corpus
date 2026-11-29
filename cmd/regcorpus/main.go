@@ -98,7 +98,7 @@ commands:
   parse <section> ...
         write a stored source's tree.json and text.md and set sha256_text
         in its meta.yaml, offline, from its raw XML (R1, R1a); a new
-        sha256_text sets verified_on to null
+        sha256_text sets verified_on, if present, to null
   text [--json] <anchor>
         print one anchor's own text, verbatim, its sha256, its children's
         anchor IDs and its source's meta.yaml, offline, from the corpus

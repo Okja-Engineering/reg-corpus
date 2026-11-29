@@ -42,19 +42,21 @@ func (d *Derived) Stale(root string, s l0.Source, st l0.State) ([]string, error)
 // overrides.yaml, a build, s's section, the cited version_fr_citations),
 // sets sha256_text, and hands Update tree.json's and text.md's bytes,
 // which Update alone writes. Update keeps every other field of meta.yaml
-// but verified_on, which it sets to null when sha256_text changes (round 2
-// of PR #11, §1). A file that already holds what Build makes is left as it
-// is, so a second run changes nothing.
+// but verified_on, which, if present, it sets to null when sha256_text
+// changes (the owner's call Q5, 2026-11-28, on the chief of staff's round-2
+// ruling §1; ADR 0015). A file that already holds what Build makes is left
+// as it is, so a second run changes nothing.
 //
 // Refused (an *l0.Conflict, with nothing written): what Update refuses
 // (Stored's check, a name like meta.yaml, tree.json, text.md or
 // overrides.yaml, or like a directory on the way, in another case, anything
 // but a regular file where tree.json or text.md goes) and what derive
-// refuses. An error while writing returns, in Written, the files replaced
+// refuses, its overrides and Build refusals in parse's own words
+// (parseEnding; round 3, §1). An error while writing returns, in Written, the files replaced
 // before it, and names the file it was writing; a re-run writes the rest.
 func Write(root string, s l0.Source) (Written, error) {
 	b, w, err := l0.Update(root, s, func(m *meta.Meta, raw []byte, st l0.State) (*l0.Derived, error) {
-		d, err := derive(s, st, raw)
+		d, err := derive(s, st, raw, parseEnding)
 		if err != nil {
 			return nil, err
 		}

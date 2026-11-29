@@ -71,8 +71,9 @@
 //     the source from the raw XML that check read (steps 2 to 5), sets
 //     sha256_text, and hands Update tree.json's and text.md's bytes, which
 //     Update alone writes (only what differs). Update keeps every other
-//     field but verified_on, which it sets to null when sha256_text changes
-//     (round 2 of PR #11, §1). It refuses (*l0.Conflict, nothing written)
+//     field but verified_on, which, if present, it sets to null when
+//     sha256_text changes (the owner's call Q5, 2026-11-28, on the chief of
+//     staff's round-2 ruling §1; ADR 0015). It refuses (*l0.Conflict, nothing written)
 //     what Update refuses and what steps 2 to 5 refuse, and returns the
 //     meta.yaml Update left.
 //   - Derived.Stale (write.go) is the one comparison of a source's stored
