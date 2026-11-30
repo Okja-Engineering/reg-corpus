@@ -224,10 +224,12 @@ func TestParseUsage(t *testing.T) {
 // TestParseUsageGivesExitCodes: -h names every exit code (AGENTS.md: each
 // command's -h gives them), which sources parse writes, what a failure
 // part-way leaves, that exit 1 writes nothing for that section, a comment's
-// ID, what a comment heading must name and lacks, which line breaks closing
-// a heading are layout, what ends the slice and which heading elements
-// fail, and what text.md can't hold: a line break but one LF ending the
-// citation note, and a part that would show as an empty line.
+// ID, which of tree.json's nodes have a sha256, what a comment heading must
+// name and lacks, which line breaks closing a heading are layout, what ends
+// the slice, which heading elements fail, and which blocks outside the
+// slice do (round 5's addendum), and what text.md can't hold: a line break
+// but one LF ending the citation note, and a part that would show as an
+// empty line.
 func TestParseUsageGivesExitCodes(t *testing.T) {
 	_, stdout, _ := parseAt(t, corpusRoot(t), "-h")
 	usage := strings.Join(strings.Fields(stdout), " ")
@@ -238,6 +240,8 @@ func TestParseUsageGivesExitCodes(t *testing.T) {
 		"close one of Supplement I's heading elements are layout, not text; a CR is not, and a section's HEAD has none",
 		"to the next one that opens another section's or appendix's comments",
 		"any other heading element, one naming 1024.41 among them, are refused",
+		"outside it, a <P>, heading element or XREF in the form of a 41() comment heading is refused",
+		"each anchor's node with the sha256 of its normalized own text (a Supplement I comment heading, no anchor, has none)",
 		`no markup but the "# " that starts its heading line`,
 		"anywhere but one LF ending it", "shows as an empty line",
 	} {

@@ -241,6 +241,9 @@ func TestEndsComments(t *testing.T) {
 		{"Section  1024.42 Another section.", false}, // M6: and after "Section"
 		{"Appendix 1 to Part 1024", true},            // M7: a name that starts with a digit
 		{"§ 10245.1—Another Part", false},            // M16: the part is all that comes before the dot
+		// Round 5's addendum: the minus sign U+2212 is a dash too, by ADR
+		// 0012's rule.
+		{"§ 1024.42−Another Section", true},
 	} {
 		if got := parse.EndsComments(tc.text, "1024.41"); got != tc.want {
 			t.Errorf("EndsComments(%q, 1024.41) = %v, want %v", tc.text, got, tc.want)

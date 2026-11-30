@@ -547,7 +547,8 @@ func TestMessagesNameTheRootElement(t *testing.T) {
 }
 
 // TestOpensComments: the heading that opens a section's comments, as eCFR
-// and govinfo write it.
+// and govinfo write it, and with the minus sign U+2212, a dash too by ADR
+// 0012's rule (round 5's addendum); and headings that don't open them.
 func TestOpensComments(t *testing.T) {
 	for _, tc := range []struct {
 		text, section string
@@ -558,6 +559,7 @@ func TestOpensComments(t *testing.T) {
 		{"§ 1024.41—Loss Mitigation Procedures\n", "1024.41", true},
 		{"Section 1024.38—General servicing policies, procedures, and requirements.", "1024.38", true},
 		{"Section 1024.5 Coverage of RESPA", "1024.5", true},
+		{"§ 1024.41−Loss Mitigation Procedures", "1024.41", true}, // the minus sign U+2212
 		{"§ 1024.410—Other", "1024.41", false},
 		{"§ 1024.41—Loss Mitigation Procedures", "1024.4", false},
 		{"§1024.41—Loss Mitigation Procedures", "1024.41", false},
