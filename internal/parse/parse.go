@@ -314,9 +314,11 @@ func headingElement(name string) bool { return name == "HD1" || name == "HD2" ||
 // the section is dropped unread: inside it, a heading element that opens
 // no other comments fails, as does an XREF, eCFR's link to an amendment
 // (the chief of staff's F11 detail), and a slice with no paragraph; and
-// outside it, a <P> in the form of a comment heading on the section
-// (CommentHeading) fails. The rest of the appendix is checked for its
-// form only. It returns the slice's <P>s.
+// outside it, before or after, any block, a <P> or a heading element, in
+// the form of a comment heading on the section (CommentHeading) fails
+// (round 2, §2: the appendix writes other sections' comment headings as
+// HD2 and HD3 too). The rest of the appendix is checked for its form
+// only. It returns the slice's <P>s.
 func (p *parser) slice(start int, blocks []block) ([]*para, error) {
 	sec := p.on.Section
 	opens := -1
@@ -352,10 +354,9 @@ func (p *parser) slice(start int, blocks []block) ([]*para, error) {
 	var paras []*para
 	for i, b := range blocks {
 		switch _, heading := CommentHeading(b.text, sec); {
-		case b.name != "P":
-		case opens < i && i < end:
+		case opens < i && i < end: // only <P>s are left inside the slice
 			paras = append(paras, b.para)
-		case heading:
+		case heading: // a <P>, a heading element or an XREF
 			return nil, p.fail(b.off, Malformed, "", fmt.Sprintf("a comment heading outside the comments on %s, %q: they run from the heading that opens them to the next that opens another section's or appendix's comments", sec, b.text))
 		}
 	}
@@ -370,6 +371,16 @@ func (p *parser) slice(start int, blocks []block) ([]*para, error) {
 // 1024.38—General servicing policies…"; govinfo writes "§", a thin space
 // (U+2009) and "1024.41—". internal/govinfo slices its edition by it too.
 func OpensComments(text, section string) bool {
+	s, ok := commentsOn(text)
+	return ok && s == section
+}
+
+// commentsOn is the section whose official comments text, a heading
+// element's character data in Supplement I, opens, in the one shape
+// OpensComments and EndsComments read: "§" or "Section", one White_Space
+// character, the section written <part>.<section> in ASCII digits, then a
+// dash (Pd) or a space.
+func commentsOn(text string) (section string, ok bool) {
 	for _, word := range []string{"§", "Section"} {
 		rest, ok := strings.CutPrefix(text, word)
 		if !ok {
@@ -379,51 +390,63 @@ func OpensComments(text, section string) bool {
 		if n == 0 || !unicode.Is(unicode.White_Space, r) {
 			continue
 		}
-		if rest, ok = strings.CutPrefix(rest[n:], section); !ok {
+		rest = rest[n:]
+		part := leadingDigits(rest)
+		if part == "" || !strings.HasPrefix(rest[len(part):], ".") {
 			continue
 		}
-		r, _ = utf8.DecodeRuneInString(rest)
-		if r == ' ' || isDash(r) {
-			return true
+		num := leadingDigits(rest[len(part)+1:])
+		if num == "" {
+			continue
+		}
+		section = part + "." + num
+		if r, _ = utf8.DecodeRuneInString(rest[len(section):]); r == ' ' || isDash(r) {
+			return section, true
 		}
 	}
-	return false
+	return "", false
+}
+
+// leadingDigits is the run of ASCII digits s starts with.
+func leadingDigits(s string) string {
+	return s[:len(s)-len(strings.TrimLeft(s, "0123456789"))]
 }
 
 // EndsComments reports whether text, a heading element's character data in
-// Supplement I, opens the official comments on a section or appendix, and
-// so ends the comments on section before it (PR #13's round 1, §1, which
-// amends the chief of staff's F2): read as decision 13 normalizes it, it
-// starts "§ " or "Section " and section's part and ".", or "Appendix ".
-// The heading that opens the comments on section is one too; one inside
-// them that opens none ("41(g) …", "Paragraph 41(g).") fails rather than
-// ending them. eCFR writes "§ 1024.42—…", "Section 1024.38—…" and
-// "Appendix MS to Part 1024—…"; govinfo a thin space (U+2009) after "§",
-// which decision 13 makes one space. internal/govinfo slices its edition
-// by it too.
+// Supplement I, opens the official comments on another section or an
+// appendix, and so ends the comments on section before it (PR #13's round
+// 1, §1, which amends the chief of staff's F2, and round 2, §1): another
+// section of section's part, in OpensComments' shape (commentsOn), or an
+// appendix, "Appendix", a White_Space run and a name (its first character
+// a letter or a digit). Nothing else ends them: a heading inside them that
+// names section itself ("§ 1024.41(k)(5) continued", "Section 1024.41,
+// continued", "§ 1024.41"), a near-miss ("§1024.42", "AppendixMS", "§
+// 41(g)") or a comment heading ("Paragraph 41(g).") fails rather than
+// ending them, and so would any other heading after them ("Subpart D—…",
+// "Sec. 1024.42", "§§ 1024.42–43", "Supplement II") until a ruling. eCFR
+// writes "§ 1024.42—…", "Section 1024.38—…" and "Appendix MS to Part
+// 1024—…"; govinfo a thin space (U+2009) after "§". internal/govinfo
+// slices its edition by it too.
 func EndsComments(text, section string) bool {
-	part, _, _ := strings.Cut(section, ".")
-	for _, opens := range []struct{ word, then string }{{"§", part + "."}, {"Section", part + "."}, {"Appendix", ""}} {
-		rest, ok := strings.CutPrefix(text, opens.word)
-		if !ok {
-			continue
-		}
-		after := strings.TrimLeftFunc(rest, func(r rune) bool { return unicode.Is(unicode.White_Space, r) })
-		if len(after) < len(rest) && strings.HasPrefix(after, opens.then) {
-			return true
-		}
+	if s, ok := commentsOn(text); ok {
+		part, _, _ := strings.Cut(section, ".")
+		return s != section && strings.HasPrefix(s, part+".")
 	}
-	return false
+	rest, ok := strings.CutPrefix(text, "Appendix")
+	name := strings.TrimLeftFunc(rest, func(r rune) bool { return unicode.Is(unicode.White_Space, r) })
+	r, _ := utf8.DecodeRuneInString(name)
+	return ok && len(name) < len(rest) && (unicode.IsLetter(r) || unicode.IsDigit(r))
 }
 
-// CommentHeading reports whether text, a <P>'s character data in
-// Supplement I, is in the form of a comment heading on section: it starts
-// "41(" or "Paragraph 41(", 41 being the number in its part of section
-// (phase 0; the chief of staff's F7 and F9), and where its label, "41(…",
-// starts. Inside the slice of the comments on section such a <P> is a
-// comment heading (headingLead); outside it, it fails (slice), so no
-// comment heading is ignored (PR #13's round 1, §1). internal/govinfo
-// refuses one outside its slice alike.
+// CommentHeading reports whether text, a block's character data in
+// Supplement I (a <P>'s or a heading element's), is in the form of a
+// comment heading on section, by its text alone: it starts "41(" or
+// "Paragraph 41(", 41 being the number in its part of section (phase 0;
+// the chief of staff's F7 and F9), and where its label, "41(…", starts.
+// Inside the slice of the comments on section such a <P> is a comment
+// heading (headingLead); outside it, any block in that form fails
+// (slice), so no comment heading is ignored (PR #13's round 1, §1; round
+// 2, §2). internal/govinfo refuses one outside its slice alike.
 func CommentHeading(text, section string) (label int, ok bool) {
 	_, num, _ := strings.Cut(section, ".")
 	label = len(text) - len(strings.TrimPrefix(text, "Paragraph "))

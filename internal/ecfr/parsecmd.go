@@ -37,17 +37,22 @@ sha256_text and, when it has one, its verified_on.
 supplement-i/41 is Supplement I's official comments on 1024.41 (plan step
 8, ADR 0016). Its raw XML is the whole appendix, whose form is checked;
 parse keeps the slice from the heading element that opens the comments on
-1024.41 ("§ 1024.41—Loss Mitigation Procedures") to the next heading
-element, and refuses an XREF inside it. Each comment heading in it
-("41(b)(2)(i) Requirements.", "Paragraph 41(b)(2)(i)(B).") must name one
-paragraph of 1024.41's stored tree, checked as text checks it, each after
-the one before in its order. A heading is a node of tree.json with no ID
+1024.41 ("§ 1024.41—Loss Mitigation Procedures") to the next one that
+opens another section's or appendix's comments ("§ 1024.42—…", "Section
+1024.38—…", "Appendix MS …"), or the appendix's end. Inside it, an XREF
+and any other heading element, one naming 1024.41 among them, are
+refused; outside it, a <P> or heading element in the form of a 41()
+comment heading is refused, so no comment is dropped. Each comment
+heading in it ("41(b)(2)(i) Requirements.", "Paragraph 41(b)(2)(i)(B).")
+must name one paragraph of 1024.41's stored tree, checked as text checks
+it, each after the one before in its order. A heading is a node of tree.json with no ID
 or sha256 of its own (it counts in text.md and sha256_text); the comments
 under it are its children, each numbered "1." and anchored
 <paragraph>-interp-<n> (1024-41-b-2-i-interp-1), with sub-items "i."
 anchored <paragraph>-interp-<n>-<roman>. The slice's heading is the one
-that opens it, and it has no citation note. The line break and up to 12
-spaces that close an eCFR heading element are layout, not text.
+that opens it, and it has no citation note. A LF written as itself and up
+to 12 spaces after it that close one of Supplement I's heading elements
+are layout, not text; a CR is not, and a section's HEAD has none.
 
 Before writing, parse checks what is stored, as fetch --verify and text
 check it (internal/anchors): meta.yaml is in the spec's schema and names

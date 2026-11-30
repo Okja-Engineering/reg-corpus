@@ -207,14 +207,15 @@ func Read(granule []byte, section string, date meta.Date) (*Section, error) {
 // Volume, and its EAR, one run of character data as written, "Pt. ", the
 // part, ", Supp. I" (else ErrOtherSection). The comments are sliced as
 // regcorpus parse slices eCFR's, by its predicates (the chief of staff's
-// F2, as PR #13's round 1, §1, amends it): exactly one HD opens them
+// F2, as PR #13's rounds 1 and 2, §1, amend it): exactly one HD opens them
 // (parse.OpensComments: govinfo writes "§", a thin space and "1024.41—"),
 // else ErrOtherSection, and they run to the next HD that opens another
 // section's or appendix's comments (parse.EndsComments) or the APPENDIX's
-// end, holding one or more <P>s; an HD inside them that opens none, and a
-// <P> outside them in the form of a comment heading on section
-// (parse.CommentHeading), are refused (ErrNotGranule), so no comment is
-// dropped unread. The heading is the opening HD's text, and the
+// end, holding one or more <P>s; an HD inside them that opens none (one
+// naming section itself among them), and any block outside them, a <P>
+// or an HD, in the form of a comment heading on section
+// (parse.CommentHeading; round 2, §2), are refused (ErrNotGranule), so no
+// comment is dropped unread. The heading is the opening HD's text, and the
 // paragraphs are the slice's <P>s, each read as Read reads one; the CITA,
 // the appendix's one note, is left out, as the slice's tree leaves out
 // eCFR's.
@@ -258,10 +259,9 @@ func ReadComments(granule []byte, section string, date meta.Date) (*Section, err
 	var paras []string
 	for i, b := range r.blocks {
 		switch _, heading := parse.CommentHeading(b.text, section); {
-		case b.name != "P":
-		case opens < i && i < end:
+		case opens < i && i < end: // only <P>s are left inside the slice
 			paras = append(paras, b.text)
-		case heading:
+		case heading: // a <P> or an HD
 			return nil, fmt.Errorf("%w: a comment heading on %s outside its comments: %q", ErrNotGranule, section, b.text)
 		}
 	}

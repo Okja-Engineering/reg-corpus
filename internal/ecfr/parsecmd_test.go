@@ -233,7 +233,9 @@ func TestParseUsageGivesExitCodes(t *testing.T) {
 		"Exit 0:", "Exit 1:", "Exit 2:", "offline", "overrides.yaml", "1024.41, supplement-i/41, 1024.30 or 1024.31",
 		"today 1024.41's and supplement-i/41's", "plan step 9's", "a re-run writes the rest", "nothing written for that section",
 		"1024-41-b-2-i-interp-1", "must name one paragraph of 1024.41's stored tree", "no ID or sha256 of its own",
-		"close an eCFR heading element are layout",
+		"close one of Supplement I's heading elements are layout, not text; a CR is not, and a section's HEAD has none",
+		"to the next one that opens another section's or appendix's comments",
+		"any other heading element, one naming 1024.41 among them, are refused",
 		`no markup but the "# " that starts its heading line`,
 		"anywhere but one LF ending it", "shows as an empty line",
 	} {

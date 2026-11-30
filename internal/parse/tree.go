@@ -6,9 +6,10 @@ import "fmt"
 // kept as character data and its labeled paragraphs as nodes. Or the slice
 // of Supplement I that holds the official comments on one section (plan
 // step 8, ADR 0016): the appendix's DIV9, sliced from the heading that
-// opens that section's comments to the next heading of any level, its
-// comment headings and comments as nodes, and no citation note (the
-// appendix's one note is outside the slice).
+// opens that section's comments to the next that opens another section's
+// or appendix's comments, or the appendix's end (EndsComments; PR #13's
+// rounds 1 and 2, §1), its comment headings and comments as nodes, and no
+// citation note (the appendix's one note is outside the slice).
 type Tree struct {
 	Section string `json:"section"` // the root's N attribute, e.g. "1024.41", or "Supplement I to Part 1024"
 	// Interprets is, for a slice of Supplement I, the section whose

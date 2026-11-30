@@ -103,7 +103,8 @@ supplement-i/41 is checked in the same three steps, as its comments on
 1024.41: in steps 1 and 2 its comment headings resolve against 1024.41's
 stored tree, checked as text checks it, and its tree and sha256_text are
 the slice from the heading that opens the comments on 1024.41 to the next
-heading (regcorpus parse -h); step 3 reads Supplement I's granule,
+that opens another section's or appendix's comments, or the appendix's
+end (regcorpus parse -h); step 3 reads Supplement I's granule,
 asked by its name, since govinfo's link service has none for an appendix:
 /content/pkg/CFR-2026-title12-vol8/xml/CFR-2026-title12-vol8-part1024-
 appI.xml. Its form is a section granule's but for an APPENDIX in place of
@@ -143,10 +144,9 @@ Exit 0: ok; with --verify, matched, verified_on set or kept; with --latest,
 eCFR's latest version is the stored one, or for supplement-i/41 a newer
 one whose comments on 1024.41 hash to the stored sha256_text. Exit 1:
 under sources/, a conflict with a stored file, a symlink or a file in
-place of a directory,
-or a name that differs only in case from meta.yaml, tree.json, text.md or
-overrides.yaml, from a directory on the way, or from the file it stores
-(under .cache/ each is exit 2, below). With --verify, also a refusal or a
+place of a directory, or a name that differs only in case from meta.yaml,
+tree.json, text.md or overrides.yaml, from a directory on the way, or
+from the file it stores (under .cache/ each is exit 2, below). With --verify, also a refusal or a
 finding, with nothing written: 1024.30 and 1024.31, refused before the
 lock (plan step 9's); step 1 refuses; eCFR's latest version is not the
 stored one (newer, older, or it removed the section); the fresh fetch
