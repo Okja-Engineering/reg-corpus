@@ -238,6 +238,54 @@ func TestASliceInterpretsTheSourcesSection(t *testing.T) {
 	}
 }
 
+// TestWhatASourceIsIsCheckedBeforeItsCitations (PR #13's round 4, N2): the
+// one check refuses raw XML of another kind, of another section, or
+// interpreting another section before it reads the citation note. Each raw
+// file here cites 1 FR 1, not what meta.yaml records, and each control,
+// the source's own, is refused by that alone, so both would refuse the
+// others and which one does is the order.
+func TestWhatASourceIsIsCheckedBeforeItsCitations(t *testing.T) {
+	const cita = `<CITA TYPE="N">[1 FR 1]</CITA>`
+	section := func(n string) []byte {
+		return []byte(`<DIV8 N="` + n + `" TYPE="SECTION"><HEAD>Head.</HEAD><P>(a) Text.</P>` + cita + `</DIV8>`)
+	}
+	appendix := func(n string) []byte {
+		return []byte(`<DIV9 N="` + n + `" TYPE="APPENDIX"><HEAD>Head.</HEAD>` +
+			`<HD2>§ 1024.30—Head</HD2><P><I>30(a) Head.</I></P><P>1. Text on 30.</P>` +
+			`<HD2>§ 1024.41—Head</HD2><P><I>41(a) Head.</I></P><P>1. Text on 41.</P>` + cita + `</DIV9>`)
+	}
+	on := func(n string) *anchors.Derived {
+		d, err := anchors.Build(section(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	const uncited = "not cited in the citation note"
+	for _, tc := range []struct {
+		name string
+		src  l0.Source
+		raw  []byte
+		on   *anchors.Derived
+		want string
+	}{
+		{"control: the section", src41, section("1024.41"), nil, uncited},
+		{"a section: another kind", src41, appendix("1024.41"), nil, `the root element is not <DIV8 TYPE="SECTION">`},
+		{"a section: another N", src41, section("1024.30"), nil, `is section "1024.30"'s raw XML`},
+		{"control: the slice", srcSupp, appendix(srcSupp.Section), on("1024.41"), uncited},
+		{"a slice: another kind", srcSupp, section(srcSupp.Section), on("1024.41"), `the root element is not <DIV9 TYPE="APPENDIX">`},
+		{"a slice: another N", srcSupp, appendix("Supplement I to Part 1026"), on("1024.41"), `is section "Supplement I to Part 1026"'s raw XML`},
+		{"a slice: another section interpreted", srcSupp, appendix(srcSupp.Section), on("1024.30"), `interprets "1024.30", not "1024.41"`},
+	} {
+		raw := tc.src.Dir + "/raw/2025-07-15.xml"
+		root, _ := storedBody(t, tc.src.Dir, raw, tc.raw)
+		_, _, err := anchors.CheckStoredOn(root, tc.src, tc.on, "a test reads only what it derives again")
+		if !isConflict(err) || !strings.Contains(err.Error(), raw) || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v; want a conflict naming %s and %s", tc.name, err, raw, tc.want)
+		}
+	}
+}
+
 // TestALineBreakClosingAHeadingRefuses (PR #13's round 1, §2 and §5): the
 // owner's Q7 call makes layout only a literal LF, and up to 12 spaces,
 // closing one of Supplement I's heading elements. 1024.41's HEAD closed by

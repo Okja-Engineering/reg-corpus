@@ -94,6 +94,56 @@ func TestUsageGivesEveryCommandsExitCodes(t *testing.T) {
 	}
 }
 
+// TestUsagesListTheSourceTable (PR #13's round 4, item 2): each usage that
+// lists the sources a command takes lists the source table's, in its order
+// (internal/ecfr's, which is unexported; an unknown section's error gives
+// it), and every command whose usage takes a section lists them.
+func TestUsagesListTheSourceTable(t *testing.T) {
+	output := func(args ...string) string {
+		in, out, errf := files(t)
+		run(args, in, out, errf)
+		return strings.Join(strings.Fields(read(t, out)+" "+read(t, errf)), " ")
+	}
+	between := func(s, start, end string) (string, bool) {
+		_, rest, ok := strings.Cut(s, start)
+		list, _, found := strings.Cut(rest, end)
+		return list, ok && found
+	}
+	known, ok := between(output("meta", "set", "nosuch", "version_effective_date", "2026-01-01"), "(known: ", ")")
+	if !ok || !strings.Contains(known, ", ") {
+		t.Fatalf("an unknown section's error lists the sources as %q", known)
+	}
+	lists := []struct{ cmd, start, end string }{
+		{"help", "eCFR's latest raw XML for ", " under sources/"},
+		{"fetch", "Fetches each named section (default: all of ", ")"},
+		{"meta", "<section> is ", ". meta.yaml is"},
+		{"parse", "<section> is ", "; name at least one"},
+	}
+	listed := map[string]bool{}
+	for _, l := range lists {
+		listed[l.cmd] = true
+		args := []string{l.cmd, "-h"}
+		if l.cmd == "help" {
+			args = args[:1]
+		}
+		list, ok := between(output(args...), l.start, l.end)
+		if !ok {
+			t.Errorf("%v has no list between %q and %q", args, l.start, l.end)
+			continue
+		}
+		list = strings.Replace(list, " (Supplement I, whole)", "", 1)
+		if got := strings.Replace(list, " or ", ", ", 1); got != known {
+			t.Errorf("%v lists %q, want the source table's %q", args, got, known)
+		}
+	}
+	for cmd := range commands {
+		line, _, _ := strings.Cut(output(cmd, "-h"), ".")
+		if (strings.Contains(line, "<section>") || strings.Contains(line, "[section")) && !listed[cmd] {
+			t.Errorf("%s -h takes a section but is not checked here", cmd)
+		}
+	}
+}
+
 func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 	in, out, errf := files(t)
 	run([]string{"help"}, in, out, errf)

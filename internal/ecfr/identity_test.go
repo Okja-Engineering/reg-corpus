@@ -145,10 +145,13 @@ func TestNoReaderTakesARawFileOfAnotherKind(t *testing.T) {
 
 // TestTheCheckReadsOnlyWhatTheTableSays: for every source in the table,
 // the one check's derivation (anchors.Write, parse's) takes raw XML whose
-// root is exactly the one the table gives (Source.root: the one fetch
-// accepts from eCFR), and whose tree then names the section and what it
-// interprets as the table does; every other element, TYPE and N, around
-// either kind's content, is a conflict, with nothing written.
+// root is the one the table gives (Source.root: the one fetch accepts from
+// eCFR) around the source's own content, and its tree.json then names the
+// section and what it interprets as the table does. It tries DIV8 and
+// DIV9, TYPE SECTION and APPENDIX, each in lower case too (round 4, N1),
+// the source's N and two others (1024.99 and Supplement I to Part 1026),
+// and a section's content and 1024.41's comments: every other pairing of
+// these is a conflict, with nothing written.
 func TestTheCheckReadsOnlyWhatTheTableSays(t *testing.T) {
 	for _, s := range sources {
 		st := s.stored()
@@ -164,8 +167,8 @@ func TestTheCheckReadsOnlyWhatTheTableSays(t *testing.T) {
 			own = commentsContent(s.Interprets)
 		}
 		took := 0
-		for _, name := range []string{"DIV8", "DIV9"} {
-			for _, typ := range []string{"SECTION", "APPENDIX"} {
+		for _, name := range []string{"DIV8", "DIV9", "div8", "div9"} {
+			for _, typ := range []string{"SECTION", "APPENDIX", "section", "appendix"} {
 				for _, n := range []string{s.Identifier, "1024.99", "Supplement I to Part 1026"} {
 					for _, content := range []string{sectionContent, commentsContent("1024.41")} {
 						r := rootElement{name, typ, n}

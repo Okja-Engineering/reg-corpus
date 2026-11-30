@@ -447,7 +447,8 @@ func slicesWithout(s []string, v string) []string {
 // the XML, says whether a section or a slice is read. With no section to
 // interpret only a <DIV8 TYPE="SECTION"> is read, and its tree interprets
 // nothing; with one, only a <DIV9 TYPE="APPENDIX">, and its tree
-// interprets exactly that section. Each root is tried around each kind's
+// interprets exactly that section. Each root, and each in another case
+// (<div8>, TYPE="section"; round 4, N1), is tried around each kind's
 // content, its N the source's, so nothing but the root can refuse it.
 func TestTheCallerSaysWhichKindIsRead(t *testing.T) {
 	const (
@@ -468,8 +469,8 @@ func TestTheCallerSaysWhichKindIsRead(t *testing.T) {
 		{"a section", "DIV8", "SECTION", "", nil},
 		{"a slice", "DIV9", "APPENDIX", "1024.41", on},
 	} {
-		for _, name := range []string{"DIV8", "DIV9"} {
-			for _, typ := range []string{"SECTION", "APPENDIX"} {
+		for _, name := range []string{"DIV8", "DIV9", "div8", "div9"} {
+			for _, typ := range []string{"SECTION", "APPENDIX", "section", "appendix"} {
 				for content, body := range map[string]string{"a section": sectionBody, "a slice": appendixBody} {
 					tree, err := parse.ParseOn(root(name, typ, body), kind.on)
 					what := fmt.Sprintf("<%s TYPE=%q> holding %s, read as %s", name, typ, content, kind.name)
@@ -487,6 +488,52 @@ func TestTheCallerSaysWhichKindIsRead(t *testing.T) {
 						t.Errorf("%s: %+v, %v; want it read, interpreting %q", what, tree, err, kind.interprets)
 					}
 				}
+			}
+		}
+	}
+}
+
+// TestMessagesNameTheRootElement (PR #13's round 4, N5): every message
+// about the root names the element the caller's kind is read from, "the
+// section element" or "the appendix element", whether what is wrong is
+// before, in or after it. A section's messages are as before plan step 8.
+func TestMessagesNameTheRootElement(t *testing.T) {
+	const (
+		sectionBody  = `<HEAD>Head.</HEAD><P>(a) Text.</P>`
+		appendixBody = `<HEAD>Head.</HEAD><HD2>§ 1024.41—Head</HD2><P><I>41(a) Head.</I></P><P>1. Text.</P>`
+	)
+	on, err := parse.Parse(doc(`<DIV8 N="1024.41" TYPE="SECTION">` + sectionBody + "</DIV8>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []struct {
+		element, open, noN, body, end string
+		on                            *parse.Tree
+	}{
+		{"the section element", `<DIV8 N="1024.41" TYPE="SECTION">`, `<DIV8 TYPE="SECTION">`, sectionBody, "</DIV8>", nil},
+		{"the appendix element", `<DIV9 N="Supplement I to Part 1024" TYPE="APPENDIX">`, `<DIV9 TYPE="APPENDIX">`, appendixBody, "</DIV9>", on},
+	} {
+		root := kind.open + kind.body + kind.end
+		if _, err := parse.ParseOn(doc(root), kind.on); err != nil {
+			t.Fatalf("%s: %v, want the control read", kind.element, err)
+		}
+		in := fmt.Sprintf("line 2, column %d", len(kind.open)+1)
+		after := fmt.Sprintf("line 2, column %d", len(root)+1)
+		for _, tc := range []struct{ at, msg, xml string }{
+			{"line 2, column 1", "unexpected processing instruction before " + kind.element, decl + "<?pi x?>" + root},
+			{"line 2, column 1", "unexpected comment before " + kind.element, decl + "<!-- c -->" + root},
+			{"line 1, column 1", "text outside " + kind.element, "\xef\xbb\xbf" + decl + root},
+			{after, "content after " + kind.element, decl + root + "<?pi x?>"},
+			{after, "content after " + kind.element, decl + root + "<!-- c -->"},
+			{"line 2, column 1", kind.element + " has no N attribute", decl + kind.noN + kind.body + kind.end},
+			{"line 2, column 1", kind.element + " has no <HEAD>", decl + kind.open + kind.end},
+			{in, "text directly in " + kind.element, decl + kind.open + "x" + kind.body + kind.end},
+			{in, "unexpected <FP> in " + kind.element, decl + kind.open + "<FP>x</FP>" + kind.body + kind.end},
+			{in, "unexpected comment in " + kind.element, decl + kind.open + "<!-- c -->" + kind.body + kind.end},
+		} {
+			want := "parse: " + tc.at + ": malformed: " + tc.msg
+			if _, err := parse.ParseOn([]byte(tc.xml), kind.on); err == nil || err.Error() != want {
+				t.Errorf("%v, want %s", err, want)
 			}
 		}
 	}

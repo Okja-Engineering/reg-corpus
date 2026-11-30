@@ -546,8 +546,9 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 	// fetch.go's exit 1), read with its line breaks as spaces.
 	flat := strings.Join(strings.Fields(stdout), " ")
 	for _, want := range []string{
-		// Round 2 of PR #11, §2: the one check, in its order.
-		"no overrides.yaml (applying overrides isn't built yet, R1a; with none, it prints \"overrides: none\"); the raw XML builds as regcorpus parse builds it, is the section's (its root's N), and its citation note (<CITA>) cites each of version_fr_citations",
+		// Round 2 of PR #11, §2: the one check, in its order; PR #13's
+		// round 4, N3: the kind and the section interpreted too.
+		"no overrides.yaml (applying overrides isn't built yet, R1a; with none, it prints \"overrides: none\"); the raw XML builds as regcorpus parse builds it, as the source's kind (a section, or Supplement I's appendix), is the source's section (its root's N) and interprets what the source does, each as the source table says, and its citation note (<CITA>) cites each of version_fr_citations",
 		"tree.json, text.md and sha256_text are as regcorpus parse derives them from it",
 		"regcorpus parse and text check a stored source the same way",
 		"the fresh fetch doesn't build",
