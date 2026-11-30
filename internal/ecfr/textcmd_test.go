@@ -197,8 +197,9 @@ func TestTextPrintsEveryAnchor(t *testing.T) {
 // on 1024.41 (63 comments, 28 sub-items), text exits 0 and prints its ID,
 // exactly its own text, an empty line, a sha256 that is anchors.Hash of the
 // printed text, its sub-items' IDs (or none), no comments line, and
-// supplement-i/41's meta.yaml path and lines as stored. --json gives the
-// same values, with no comments key.
+// supplement-i/41's meta.yaml path and lines as stored. --json exits 0 and
+// gives supplement-i/41's meta.yaml path and no comments key; its other
+// values are not checked here.
 func TestTextPrintsEveryComment(t *testing.T) {
 	_, tr, comments := commentsByParagraph(t)
 	if len(comments) != 91 {
@@ -245,7 +246,7 @@ func TestTextPrintsEveryComment(t *testing.T) {
 
 // TestTextPrintsNothingMoreThanAsked: a lead-in's output holds its own text
 // and its children's IDs, never a child's text; 1024-41-b-2's lacks (i)'s.
-// A paragraph's output holds its comments' IDs, never their text.
+// 1024-41-b-2-i's holds its comment's ID and lacks that comment's heading.
 func TestTextPrintsNothingMoreThanAsked(t *testing.T) {
 	code, stdout, _ := textAt(t, "1024-41-b-2")
 	if code != 0 || strings.Contains(stdout, "(i) Requirements.") || !strings.Contains(stdout, "\nchildren: 1024-41-b-2-i 1024-41-b-2-ii\n") {

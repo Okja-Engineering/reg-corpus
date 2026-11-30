@@ -74,9 +74,10 @@ func TestVerifySupplementMatches(t *testing.T) {
 }
 
 // TestVerifySupplementMismatches: a fresh fetch whose slice changed (a
-// comment heading, a comment) exits 1, naming the node, and writes
-// nothing; a change outside the slice is no change; a govinfo edition
-// whose comments differ writes verified_on: null, naming the paragraph.
+// comment heading, a comment) exits 1, naming the node, asks govinfo for
+// no granule and leaves meta.yaml as it was; a change outside the slice is
+// no change; a govinfo edition whose comments differ exits 1 and writes
+// verified_on: null, naming the paragraph.
 func TestVerifySupplementMismatches(t *testing.T) {
 	raw := string(repoFile(t, rawPath("supplement-i/41")))
 	granule := string(repoFile(t, granuleSupp))
@@ -170,9 +171,10 @@ func newerSuppAt(date string, removed bool) string {
 // TestLatestDecidesSupplementIByItsSlice: eCFR versions Supplement I
 // whole, so a newer version whose comments on 1024.41 hash to the stored
 // sha256_text is information, every line about it marked so, exit 0,
-// while one whose comments differ, or don't build, exits 1, naming its
-// sha256_text; a newer version that removed the appendix exits 1 by its
-// date, its XML never asked. --latest writes nothing.
+// while one whose comments differ exits 1, saying sha256_text differs, and
+// one whose comments don't build exits 1, saying why; a newer version that
+// removed the appendix exits 1 by its date, its XML never asked. In each
+// case --latest writes nothing.
 func TestLatestDecidesSupplementIByItsSlice(t *testing.T) {
 	raw := string(repoFile(t, rawPath("supplement-i/41")))
 	const line = "supplement-i/41: stored source_version_date 2025-07-15, eCFR's latest 2026-02-01: newer versions 2026-02-01\n"
@@ -276,9 +278,9 @@ func TestLatestChecksASliceDatedUpToDateAsOf(t *testing.T) {
 }
 
 // TestLatestFetchesNoXMLWithoutANewerSlice: with eCFR's latest the stored
-// version, --latest asks the version list only, Supplement I's too, and
-// with a section's newer version, it asks no XML: only a slice of
-// Supplement I is decided by its text (F11).
+// version, --latest asks for no XML for supplement-i/41, and with a newer
+// version of 1024.41, none for it: only a slice of Supplement I is decided
+// by its text (F11).
 func TestLatestFetchesNoXMLWithoutANewerSlice(t *testing.T) {
 	f, c := suppFake(t)
 	root, _ := suppRoot(t, nil)

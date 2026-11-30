@@ -2,9 +2,11 @@
 // confirm's F1; ADR 0016): what the source table says a source is (its
 // root's element and TYPE, its N, and the section it interprets) is
 // checked on the stored raw XML by the one parser and the one check, so a
-// raw file of another kind is never parsed, printed or vouched for. Every
-// raw file here is constructed, and offline: each refusal comes before
-// any request but titles.json.
+// raw file of another kind is never parsed, printed or vouched for. Each
+// raw file tried here is constructed; the other source's, where a test
+// stores one, is the committed one. The tests run offline: the refusals of
+// fetch --verify and --latest come before any request but titles.json, and
+// parse and text make none.
 package ecfr
 
 import (
@@ -80,10 +82,12 @@ func forge(t *testing.T, root, name string, raw []byte, on *parse.Tree) {
 // on 1024-41-b-2-i printed "comments: none"), an appendix stored as
 // 1024.41, and a slice of another section's comments, each consistent
 // with itself, are refused by parse, text (plain and --json, a paragraph
-// and a comment), fetch --verify and fetch --latest: exit 1, the raw file
-// and why named, nothing on stdout, no request but titles.json, and no
-// file changed (verified_on among them). Where 1024.41 is the one forged,
-// so do the commands that read Supplement I against it.
+// and a comment), fetch --verify and fetch --latest supplement-i/41: exit
+// 1, the raw file and why named, nothing on stdout, no request but
+// titles.json, and no file changed (verified_on among them). Where 1024.41
+// is the one forged, parse and fetch --verify are tried on both sources.
+// fetch --latest 1024.41 is not tried: for a section, it checks that the
+// raw file is the one meta.yaml records, not what it holds.
 func TestNoReaderTakesARawFileOfAnotherKind(t *testing.T) {
 	const supp = "supplement-i/41"
 	suppCites, cites41 := []meta.Citation{"90 FR 20793"}, []meta.Citation{"90 FR 20792"}
@@ -149,9 +153,10 @@ func TestNoReaderTakesARawFileOfAnotherKind(t *testing.T) {
 // eCFR) around the source's own content, and its tree.json then names the
 // section and what it interprets as the table does. It tries DIV8 and
 // DIV9, TYPE SECTION and APPENDIX, each in lower case too (round 4, N1),
-// the source's N and two others (1024.99 and Supplement I to Part 1026),
-// and a section's content and 1024.41's comments: every other pairing of
-// these is a conflict, with nothing written.
+// each upper-case TYPE with one space before it or one after it too (round
+// 5, S2), the source's N and two others (1024.99 and Supplement I to Part
+// 1026), and a section's content and 1024.41's comments: every other
+// pairing of these is a conflict, with nothing written.
 func TestTheCheckReadsOnlyWhatTheTableSays(t *testing.T) {
 	for _, s := range sources {
 		st := s.stored()
@@ -168,7 +173,7 @@ func TestTheCheckReadsOnlyWhatTheTableSays(t *testing.T) {
 		}
 		took := 0
 		for _, name := range []string{"DIV8", "DIV9", "div8", "div9"} {
-			for _, typ := range []string{"SECTION", "APPENDIX", "section", "appendix"} {
+			for _, typ := range []string{"SECTION", "APPENDIX", "section", "appendix", " SECTION", "SECTION ", " APPENDIX", "APPENDIX "} {
 				for _, n := range []string{s.Identifier, "1024.99", "Supplement I to Part 1026"} {
 					for _, content := range []string{sectionContent, commentsContent("1024.41")} {
 						r := rootElement{name, typ, n}

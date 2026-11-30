@@ -1,9 +1,12 @@
 // The bounds of Supplement I's 41() slice and the rules read inside it
 // (plan step 8, ADR 0016; PR #13's round 1, §1 to §4): fixtures made from
-// the stored appendix with one change each, each failing with its reason,
-// label and location, or read as the stored one is. The location a fixture
-// expects is where its marker starts in the fixture's XML, found here, not
-// by the parser.
+// the stored appendix with one change each, which fail with their reason,
+// label and location (sliceFixtures), are read with the stored slice's
+// nodes (TestSliceEndsWhereOtherCommentsOpen), or change only what closes
+// the opening heading (TestClosingLayoutIsALiteralLF). The location a
+// failing fixture expects is where its marker starts in the fixture's XML,
+// found here, not by the parser. TestASectionHeadHasNoClosingLayout changes
+// the stored 1024.41 instead, and TestEndsComments reads heading texts.
 package parse_test
 
 import (
@@ -166,8 +169,9 @@ func TestSliceFixturesFail(t *testing.T) {
 
 // TestSliceEndsWhereOtherCommentsOpen: the slice ends at the next heading
 // element that opens another section's or another appendix's comments,
-// at any level: an HD1 "Appendix …" (the stored file), an HD2 "§ 1024.…"
-// or an HD3 "Section 1024.…"; the slice is the stored one. And an em dash
+// at any level: an HD1 "Appendix …" (the stored file), or here an HD2
+// "§ 1024.42…", an HD3 "Section 1024.42…" or an HD2 "Appendix …", each
+// with the stored slice. And an em dash
 // ends a comment's italic heading as a space does, so the sub-item right
 // after it counts (decision 12; CM16).
 func TestSliceEndsWhereOtherCommentsOpen(t *testing.T) {

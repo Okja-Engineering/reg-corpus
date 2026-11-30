@@ -94,10 +94,11 @@ func TestUsageGivesEveryCommandsExitCodes(t *testing.T) {
 	}
 }
 
-// TestUsagesListTheSourceTable (PR #13's round 4, item 2): each usage that
-// lists the sources a command takes lists the source table's, in its order
-// (internal/ecfr's, which is unexported; an unknown section's error gives
-// it), and every command whose usage takes a section lists them.
+// TestUsagesListTheSourceTable (PR #13's round 4, item 2): the lists of
+// sources in help's, fetch's, meta's and parse's usages are the source
+// table's, in its order (internal/ecfr's, which is unexported; an unknown
+// section's error gives it). A command whose -h takes <section> or [section
+// before its first full stop must be one of those four.
 func TestUsagesListTheSourceTable(t *testing.T) {
 	output := func(args ...string) string {
 		in, out, errf := files(t)

@@ -122,8 +122,10 @@ func TestSupplementTextMD(t *testing.T) {
 
 // TestCommittedSupplementFilesAreTheBuild: supplement-i/41's committed
 // tree.json and text.md are byte for byte what BuildOn makes from its
-// stored raw XML against 1024.41's stored tree, and its meta.yaml's
-// sha256_text is BuildOn's; text.md regenerates from tree.json.
+// stored raw XML against the tree Build makes from 1024.41's, its
+// meta.yaml's sha256_text is suppText, which is BuildOn's
+// (TestBuildOnHashesEveryCommentAndNoHeading), and tree.json names the
+// section it interprets.
 func TestCommittedSupplementFilesAreTheBuild(t *testing.T) {
 	d := buildSupp(t)
 	if got := readRepo(t, treeSupp); !bytes.Equal(got, d.TreeJSON) {
@@ -146,9 +148,10 @@ func TestCommittedSupplementFilesAreTheBuild(t *testing.T) {
 
 // TestASliceIsCheckedAgainstTheStoredSection: Write and CheckStored read
 // supplement-i/41 against 1024.41 as CheckStored vouches for it (the
-// chief of staff's F8): with 1024.41's derived files committed, the slice
-// derives and writes; with 1024.41's tree.json stale, it refuses, naming
-// both, and writes nothing.
+// chief of staff's F8): with 1024.41's derived files committed, Write
+// derives and writes the slice's and CheckStored vouches for it; with
+// 1024.41's tree.json stale, Write refuses, naming both, and leaves the
+// slice's tree.json as it was.
 func TestASliceIsCheckedAgainstTheStoredSection(t *testing.T) {
 	root, _ := stored(t, dirSupp, rawSupp)
 	for _, f := range []string{raw41, meta41, tree41, text41} {

@@ -1,10 +1,12 @@
 // Goldens and fixtures for Supplement I's official comments on 12 CFR
 // 1024.41 (R1a; plan step 8, ADR 0016), built from the stored raw XML of
-// the appendix only. The expected values were written by hand from that
-// XML, one <P> per line of it, not from the parser's output. Each fixture
-// is the stored XML with one change, made here with bytes.Replace, and
-// must fail with its reason and its XML location, or, the ancestor skip
-// and an XREF outside the slice, pass.
+// the appendix, read against 1024.41's. The goldens' expected values were
+// written by hand from the appendix's XML, one <P> per line of it, not from
+// the parser's output. Each fixture is the stored appendix with one change,
+// made here with bytes.Replace, and must fail with its reason and its XML
+// location, or, the ancestor skip and an XREF outside the slice, pass.
+// TestTheCallerSaysWhichKindIsRead and TestMessagesNameTheRootElement read
+// constructed XML instead, and TestOpensComments heading texts.
 package parse_test
 
 import (
@@ -447,9 +449,12 @@ func slicesWithout(s []string, v string) []string {
 // the XML, says whether a section or a slice is read. With no section to
 // interpret only a <DIV8 TYPE="SECTION"> is read, and its tree interprets
 // nothing; with one, only a <DIV9 TYPE="APPENDIX">, and its tree
-// interprets exactly that section. Each root, and each in another case
-// (<div8>, TYPE="section"; round 4, N1), is tried around each kind's
-// content, its N the source's, so nothing but the root can refuse it.
+// interprets exactly that section. Each kind is tried with DIV8 and DIV9,
+// each in lower case too, paired with TYPE SECTION and APPENDIX, each in
+// lower case too (round 4, N1) and, in upper case, with one space before
+// it or one after it (round 5, S2). A pairing that isn't the kind's own is
+// refused around each kind's content, by the message that names the root
+// wanted; the kind's own is read around its own content.
 func TestTheCallerSaysWhichKindIsRead(t *testing.T) {
 	const (
 		sectionBody  = `<HEAD>Head.</HEAD><P>(a) Text.</P>`
@@ -470,7 +475,7 @@ func TestTheCallerSaysWhichKindIsRead(t *testing.T) {
 		{"a slice", "DIV9", "APPENDIX", "1024.41", on},
 	} {
 		for _, name := range []string{"DIV8", "DIV9", "div8", "div9"} {
-			for _, typ := range []string{"SECTION", "APPENDIX", "section", "appendix"} {
+			for _, typ := range []string{"SECTION", "APPENDIX", "section", "appendix", " SECTION", "SECTION ", " APPENDIX", "APPENDIX "} {
 				for content, body := range map[string]string{"a section": sectionBody, "a slice": appendixBody} {
 					tree, err := parse.ParseOn(root(name, typ, body), kind.on)
 					what := fmt.Sprintf("<%s TYPE=%q> holding %s, read as %s", name, typ, content, kind.name)
@@ -493,10 +498,12 @@ func TestTheCallerSaysWhichKindIsRead(t *testing.T) {
 	}
 }
 
-// TestMessagesNameTheRootElement (PR #13's round 4, N5): every message
-// about the root names the element the caller's kind is read from, "the
-// section element" or "the appendix element", whether what is wrong is
-// before, in or after it. A section's messages are as before plan step 8.
+// TestMessagesNameTheRootElement (PR #13's round 4, N5): the ten messages
+// here, for each kind, name the element that kind is read from, "the
+// section element" or "the appendix element": three for what is before it
+// (one "text outside" it, a byte order mark), five for what is wrong with
+// it or directly in it, and two for what is after it. The section's are as
+// before plan step 8.
 func TestMessagesNameTheRootElement(t *testing.T) {
 	const (
 		sectionBody  = `<HEAD>Head.</HEAD><P>(a) Text.</P>`

@@ -1,7 +1,8 @@
 // Tests for Supplement I's comment anchors and the comments line (R8;
 // plan step 8, ADR 0016: the owner's F14 call, "Add a comments: line"), on
-// corpus roots in t.TempDir() holding the committed files of 1024.41 and
-// of supplement-i/41 (read, never written).
+// corpus roots in t.TempDir() holding the committed files of 1024.41 and,
+// but in TestNoCommentsLineWhereTheCorpusKeepsNone, of supplement-i/41
+// (read, never written).
 package lookup_test
 
 import (
@@ -168,7 +169,7 @@ func TestNoCommentsLineWhereTheCorpusKeepsNone(t *testing.T) {
 
 // TestCommentAnchorsResolveExactly: a comment ID resolves only to a node
 // the slice holds; a heading's own path under "interp", a number past the
-// last, and another form are no anchor (exit 1); every refusal is typed.
+// last, and another form are no anchor (ErrNoAnchor, exit 1).
 func TestCommentAnchorsResolveExactly(t *testing.T) {
 	root := storedBoth(t)
 	for _, id := range []string{"1024-41-b-2-i-interp-99", "1024-41-b-2-i-interp", "1024-41-b-2-i-interp-1-i", "1024-41-b-2-i-A-interp-1", "1024-41-b-2-i-Interp-1", "1024-41-b-2-i-interp-01"} {
@@ -184,9 +185,10 @@ func TestCommentAnchorsResolveExactly(t *testing.T) {
 
 // TestCommentsRefuseWithTheirSource: the comments line reads and checks
 // supplement-i/41 (the owner's F14: "refuses if they refuse"), and a
-// comment reads it, and 1024.41, against which its headings resolve: a
-// missing or stale file of either refuses, an *l0.Conflict, with nothing
-// printed (exit 1).
+// comment reads it, and 1024.41, against which its headings resolve.
+// Tried: for a paragraph, supplement-i/41 with no meta.yaml or a stale
+// tree.json, and for a comment, a stale tree.json of 1024.41; each
+// refuses, an *l0.Conflict, with nothing printed (exit 1).
 func TestCommentsRefuseWithTheirSource(t *testing.T) {
 	for _, tc := range []struct {
 		name, id, say string

@@ -223,9 +223,11 @@ func TestParseUsage(t *testing.T) {
 
 // TestParseUsageGivesExitCodes: -h names every exit code (AGENTS.md: each
 // command's -h gives them), which sources parse writes, what a failure
-// part-way leaves, that exit 1 writes nothing for that section, and what
-// text.md can't hold: a line break but one LF ending the citation note, and
-// a part that would show as an empty line.
+// part-way leaves, that exit 1 writes nothing for that section, a comment's
+// ID, what a comment heading must name and lacks, which line breaks closing
+// a heading are layout, what ends the slice and which heading elements
+// fail, and what text.md can't hold: a line break but one LF ending the
+// citation note, and a part that would show as an empty line.
 func TestParseUsageGivesExitCodes(t *testing.T) {
 	_, stdout, _ := parseAt(t, corpusRoot(t), "-h")
 	usage := strings.Join(strings.Fields(stdout), " ")
