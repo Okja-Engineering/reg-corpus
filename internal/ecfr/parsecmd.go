@@ -19,8 +19,9 @@ one. parse writes a section's files only once its parser goldens are in:
 today 1024.41's and supplement-i/41's. 1024.30 and 1024.31 are refused
 (their goldens are plan step 9's). In
 sources/ecfr/title-12/<section>/ it writes:
-  tree.json   the parsed tree (internal/parse), each node with the sha256
-              of its normalized own text
+  tree.json   the parsed tree (internal/parse), each anchor's node with
+              the sha256 of its normalized own text (a Supplement I
+              comment heading, no anchor, has none)
   text.md     the section as it reads, generated from the tree: its HEAD,
               each paragraph and its citation note, verbatim, with no
               markup but the "# " that starts its heading line
@@ -41,8 +42,8 @@ parse keeps the slice from the heading element that opens the comments on
 opens another section's or appendix's comments ("§ 1024.42—…", "Section
 1024.38—…", "Appendix MS …"), or the appendix's end. Inside it, an XREF
 and any other heading element, one naming 1024.41 among them, are
-refused; outside it, a <P> or heading element in the form of a 41()
-comment heading is refused, so no comment is dropped. Each comment
+refused; outside it, a <P>, heading element or XREF in the form of a
+41() comment heading is refused, so no comment is dropped. Each comment
 heading in it ("41(b)(2)(i) Requirements.", "Paragraph 41(b)(2)(i)(B).")
 must name one paragraph of 1024.41's stored tree, checked as text checks
 it, each after the one before in its order. A heading is a node of
