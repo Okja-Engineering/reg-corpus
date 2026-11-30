@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-29
-- **Decided by:** the owner, 2026-11-29 about 14:45 CST, in chat (answers to the chief of staff's round-1 questions): (F1) "Everything, incl. govinfo"; (F11) "Only a changed slice (Recommended)"; (F14) "Add a comments: line (Recommended)"; (F4) "41() slice + headings (Recommended)"; the owner, 2026-11-29 about 16:15 CST, in chat (round 2, after phase 0's inspection of the served XML): (F3) "The appendix version (Recommended)"; (F5) "Not anchors (Recommended)"; and the owner, 2026-11-29 about 16:40 CST, in chat (round 3, raised by the implementer before building): (Q7) "Layout, per ADR 0014 (Recommended)". The owner said "Start step 8" in chat on 2026-11-29. Each call is only what its option text says (Options considered, below), and is quoted on this ADR's PR, [#13](https://github.com/Okja-Engineering/reg-corpus/pull/13), in the chief of staff's [calls comment](https://github.com/Okja-Engineering/reg-corpus/pull/13#issuecomment-7264625093). The rest are agents' choices, not the owner's: the chief of staff's rulings (F2, F6, F7, F8, F9, F10, F12, F13, F15, F16, F17, the F4 and F11 details, the acceptance of the implementer's proposed choices, and the rulings on PR #13's round-1, round-2 and round-3 reviews), each signed below as the chief of staff's, and the implementer's choices, each marked.
+- **Decided by:** the owner, 2026-11-29 about 14:45 CST, in chat (answers to the chief of staff's round-1 questions): (F1) "Everything, incl. govinfo"; (F11) "Only a changed slice (Recommended)"; (F14) "Add a comments: line (Recommended)"; (F4) "41() slice + headings (Recommended)"; the owner, 2026-11-29 about 16:15 CST, in chat (round 2, after phase 0's inspection of the served XML): (F3) "The appendix version (Recommended)"; (F5) "Not anchors (Recommended)"; and the owner, 2026-11-29 about 16:40 CST, in chat (round 3, raised by the implementer before building): (Q7) "Layout, per ADR 0014 (Recommended)". The owner said "Start step 8" in chat on 2026-11-29. Each call is only what its option text says (Options considered, below), and is quoted on this ADR's PR, [#13](https://github.com/Okja-Engineering/reg-corpus/pull/13), in the chief of staff's [calls comment](https://github.com/Okja-Engineering/reg-corpus/pull/13#issuecomment-7264625093). The rest are agents' choices, not the owner's: the chief of staff's rulings (F2, F6, F7, F8, F9, F10, F12, F13, F15, F16, F17, the F4 and F11 details, the acceptance of the implementer's proposed choices, and the rulings on PR #13's round-1, round-2, round-3 and round-4 reviews), each signed below as the chief of staff's, and the implementer's choices, each marked.
 
 ## Context
 Plan step 8 read:
@@ -535,7 +535,53 @@ The implementer's choices in round 3:
   TYPE, `N` and content it lists (both elements, both TYPEs, the source's
   `N` and two others, a section's content and a slice's), and only the
   root `Source.root` gives, around the source's own content, is read; it
-  also checks that the table's Kind and `Interprets` agree.
+  also checks that the table's Kind and `Interprets` agree. Round 4 adds
+  each element and TYPE in lower case.
+
+The chief of staff's rulings on PR #13's round-4 review (agent,
+2026-11-29), reconciled from the round 3 confirm (code and record
+together; seven LOW findings, N1 to N7, and no wrong accept or refusal)
+and the implementer's round-3 report, both at `b63991e`, where Codex's
+code review found none. No accept or refusal decision changes:
+- **Item 1, how far round 3's invariant reaches** (the implementer's
+  question). It covers the commands that derive, print or vouch for rule
+  text: `parse`, `text`, `fetch --verify`, and `fetch --latest` on the
+  slice. This PR does not extend it to a section's `fetch --latest`, or
+  to `meta set` on any source. The reasons, and the follow-up, are under
+  Consequences, as is what `meta set` reads (N4).
+- **Item 2, the source lists** (the implementer's report): `meta set -h`
+  and `internal/ecfr/doc.go` on `fetch` left out `supplement-i/41`, and
+  the latter gave every source a section's root. Each usage that lists a
+  command's sources is tested against the source table.
+- **Items 3 and 4, two pins.** The root's element and TYPE are matched
+  exactly, case too (N1), and the other kind, another `N` and another
+  section interpreted are refused before the citations are read (N2).
+- **Item 5:** `fetch -h`'s `--verify` step 1 says the kind read and the
+  section interpreted, as `parse -h` and `text -h` do (N3).
+- **Item 6:** the parser names its root one way, by the kind read; a
+  section's messages stay byte for byte main's (N5).
+- **Item 7:** this record. N6 and N7 are in PR #13's body, which the
+  chief of staff corrects.
+
+The implementer's choices in round 4:
+- One method, `parser.element`, names the root, "the section element" or
+  "the appendix element", in each of the parser's messages about what is
+  before, directly in or after it, or its missing `N`, `HEAD` or (a
+  section's) `P`. (The refusal of a root of another name or TYPE gives
+  the start tag wanted, as before.) Since `b63991e` four messages change,
+  for an appendix alone: a processing instruction before the root, a
+  comment before it ("unexpected … before the appendix element"), a
+  byte-order mark ("text outside the appendix element"), and a comment
+  or processing instruction after the root ("content after the appendix
+  element").
+- The source table isn't exported, so the test of the usages reads it
+  from the error an unknown section gets, and holds `regcorpus help` and
+  the `-h` of `fetch`, `meta` and `parse` to it, in its order. A command
+  whose usage takes a section fails the test until its list is added. No
+  test reads the package docs.
+- The test of the order pins the kind and the `N` for a section and for
+  the slice, and the section interpreted for the slice, each beside the
+  source's own raw file, which only the citations refuse.
 
 ## Spec changes
 - `docs/03-spec.md`:
@@ -714,7 +760,9 @@ The implementer's choices in round 3:
   `internal/ecfr/doc.go` and `internal/lookup/doc.go` what round 2
   changed, and `internal/parse/doc.go`, `internal/anchors/doc.go`,
   `internal/ecfr/doc.go` and `internal/lookup/doc.go` what round 3
-  changed, as `parse -h` and `text -h` do.
+  changed, as `parse -h` and `text -h` do, and `internal/parse/doc.go`
+  and `internal/ecfr/doc.go` what round 4 changed, as `fetch -h` and
+  `meta -h` do.
 - No other lines. The intent says nothing about step 8; AGENTS.md names
   `supplement-i/41/` and stage 01 already, and stays at 99 lines.
 
@@ -767,8 +815,10 @@ The implementer's choices in round 3:
   --latest` (round 3, §1). `fetch --latest` on a section and `meta set`
   don't refuse it: they make only the stored-state check (`Stored`:
   `meta.yaml`'s identity, the raw file and its hash), which reads no
-  XML, and `meta set`, when it sets citations, reads only the citation
-  note. Measured at `2c84b37`, offline, on constructed files consistent
+  XML, and `meta set`, when it sets citations, then checks that the
+  whole raw file is well-formed (`parse.WellFormed`) and reads its
+  citation note, but never checks the root's identity (round 4, N4).
+  Measured at `2c84b37`, offline, on constructed files consistent
   with themselves: `fetch --latest 1024.41` exits 0 with an appendix, or
   a section whose `N` is 1024.30, stored as 1024.41, and `meta set`
   writes `version_effective_date` with either, or with a section stored
@@ -777,8 +827,25 @@ The implementer's choices in round 3:
   serves, whose root it has checked. `check --corpus` reads no L0 file
   yet (C6's remaining rules are plan step 13's). That `--latest` on a
   section makes only that check is the implementer's choice above, and
-  `meta set`'s check is ADR 0010's; whether §1's invariant should reach
-  them is an open question for the chief of staff.
+  `meta set`'s check is ADR 0010's. This PR does not extend §1's
+  invariant to either (the chief of staff's round-4 ruling on PR #13,
+  item 1: an agent's, not the owner's):
+  - Neither prints rule text or vouches for it. `parse`, `text` and
+    `fetch --verify` refuse the same file, and stage 04 runs `fetch
+    --verify` before every release too.
+  - For the three sections, both behave as at main. The round 3 confirm
+    ran `fetch --latest` and three `meta set`s, offline, on each of 90
+    forged states of 1024.41, 1024.30 and 1024.31: in all 360 runs the
+    exit code, the output and the files changed were as at main. The
+    implementer's re-run of its test found the same at `70548fc` (this
+    PR's base), `b63991e` and `214af25`. `meta set` on `supplement-i/41`
+    is new in this PR, so main has nothing to compare it with.
+  - Whether to extend it goes to the L0-integrity follow-up the owner
+    will be offered, with the `verified_on` binding and the forged
+    citation note (round 1's S28 and S40: `Cited` checks membership only,
+    so any page the note cites passes, and the fresh `sha256_raw` is
+    information only, so a forged note with version fields to match
+    passes `fetch --verify`).
 - An XREF inside the slice fails `parse`: a pending amendment of 41()'s
   comments is seen, not read past.
 - The volume of govinfo's edition holding part 1024 is a constant
@@ -822,17 +889,22 @@ and "Granularity"; decisions 11, 12, 13, 14, 15 and 16.
     16, stage 01, the Amended lines of ADRs 0011, 0013, 0014 and 0015, and
     the package docs.
   - Review round 3: `1d02250` (red), the tests for its worklist;
-    `2c84b37` (green), §1's fix; and the record commit that holds this
-    line, round 3 in this ADR, the spec's rows 15 and 16, the Amended
-    lines of ADRs 0013, 0014 and 0015, the help texts of `parse`, `text`
-    and (reflowed only) `fetch`, and the package docs.
+    `2c84b37` (green), §1's fix; `b63991e` (record), round 3 in this ADR,
+    the spec's rows 15 and 16, the Amended lines of ADRs 0013, 0014 and
+    0015, the help texts of `parse`, `text` and (reflowed only) `fetch`,
+    and the package docs.
+  - Review round 4: `c2108fc` (red), the tests for its worklist;
+    `214af25` (green), the parser's messages, the help texts of `fetch`
+    and `meta`, and the package docs; and the record commit that holds
+    this line, round 4 in this ADR, and a sentence each of
+    `internal/ecfr/doc.go` and `internal/parse/doc.go`.
 - Files:
   - Code: `internal/parse/parse.go`, `label.go` and `tree.go`;
     `internal/anchors/anchors.go`, `build.go`, `check.go` and `write.go`;
     `internal/govinfo/granule.go`; `internal/ecfr/sources.go`,
-    `client.go`, `fetch.go`, `verify.go`, `newer.go`, `parsecmd.go` and
-    `textcmd.go`; `internal/lookup/anchor.go` and `text.go`;
-    `internal/l0/source.go`; `cmd/regcorpus/main.go`.
+    `client.go`, `fetch.go`, `verify.go`, `newer.go`, `parsecmd.go`,
+    `textcmd.go` and (round 4) `metaset.go`; `internal/lookup/anchor.go`
+    and `text.go`; `internal/l0/source.go`; `cmd/regcorpus/main.go`.
   - Tests: `internal/parse/supplement_test.go` (new), `slice_test.go`
     (new in round 1) and `tree_test.go`;
     `internal/anchors/supplement_test.go` (new);

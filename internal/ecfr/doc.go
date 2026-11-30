@@ -222,7 +222,8 @@
 // (Source.query) and the root element (Source.root), follow Kind. What a
 // stored raw file is read as follows Interprets, through the one check
 // (anchors, parse.ParseOn); a test checks, for every source, that it reads
-// exactly Source.root's (PR #13's round 3, §1).
+// only Source.root's of the roots it lists, each element and TYPE in lower
+// case among them (PR #13's round 3, §1, and round 4, N1).
 //   - fetch stores the whole appendix as eCFR serves it, as for a section;
 //     with no section named it fetches supplement-i/41 too. meta set sets
 //     its version fields as for a section (the owner's F3: the stored

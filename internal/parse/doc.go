@@ -115,9 +115,9 @@
 //     root element, and for XML that is not well-formed, the start of the
 //     token the decoder was reading (e.g. the text that holds a bad
 //     entity), or the end of a truncated file. Parse's own messages about
-//     what is before, directly in or after the root, or what it lacks,
-//     call it "the section element" or "the appendix element", by the kind
-//     read (PR #13's round 4, N5).
+//     what is before, directly in or after the root, or its missing N,
+//     HEAD or (a section's) P, call it "the section element" or "the
+//     appendix element", by the kind read (PR #13's round 4, N5).
 //   - Deterministic: the same bytes give the same tree.
 //
 // The tree (tree.go): a Tree is the section, holding the DIV8's N attribute,
