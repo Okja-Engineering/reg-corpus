@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-29
-- **Decided by:** the owner, 2026-11-29 about 14:45 CST, in chat (answers to the chief of staff's round-1 questions): (F1) "Everything, incl. govinfo"; (F11) "Only a changed slice (Recommended)"; (F14) "Add a comments: line (Recommended)"; (F4) "41() slice + headings (Recommended)"; the owner, 2026-11-29 about 16:15 CST, in chat (round 2, after phase 0's inspection of the served XML): (F3) "The appendix version (Recommended)"; (F5) "Not anchors (Recommended)"; and the owner, 2026-11-29 about 16:40 CST, in chat (round 3, raised by the implementer before building): (Q7) "Layout, per ADR 0014 (Recommended)". The owner said "Start step 8" in chat on 2026-11-29. Each call is only what its option text says (Options considered, below), and is quoted on this ADR's PR, [#13](https://github.com/Okja-Engineering/reg-corpus/pull/13), in the chief of staff's [calls comment](https://github.com/Okja-Engineering/reg-corpus/pull/13#issuecomment-7264625093). The rest are agents' choices, not the owner's: the chief of staff's rulings (F2, F6, F7, F8, F9, F10, F12, F13, F15, F16, F17, the F4 and F11 details, the acceptance of the implementer's proposed choices, and the rulings on PR #13's round-1, round-2, round-3 and round-4 reviews), each signed below as the chief of staff's, and the implementer's choices, each marked.
+- **Decided by:** the owner, 2026-11-29 about 14:45 CST, in chat (answers to the chief of staff's round-1 questions): (F1) "Everything, incl. govinfo"; (F11) "Only a changed slice (Recommended)"; (F14) "Add a comments: line (Recommended)"; (F4) "41() slice + headings (Recommended)"; the owner, 2026-11-29 about 16:15 CST, in chat (round 2, after phase 0's inspection of the served XML): (F3) "The appendix version (Recommended)"; (F5) "Not anchors (Recommended)"; and the owner, 2026-11-29 about 16:40 CST, in chat (round 3, raised by the implementer before building): (Q7) "Layout, per ADR 0014 (Recommended)". The owner said "Start step 8" in chat on 2026-11-29. Each call is only what its option text says (Options considered, below), and is quoted on this ADR's PR, [#13](https://github.com/Okja-Engineering/reg-corpus/pull/13), in the chief of staff's [calls comment](https://github.com/Okja-Engineering/reg-corpus/pull/13#issuecomment-7264625093). The rest are agents' choices, not the owner's: the chief of staff's rulings (F2, F6, F7, F8, F9, F10, F12, F13, F15, F16, F17, the F4 and F11 details, the acceptance of the implementer's proposed choices, and the rulings on PR #13's round-1, round-2, round-3, round-4 and round-5 reviews), each signed below as the chief of staff's, and the implementer's choices, each marked.
 
 ## Context
 Plan step 8 read:
@@ -536,7 +536,8 @@ The implementer's choices in round 3:
   `N` and two others, a section's content and a slice's), and only the
   root `Source.root` gives, around the source's own content, is read; it
   also checks that the table's Kind and `Interprets` agree. Round 4 adds
-  each element and TYPE in lower case.
+  each element and TYPE in lower case, and round 5 each upper-case TYPE
+  with one space before it or one after it.
 
 The chief of staff's rulings on PR #13's round-4 review (agent,
 2026-11-29), reconciled from the round 3 confirm (code and record
@@ -565,10 +566,16 @@ code review found none. No accept or refusal decision changes:
 
 The implementer's choices in round 4:
 - One method, `parser.element`, names the root, "the section element" or
-  "the appendix element", in each of the parser's messages about what is
-  before, directly in or after it, or its missing `N`, `HEAD` or (a
-  section's) `P`. (The refusal of a root of another name or TYPE gives
-  the start tag wanted, as before.) Since `b63991e` four messages change,
+  "the appendix element", in the parser's messages that use it:
+  "unexpected … before", "text outside" and "… has no N attribute" (in
+  `root`); "text directly in", "unexpected … in", "… has no <HEAD>" and,
+  for a section, "… has no <P>" (in `section`); and "content after" (in
+  `end`). Other messages about the root or what is directly in it don't
+  use it: `WellFormed`'s; `next`'s, such as the one that refuses a
+  namespaced root, which names the XML's own element; `slice`'s; and the
+  refusal of a root of another name or TYPE, which gives the start tag
+  wanted, as before. (Round 5, S1, limits this to the messages that use
+  it.) Since `b63991e` four messages change,
   for an appendix alone: a processing instruction before the root, a
   comment before it ("unexpected … before the appendix element"), a
   byte-order mark ("text outside the appendix element"), and a comment
@@ -582,6 +589,44 @@ The implementer's choices in round 4:
 - The test of the order pins the kind and the `N` for a section and for
   the slice, and the section interpreted for the slice, each beside the
   source's own raw file, which only the citations refuse.
+
+The chief of staff's rulings on PR #13's round-5 review (agent,
+2026-11-29), reconciled from the round 4 confirm (one hunter, code and
+record), at `0574ce6`, where Codex's code review had no findings (its
+security review completed, but its status gives no result either way).
+The confirm found no wrong accept, refusal or output. It reported F1 and
+F2 as real and S1 and S2 as suspected, all four LOW; the chief of staff
+checked each against the code and classified it REAL. No decision,
+message, help text or output changes, and non-test code changes only in
+its comments:
+- **F1:** the doc of `lookup`'s `Corpus.Anchor` still described `text`
+  before plan step 8. Ruled: its whole ordered list is rewritten from the
+  code, and every case where `--json` has no `comments` key is given.
+- **F2 and S1:** `parser.element`'s comment, its test's, the parse
+  package doc and round 4's choice above claimed more about how messages
+  name the root than is true. Ruled: each is limited to what is true, the
+  messages that use `parser.element`; the test covers ten for each kind.
+- **S2:** the confirm's mutant B5, a parser that trims white space around
+  TYPE, survived. Ruled: both identity tests try a TYPE with white space
+  around it, for both kinds. The code already compared TYPE exactly.
+- **Item 5, the class F1 belongs to:** text on main that this PR made
+  false. Earlier rounds swept the help texts, the package docs and this
+  record, but not the comments on functions, types and fields. Ruled:
+  every comment in each non-test Go file this PR changes is read against
+  the code; what this PR made false is fixed, and a list of an order,
+  cases or inputs that it left incomplete is completed; wording that is
+  still true stays; and what was already false on main for another reason
+  is reported and left alone. What the changed test files' comments on
+  this PR's behavior say a test covers is checked too.
+- **Item 6:** this record.
+
+The implementer's choices in round 5:
+- The white space tried is one space, before or after an upper-case
+  TYPE, and no other.
+- `parser.element`'s comment lists the messages that use it, as round 4's
+  choice above now does, and the parse package doc refers to that
+  comment rather than listing them again. Round 4's item 6 stays as
+  ruled: "one way" is about the messages that use `parser.element`.
 
 ## Spec changes
 - `docs/03-spec.md`:
@@ -762,7 +807,7 @@ The implementer's choices in round 4:
   `internal/ecfr/doc.go` and `internal/lookup/doc.go` what round 3
   changed, as `parse -h` and `text -h` do, and `internal/parse/doc.go`
   and `internal/ecfr/doc.go` what round 4 changed, as `fetch -h` and
-  `meta -h` do.
+  `meta -h` do. Round 5 corrects all six, and no help text.
 - No other lines. The intent says nothing about step 8; AGENTS.md names
   `supplement-i/41/` and stage 01 already, and stays at 99 lines.
 
@@ -895,9 +940,13 @@ and "Granularity"; decisions 11, 12, 13, 14, 15 and 16.
     and the package docs.
   - Review round 4: `c2108fc` (red), the tests for its worklist;
     `214af25` (green), the parser's messages, the help texts of `fetch`
-    and `meta`, and the package docs; and the record commit that holds
-    this line, round 4 in this ADR, and a sentence each of
-    `internal/ecfr/doc.go` and `internal/parse/doc.go`.
+    and `meta`, and the package docs; `0574ce6` (record), round 4 in this
+    ADR, and a sentence each of `internal/ecfr/doc.go` and
+    `internal/parse/doc.go`.
+  - Review round 5: `277deaf` (test), S2's cases, which pass as
+    committed, and the test comments; `49eede9` (comments), the comments
+    of 21 non-test Go files, the six package docs among them; and the
+    record commit that holds this line, round 5 in this ADR.
 - Files:
   - Code: `internal/parse/parse.go`, `label.go` and `tree.go`;
     `internal/anchors/anchors.go`, `build.go`, `check.go` and `write.go`;
