@@ -19,8 +19,8 @@ type Tree struct {
 	Citation   string  `json:"citation,omitempty"` // the CITA's character data, verbatim
 	Children   []*Node `json:"children"`           // top-level nodes (letters, or comment headings), in document order
 	// HeadingFrom is, for a slice of Supplement I as ParseOn read it, the
-	// heading element Heading is from and its line, as a parse error
-	// names a place: "<HD2> at line 352". It is not in tree.json, so a tree
+	// heading element Heading is from and its line, counted as a parse
+	// error counts one: "<HD2> at line 352". It is not in tree.json, so a tree
 	// read back from it has none, nor does a section, whose Heading is its
 	// HEAD's (PR #13's round 1, §5).
 	HeadingFrom string `json:"-"`
@@ -50,10 +50,10 @@ type Node struct {
 	// path, Interp and its number, and for a sub-item that and its roman
 	// numeral: ["b", "2", "i", "interp", "1", "i"].
 	Path    []string `json:"path"`
-	Kind    Kind     `json:"kind"`              // the level kind of the last label
-	Para    int      `json:"para"`              // the <P> its own text is in, counted from 1 in document order
+	Kind    Kind     `json:"kind"`              // the level kind of the last label; Heading for a comment heading
+	Para    int      `json:"para"`              // the <P> its own text is in, counted from 1 in document order, among the section's or the slice's
 	Heading string   `json:"heading,omitempty"` // the italic heading right after the label, if any
-	Text    string   `json:"text"`              // own text: label and heading included, children excluded, verbatim
+	Text    string   `json:"text"`              // own text: label and heading included, children excluded, verbatim; a comment heading's, its whole <P>
 	// SHA256 is the sha256 of the normalized own text; empty until
 	// internal/anchors fills it (plan step 5), and for a comment heading,
 	// which has none of its own (the owner's F5).

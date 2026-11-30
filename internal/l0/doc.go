@@ -35,11 +35,14 @@
 //     Source.Identity), and raw/ holds exactly
 //     raw/<source_version_date>.xml, a regular file with sha256_raw's bytes.
 //     A reader makes Stored's check too (`regcorpus text`, internal/lookup,
-//     plan step 7, ADR 0015), then internal/anchors' check of the raw XML
-//     Stored returned (anchors.CheckStored: no overrides.yaml, it builds,
-//     it is Source.Section's, it cites version_fr_citations, and the
-//     derived files are what it derives, State.Stale), taking no lock:
-//     writers replace whole files.
+//     plan step 7, ADR 0015; fetch --latest on a slice of Supplement I, and
+//     internal/anchors on the section a slice interprets, plan step 8, ADR
+//     0016), then internal/anchors' check of the raw XML Stored returned
+//     (anchors.CheckStored: no overrides.yaml, it builds as the source's
+//     kind, a slice against the section it interprets, it is
+//     Source.Section's and interprets what the source does, it cites
+//     version_fr_citations, and the derived files are what it derives,
+//     State.Stale), taking no lock: writers replace whole files.
 //     CorpusRoot is the one check that a root is the corpus root (a real
 //     sources/ecfr/title-12/; without it ErrNotRoot), which internal/ecfr's
 //     commands and internal/lookup's share.

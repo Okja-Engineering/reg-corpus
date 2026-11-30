@@ -19,14 +19,15 @@
 //     source (since plan step 8, below), and is no anchor under a section
 //     Supplement I's slice has no comments on (Source.Comments nil);
 //     then it checks the source through anchors.CheckStored, the one check
-//     regcorpus parse and fetch --verify make too (round 2 of PR #11, §2):
+//     regcorpus parse (its derivation), fetch --verify and, on a slice of
+//     Supplement I, fetch --latest make too (round 2 of PR #11, §2):
 //     l0.Read and l0.State.Stored (meta.yaml names the source; raw/ holds
 //     exactly the raw file, with sha256_raw's bytes), no overrides.yaml,
 //     anchors.BuildOn of the raw XML as the source's kind alone, the raw
 //     XML the source's section and interpreting what the source does (PR
 //     #13's round 3, §1), its citation note citing each of
 //     version_fr_citations, and anchors.Derived.Stale (tree.json, text.md
-//     and sha256_text are Build's); then it finds the node in the derived
+//     and sha256_text are BuildOn's); then it finds the node in the derived
 //     tree. Its
 //     errors are typed (ErrNotRoot, ErrNoSource, ErrNotBuilt, ErrNoAnchor;
 //     errors.Is), a stored file's refusal an *l0.Conflict, so C6's quote

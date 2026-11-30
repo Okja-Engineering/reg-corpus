@@ -15,8 +15,9 @@ import (
 // newer is `regcorpus fetch --latest` for s (R1b; plan step 6, ADR 0014),
 // and returns the lines to print. It reads s's meta.yaml, after the
 // stored-state check every writer of one makes (l0's Stored), and eCFR's
-// version list, and writes nothing. Dates alone decide, as R1b reads (F1:
-// A): unless eCFR's latest version is the stored one (standing), it is a
+// version list, and writes nothing. For a section, dates alone decide, as
+// R1b reads (F1: A; a slice of Supplement I, below): unless eCFR's latest
+// version is the stored one (standing), it is a
 // *Finding, exit 1, whose message is the line printed: a newer version is
 // the owner's F7 (L1, report only); an older one, or one that removed the
 // section, the chief of staff's rulings (F8; worklist round 1, §5). An
@@ -139,7 +140,7 @@ func (f fetcher) latestSlice(ctx context.Context, s Source, latest Date, stored 
 type stand int
 
 const (
-	standCurrent stand = iota // eCFR's latest version is the stored one
+	standCurrent stand = iota // eCFR's latest version is the stored one; newer also sets it for a slice whose newer version hashes to the stored sha256_text
 	standNewer                // eCFR lists versions dated after the stored one
 	standOlder                // eCFR's latest is dated before the stored one
 	standRemoved              // eCFR's latest entry, at the stored date, removed the source
@@ -147,8 +148,9 @@ const (
 
 // standing is where a stored version stands in eCFR's version list: the
 // list's own latest date and whether an entry at it removed the source
-// (Latest), where that leaves the stored date, by dates alone (R1b), and
-// what that is, as fetch --latest prints it.
+// (Latest), where that leaves the stored date, by dates alone as standOf
+// makes it (R1b; newer then changes it as standCurrent says), and what
+// that is, as fetch --latest prints it.
 type standing struct {
 	latest  Date
 	removed bool

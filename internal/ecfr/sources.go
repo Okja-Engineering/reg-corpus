@@ -61,8 +61,8 @@ const (
 )
 
 // Source is one L0 source fetched from eCFR: the name `regcorpus fetch` takes,
-// where it is stored, how eCFR selects it, and the tier and role its meta.yaml
-// records.
+// where it is stored, how eCFR selects it, the tier and role its meta.yaml
+// records and, for a slice of Supplement I, the section it interprets.
 type Source struct {
 	Name       string // the command-line name, e.g. "1024.41"
 	Dir        string // slash path under sources/ecfr/title-12/
@@ -112,8 +112,9 @@ func section(id string, role meta.Role, goldens string) Source {
 // isSlice reports whether s is a slice of Supplement I, the comments on
 // the section it Interprets, rather than a section: the one test of it
 // that every command makes (its govinfo granule's URL and its reader,
-// --latest's slice clause, how text reaches it), so they never disagree
-// (PR #13's round 1, §8, N5b). eCFR's query key and root are its Kind's.
+// --latest's slice clause, how text reaches it, and, through interpreted
+// and stored, what its raw XML is read as and against), so they never
+// disagree (PR #13's round 1, §8, N5b). eCFR's query key and root are its Kind's.
 func (s Source) isSlice() bool { return s.Interprets != "" }
 
 // commentsOn is the source holding Supplement I's comments on s's
@@ -164,8 +165,8 @@ func (s Source) query() url.Values {
 func (s Source) dir() string { return path.Join(sourcesDir, s.Dir) }
 
 // stored is s as internal/l0 reads and writes it: its directory, the cfr,
-// tier and role its meta.yaml must name, the section its raw XML must be
-// (its Identifier, the root's N), its name, and, for a slice of Supplement
+// tier and role its meta.yaml must name, the N its raw XML's root must have
+// (its Identifier), its name, and, for a slice of Supplement
 // I, the stored section its comment headings resolve against (Interprets),
 // which also makes its raw XML read as an appendix's, never a section's
 // (anchors' check; PR #13's round 3, §1): the root parse reads is root's.

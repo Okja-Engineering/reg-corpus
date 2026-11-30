@@ -28,9 +28,14 @@ func Parse(data []byte) (*Tree, error) { return ParseOn(data, nil) }
 // the first pass that fails: the XML's form (Malformed: WellFormed, then
 // the section's or the appendix's form and, for an appendix, its slice),
 // each paragraph's lead (Unlabeled; Unplaceable for a label's shape or
-// position; Malformed for a misplaced heading), then each label's place in
-// document order (Skipped, Repeated, OutOfOrder, Unplaceable: for a comment
-// heading, a paragraph of on that is not there, or not after the last).
+// position, or a "(" after a comment heading's label; Malformed for a
+// misplaced heading, a comment heading that is not one <I> holding its
+// <P>, or an italic comment number without its heading), then each label's
+// place in document order (Skipped, Repeated, OutOfOrder, Unplaceable). A
+// comment heading's place is the paragraph of on it names: Unplaceable when
+// on has none, Repeated when the last heading names it, OutOfOrder when it
+// comes before that one. A comment or sub-item before the first heading is
+// Unplaceable.
 func ParseOn(data []byte, on *Tree) (*Tree, error) {
 	p := &parser{data: data, dec: xml.NewDecoder(bytes.NewReader(data)), on: on}
 	if err := WellFormed(data, nil); err != nil {
@@ -91,11 +96,15 @@ func paths(nodes []*Node, out []string) []string {
 // caller gave the section it interprets (ParseOn). The XML never decides.
 func (p *parser) appendix() bool { return p.on != nil }
 
-// element is how the reader's messages name the root element, whether what
-// is wrong is before, in or after it: by the kind the caller reads
-// (appendix), never by what the XML holds (PR #13's round 4, N5). Only the
-// message that refuses the root for its name or TYPE gives a start tag
-// instead, the one wanted (root).
+// element is the root element's name in the messages that use it, by the
+// kind the caller reads (appendix; PR #13's round 4, N5): root's
+// "unexpected … before", "text outside" and "… has no N attribute";
+// section's "text directly in", "unexpected … in", "… has no <HEAD>" and,
+// for a section, "… has no <P>"; and end's "content after". Other messages
+// about the root or what is directly in it don't use it: WellFormed's;
+// next's, such as the one that refuses a namespaced root, which names the
+// XML's own element; slice's; and the one that refuses the root for its
+// name or TYPE, which gives the start tag wanted (root).
 func (p *parser) element() string {
 	if p.appendix() {
 		return "the appendix element"
@@ -106,10 +115,11 @@ func (p *parser) element() string {
 // next returns the next token and the byte offset where it starts. Tokens
 // are contiguous, so a token starts where the one before it ended. WellFormed
 // has passed the same bytes, so the decoder fails here only at the end.
-// CDATA, a namespaced element, an attribute on HEAD, P or I or one but TYPE
-// on CITA (attrs), and a character reference to a surrogate fail: 1024.41's
-// form holds none of them, and the decoder would store a surrogate as
-// U+FFFD.
+// CDATA, a namespaced element, an attribute on HEAD, HD1, HD2, HD3, P or I,
+// one but TYPE on CITA, or one but ID, REFID and AMDINSN on XREF (attrs),
+// and a character reference to a surrogate fail: 1024.41's form and
+// Supplement I's hold none of them, and the decoder would store a surrogate
+// as U+FFFD.
 func (p *parser) next() (xml.Token, int, error) {
 	off := int(p.dec.InputOffset())
 	tok, err := p.dec.Token()
@@ -328,9 +338,9 @@ func headingElement(name string) bool { return name == "HD1" || name == "HD2" ||
 // the section is dropped unread: inside it, a heading element that opens
 // no other comments fails, as does an XREF, eCFR's link to an amendment
 // (the chief of staff's F11 detail), and a slice with no paragraph; and
-// outside it, before or after, any block, a <P> or a heading element, in
-// the form of a comment heading on the section (CommentHeading) fails
-// (round 2, §2: the appendix writes other sections' comment headings as
+// outside it, before or after, any block, a <P>, a heading element or an
+// XREF, in the form of a comment heading on the section (CommentHeading)
+// fails (round 2, §2: the appendix writes other sections' comment headings as
 // HD2 and HD3 too). The rest of the appendix is checked for its form
 // only. It returns the slice's <P>s.
 func (p *parser) slice(start int, blocks []block) ([]*para, error) {
@@ -380,7 +390,7 @@ func (p *parser) slice(start int, blocks []block) ([]*para, error) {
 // OpensComments reports whether text, a heading element's character data
 // in Supplement I, opens the official comments on section (plan step 8,
 // ADR 0016): "§" or "Section", one White_Space character, the section, and
-// then a dash (Pd) or a space. eCFR writes "§ 1024.41—Loss Mitigation
+// then a dash (isDash: Pd or U+2212) or a space. eCFR writes "§ 1024.41—Loss Mitigation
 // Procedures", "Section 1024.5 Coverage of RESPA" and "Section
 // 1024.38—General servicing policies…"; govinfo writes "§", a thin space
 // (U+2009) and "1024.41—". internal/govinfo slices its edition by it too.
@@ -393,7 +403,7 @@ func OpensComments(text, section string) bool {
 // element's character data in Supplement I, opens, in the one shape
 // OpensComments and EndsComments read: "§" or "Section", one White_Space
 // character, the section written <part>.<section> in ASCII digits, then a
-// dash (Pd) or a space.
+// dash (isDash: Pd or U+2212) or a space.
 func commentsOn(text string) (section string, ok bool) {
 	for _, word := range []string{"§", "Section"} {
 		rest, ok := strings.CutPrefix(text, word)
@@ -453,7 +463,7 @@ func EndsComments(text, section string) bool {
 }
 
 // CommentHeading reports whether text, a block's character data in
-// Supplement I (a <P>'s or a heading element's), is in the form of a
+// Supplement I (a <P>'s, a heading element's or an XREF's), is in the form of a
 // comment heading on section, by its text alone: it starts "41(" or
 // "Paragraph 41(", 41 being the number in its part of section (phase 0;
 // the chief of staff's F7 and F9), and where its label, "41(…", starts.
@@ -484,8 +494,9 @@ const LayoutIndent = 12
 // govinfo refuses a CR, and so is a line break or a space written as a
 // character reference, as govinfo's are refused, and a thirteenth space,
 // as in govinfo's. Nothing else is deleted; the raw XML stays as it is.
-// The owner's Q7 call was asked of Supplement I's heading elements alone,
-// so a section's HEAD has no closing layout: one that holds a line break
+// section calls it on an XREF's text too, where it changes only the text a
+// message quotes (slice). The owner's Q7 call was asked of Supplement I's
+// heading elements alone, so a section's HEAD has no closing layout: one that holds a line break
 // refuses the source (text.md), as before plan step 8.
 func closingLayout(s, written string) string {
 	i := strings.LastIndexByte(s, '\n')

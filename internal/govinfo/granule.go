@@ -33,7 +33,7 @@ const (
 )
 
 // Indent is the most indentation govinfo's pretty-printer puts after a line
-// break inside a section's text: 12 spaces, a <P>'s content being three
+// break inside a section's or an appendix's text: 12 spaces, a <P>'s content being three
 // levels of four in. A line break and up to Indent spaces after it are
 // layout; a thirteenth space is text (ADR 0014, F3: C1). It is
 // parse.LayoutIndent, the one bound of layout, which also bounds the layout
@@ -103,10 +103,10 @@ func SupplementIPath(title, part, year string) string {
 // Indent of them (ADR 0014, F3: C1). Every other character is text: a space
 // that is not among the first Indent after a break (so one before the first
 // break of a run of them, or a thirteenth after the last), a tab, a no-break
-// space, and White_Space at a text's edge, which nothing trims. Read
-// refuses a granule with a CR, a CDATA section or a character reference to
-// a White_Space character, so each LF and space deleted here was written as
-// itself. A change in govinfo's layout can so give a false mismatch, and a
+// space, and White_Space at a text's edge, which nothing trims. Read and
+// ReadComments refuse a granule with a CR, or inside the root a CDATA
+// section or a character reference to a White_Space character, so each LF
+// and space deleted here was written as itself. A change in govinfo's layout can so give a false mismatch, and a
 // false match in one way only: where govinfo meant a space, between two
 // words or at a text's edge, and wrote it as a maximal run of one or more
 // LFs, each followed by up to 12 spaces, while the stored text has no space
@@ -201,10 +201,11 @@ func Read(granule []byte, section string, date meta.Date) (*Section, error) {
 // owner's F1, "Everything, incl. govinfo"; the chief of staff's F12). Its
 // form is Read's, but that the root holds, after its FDSYS, one APPENDIX
 // (not a SECTION), as the 2026 edition's granule of Supplement I to Part
-// 1024 does: an EAR, then heading elements (HD, each with any SOURCE) and
-// <P>s, which hold what a section's do, and any page breaks (PRTPAGE), in
-// any order, then one CITA, last. Beyond Read's checks, its VOL must be
-// Volume, and its EAR, one run of character data as written, "Pt. ", the
+// 1024 does: an EAR, then heading elements (HD, each with any SOURCE or
+// none) and <P>s, which hold what a section's do, and any page breaks
+// (PRTPAGE), in any order, then one CITA, last. Beyond the checks it
+// shares with Read (read), its VOL must be Volume (else ErrNotGranule),
+// and its EAR, one run of character data as written, "Pt. ", the
 // part, ", Supp. I" (else ErrOtherSection). The comments are sliced as
 // regcorpus parse slices eCFR's, by its predicates (the chief of staff's
 // F2, as PR #13's rounds 1 and 2, §1, amend it): exactly one HD opens them
@@ -339,7 +340,7 @@ type element struct {
 	holds   holds             // what it holds
 	order   int               // its place among its parent's children, none after a later one
 	once    bool              // at most one in its parent
-	needs   []string          // the children it must hold
+	needs   []string          // the children it must hold; the root, its body too (end)
 	attrs   map[string]string // the attributes it may carry: one with a value must carry it, "" any value
 	body    string            // the root's body it is read with alone (reader.body), "" with either
 }
@@ -420,7 +421,7 @@ func (r *reader) top() *frame {
 }
 
 // token reads one token, raw its bytes as written from byte at, or says why
-// the granule isn't one Read reads.
+// the granule isn't one Read, or ReadComments, reads.
 func (r *reader) token(tok xml.Token, raw []byte, at int64) error {
 	f := r.top()
 	written := func() error { // a token's references, as written
@@ -523,7 +524,7 @@ func (r *reader) chars(f *frame, s, raw string) error {
 }
 
 // end closes the open element: its children and text checked, its text
-// kept where Read uses it.
+// kept where Read or ReadComments uses it.
 func (r *reader) end() error {
 	f := r.top()
 	r.stack = r.stack[:len(r.stack)-1]

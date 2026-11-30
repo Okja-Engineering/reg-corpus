@@ -101,10 +101,18 @@
 //     not start with a label fails as Unlabeled.
 //   - Locations: an *Error holds a line and a column, in bytes, in the XML.
 //     A line ends at LF, at CRLF or at a lone CR, as XML reads line ends.
-//     For a label, they are its "("; for a "(" that starts no label, that
-//     "("; for Unlabeled, the paragraph's first character, or its <P> tag if
+//     For a label, they are its "(", or in a slice of Supplement I the
+//     first character of a comment's or sub-item's, or of a comment
+//     heading's ("41(", past any "Paragraph "); for a "(" that starts no
+//     label, or one after a comment heading's label, that "("; for
+//     Unlabeled, the paragraph's first character, or its <P> tag if
 //     it is empty; for a misplaced heading, its first italic character, and
-//     for a second <I> right after a heading, its start tag; for Malformed,
+//     for a second <I> right after a heading, its start tag; for a comment
+//     heading that isn't one <I> holding its <P>, its first character
+//     outside an <I>, or if there is none its second <I>'s start tag; for an
+//     italic comment number without its heading, the character after its
+//     ".", or its <P> tag if there is none; for a slice with no <P>, the
+//     start tag of the heading that opens it; for any other Malformed,
 //     the start of what is wrong: the element or token (an element's start
 //     tag for an attribute it may not carry, an empty <I>'s start tag), the
 //     character reference to a surrogate, the first byte of stray text that
@@ -114,13 +122,15 @@
 //     with no heading that opens the comments, the end of the file for no
 //     root element, and for XML that is not well-formed, the start of the
 //     token the decoder was reading (e.g. the text that holds a bad
-//     entity), or the end of a truncated file. Parse's own messages about
-//     what is before, directly in or after the root, or its missing N,
-//     HEAD or (a section's) P, call it "the section element" or "the
-//     appendix element", by the kind read (PR #13's round 4, N5).
+//     entity), or the end of a truncated file. Only the messages that
+//     element (parse.go) lists call the root "the section element" or "the
+//     appendix element", by the kind read (PR #13's round 4, N5, and round
+//     5, S1): the others, such as the one that refuses a namespaced root,
+//     don't.
 //   - Deterministic: the same bytes give the same tree.
 //
-// The tree (tree.go): a Tree is the section, holding the DIV8's N attribute,
+// The tree (tree.go), for a section (plan step 8, below, says how a
+// slice's differs): a Tree is the section, holding the DIV8's N attribute,
 // the HEAD's and the CITA's character data (they are not paragraphs and have
 // no label path) and the top-level nodes. A Node holds its label path (label
 // values from the top level down, e.g. ["b", "2", "i", "B"]), its level kind,
@@ -158,8 +168,9 @@
 //     caller says which kind is read, never the XML: without on only a
 //     section's root is, and with on only the appendix's, so the other
 //     kind's root fails as Malformed (PR #13's round 3, §1). The whole
-//     appendix is checked for form, and nothing else outside the slice
-//     (the chief of staff's F2).
+//     appendix is checked for form (the chief of staff's F2); outside the
+//     slice, all else that is refused is a second opening heading and a
+//     block in a comment heading's form (below).
 //   - The slice (parse.go, slice): exactly one heading element opens the
 //     comments on on's section (OpensComments: "§" or "Section", one
 //     White_Space character, the section, then a dash or a space), and
@@ -171,8 +182,8 @@
 //     element inside the slice that opens no other comments, one naming
 //     on's section among them ("§ 1024.41(k)(5) continued"); an XREF inside
 //     it; a second opening heading, or none; a slice with no <P>; and a
-//     <P> or heading element outside the slice, before or after it, whose
-//     text has a comment heading's form (CommentHeading, the one test
+//     <P>, heading element or XREF outside the slice, before or after it,
+//     whose text has a comment heading's form (CommentHeading, the one test
 //     headingLead makes too). So every comment on on's section is read or
 //     refused, none dropped unread (PR #13's round 1, §1, which amends the
 //     chief of staff's F2: "to the next HD of any level"; round 2, §1 and
@@ -200,8 +211,9 @@
 //     does. It must name a node of on (else Unplaceable) after the last
 //     heading's in on's document order (Repeated, OutOfOrder); any node may
 //     have none (the chief of staff's F7, F8). A heading is a top-level
-//     node of kind Heading with the path of the node it names: no anchor
-//     of its own (the owner's F5).
+//     node of kind Heading with the path of the node it names and its
+//     whole <P> as own text: no anchor of its own (the owner's F5). In a
+//     slice, Para counts the slice's <P>s.
 //   - Comments and sub-items (commentAt): decision 12's lead rule with
 //     "1." (Comment) and "i." (SubItem) as the tokens, each followed by a
 //     space or the <P>'s end (the chief of staff's F9): a <P> starts with
@@ -210,13 +222,13 @@
 //     (italicHeading); a sub-item may follow a comment's heading, or its
 //     number and the one space after it ("4. i. Although"; round 1, §3), in
 //     one <P>. Comments count from 1 under each heading, sub-items from i
-//     under each comment, by one (else Skipped, Repeated or OutOfOrder, as
-//     a label of the regulation's fails); a comment before any heading
-//     fails as Unplaceable. A comment's path is its heading's path, Interp
-//     ("interp") and its number; a sub-item's that and its numeral.
-//   - The levels (levels): one scheme per source, the regulation's five or
-//     Supplement I's heading, comment and sub-item; Kind.Label gives how a
-//     label reads ("(b)", "1.", "i.").
+//     under each comment, by one (else Skipped, Repeated, OutOfOrder or
+//     Unplaceable, as a label of the regulation's fails); a comment or
+//     sub-item before any heading fails as Unplaceable. A comment's path
+//     is its heading's path, Interp ("interp") and its number; a sub-item's that and its numeral.
+//   - The levels (levels): one scheme at a time, the regulation's five, or
+//     under each of Supplement I's comment headings comment and sub-item;
+//     Kind.Label gives how a label reads ("(b)", "1.", "i.").
 //
 // Not built here:
 //   - Writing tree.json, text.md and per-node hashes into sources/,

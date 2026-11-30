@@ -17,7 +17,7 @@ import (
 //  2. an overrides.yaml in s's directory, whatever it is, as Read found it
 //     (l0.State.Overrides), since applying overrides isn't built (R1a) and
 //     a text built without one would drop a reviewed fix;
-//  3. raw XML that Build refuses, named with the raw file and Build's
+//  3. raw XML that BuildOn refuses, named with the raw file and BuildOn's
 //     error (the parser's location, or where text.md would break a line or
 //     show an empty one), another kind's root than s's among it: a section
 //     is read only as <DIV8 TYPE="SECTION">, a slice only as <DIV9
@@ -77,8 +77,8 @@ func derive(root string, s l0.Source, st l0.State, raw []byte, end ending, on *D
 }
 
 // ending is how a caller of derive ends its overrides refusal (after "the
-// first source that needs a reviewed override builds it") and its Build
-// refusal (after the raw file and Build's error).
+// first source that needs a reviewed override builds it") and its BuildOn
+// refusal (after the raw file and BuildOn's error).
 type ending struct{ overrides, build string }
 
 var (
@@ -87,7 +87,9 @@ var (
 		overrides: " (R1a). Parsing as if it weren't there would drop its fixes, so nothing is written",
 	}
 	// checkEnding is fetch --verify's, its words before round 2, which
-	// regcorpus text uses too.
+	// regcorpus text uses too, and fetch --latest on a slice of Supplement
+	// I, and the check of the section a slice interprets (derive), whatever
+	// the command.
 	checkEnding = ending{
 		overrides: ", and fetch --verify then lists them (R1a); nothing is written",
 		build:     "; nothing is written",
@@ -95,8 +97,11 @@ var (
 )
 
 // Check is the one check of a stored source before a command vouches for
-// it or prints from it: fetch --verify (internal/ecfr, inside l0.Update,
-// whose Stored check is step 1) and regcorpus text (CheckStored). Given
+// it, prints from it or compares with it: fetch --verify (internal/ecfr,
+// inside l0.Update, whose Stored check is step 1), and, through
+// CheckStored, regcorpus text (its comments line through CheckStoredOn),
+// fetch --latest on a slice of Supplement I, and derive, of the section a
+// slice interprets. Given
 // what l0.Read found (st) and the raw XML l0.State.Stored returned, it
 // derives the source (derive: steps 2 to 5), then, step 6, refuses unless
 // the stored tree.json, text.md and sha256_text are what that derives

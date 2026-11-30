@@ -14,20 +14,22 @@ import (
 // one paragraph of the section the comments interpret.
 type lead struct {
 	label   label
-	para    int  // the <P> it is in, from 1
+	para    int  // the <P> it is in, from 1, among a section's or a slice's
 	chained bool // it follows another label of the same lead
 	heading string
-	text    string   // own text: from its label up to the next lead label or the end of the <P>
+	text    string   // own text: from its label up to the next lead label or the end of the <P>; a comment heading's, the whole <P>
 	head    bool     // a comment heading; label is its label as written, e.g. "41(b)(2)(i)"
 	path    []string // the paragraph a comment heading names, e.g. ["b", "2", "i"]
 }
 
-// label is a label as the text shows it, "(" token ")", with its readings.
+// label is a label as the text shows it, with its readings: "(" token ")",
+// or in a slice of Supplement I a comment's "1.", a sub-item's "i." or a
+// comment heading's "41(b)(2)(i)".
 type label struct {
 	text       string    // e.g. "(C)", markup dropped
 	start, end int       // its bytes in the paragraph's text
-	offset     int       // the XML byte offset of its "("
-	readings   []reading // one; for (i), (v) and (x) two, the letter then the roman
+	offset     int       // the XML byte offset of its first character
+	readings   []reading // one; for (i), (v) and (x) two, the letter then the roman; for a comment heading's, none
 }
 
 // reading is a label read as one kind at one value: (C) is (Capital, 3).
@@ -106,10 +108,11 @@ const (
 	afterDash
 )
 
-// follow decides what comes at pos, right after the lead label prev, or
-// after prev's heading. It is the one place where the lead goes on, ends,
+// follow decides what comes at pos, right after the lead label label, or
+// after its heading. It is the one place where the lead goes on, ends,
 // or almost goes on and fails. A run is the text up to the first letter or
-// digit, italic or not; paren decides every "(" in every run. The cases:
+// digit, italic or not; in a section, paren decides every "(" in every
+// run. The cases:
 //  1. A chained label: right after the label, or past exactly one "—" or
 //     one space after its heading. A bad label shape there fails.
 //  2. Any other "(" in the run from pos fails (paren). After a label, that
@@ -126,7 +129,8 @@ const (
 //
 // In a slice of Supplement I the labels are a comment's "1." and a
 // sub-item's "i." (commentAt), which start with a letter or a digit, so no
-// run holds one and case 2 does not arise. Such a label ends with its one
+// run holds one, and paren is not called: neither case 2 nor case 3's
+// check after a dash arises, and a "(" there is text. Such a label ends with its one
 // space, so case 1's "right after the label" is past that space: "4. i."
 // chains a sub-item to its comment, as "1. <I>Heading.</I> i." does after
 // a heading (decision 12, read as written; PR #13's round 1, §3). A
@@ -229,13 +233,15 @@ func (p *parser) tokenAt(pa *para, i int) (label, bool, error) {
 
 // commentAt reads a comment's or a sub-item's label at index i of a
 // paragraph's text (the chief of staff's F6 and F9): ASCII digits or
-// lowercase letters, then ".", then a space or the paragraph's end. ok
-// reports that shape. Digits are a comment's number, with no leading zero;
-// a lowercase roman numeral written the standard way is a sub-item's; any
-// other letters are no label. The label is one run of text: all italic or
-// none of it, in one <I> element; an italic label only at the paragraph's
-// start, opening its <I> (italicHeading reads the heading after it).
-// Anything else with the shape fails as Unplaceable.
+// lowercase letters, then ".", then a space or the paragraph's end. Digits
+// are a comment's number; a lowercase roman numeral written the standard
+// way is a sub-item's. ok reports that shape with one of the two; anything
+// else with the shape ("ab.", "a1.", or digits too large for an int) is no
+// label. A label is one run of text, all italic or none of it, in one <I>
+// element; an italic label is a comment number, only at the paragraph's
+// start, opening its <I> (italicHeading reads the heading after it); and a
+// comment number has no leading zero. A label that breaks one of these
+// fails as Unplaceable.
 func (p *parser) commentAt(pa *para, i int) (l label, ok bool, err error) {
 	s := pa.text
 	j := i
@@ -360,9 +366,10 @@ func earliest(errs []error) error {
 	return first
 }
 
-// paren is the one rule for a "(" in a run, the text s[a:b] after a lead
-// label, a heading or a dash inside a heading, up to the first letter or
-// digit (ADR 0012). The first "(" in it fails as Unplaceable: as a "(" that
+// paren is the one rule for a "(" in a section's run, the text s[a:b] after
+// a lead label, a heading or a dash inside a heading, up to the first
+// letter or digit (ADR 0012); follow doesn't call it for a slice of
+// Supplement I. The first "(" in it fails as Unplaceable: as a "(" that
 // starts no label, or as a label past the wrong separator, in the italic
 // text where a heading goes, or after the dash.
 func (p *parser) paren(pa *para, a, b int, w after, prev string) error {
@@ -388,8 +395,9 @@ func (p *parser) paren(pa *para, a, b int, w after, prev string) error {
 	return p.fail(l.offset, Unplaceable, l.text, why)
 }
 
-// isDash reports a dash inside a heading: any Unicode dash punctuation (Pd)
-// or the minus sign U+2212.
+// isDash reports a dash, inside a heading (follow) or after the section a
+// heading element of Supplement I names (commentsOn): any Unicode dash
+// punctuation (Pd) or the minus sign U+2212.
 func isDash(r rune) bool {
 	return unicode.Is(unicode.Pd, r) || r == '\u2212'
 }

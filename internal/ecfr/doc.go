@@ -94,7 +94,8 @@
 // its form is checked (internal/meta). Each citation, each given once, must
 // be cited in a citation note (<CITA>) of the raw XML meta.yaml describes
 // (anchors.Cited, which parse, fetch --verify and text make on the stored
-// citations too, since round 2 of PR #11; it reads each run of a note's
+// citations too, since round 2 of PR #11, and fetch --latest on a slice of
+// Supplement I's, since plan step 8; it reads each run of a note's
 // text on its own, shorthand pages too), and raw XML that is not
 // well-formed, which parse.WellFormed (fetch's check) refuses, refuses the
 // citations (exit 1); that checks membership
@@ -116,7 +117,8 @@
 // nothing written. A source that fails the stored-state check, whose raw
 // XML doesn't parse (the parser's line and column) or holds a line break
 // or an empty line text.md can't show, is another kind's or section's,
-// interprets another, or doesn't cite a version_fr_citations, that holds
+// interprets another, or doesn't cite a version_fr_citations, that is a
+// slice of Supplement I whose section refuses (below), that holds
 // an overrides.yaml, or a name like a source file's or a directory's on
 // the way in another case, exits 1 with nothing written for it; no
 // section, an unknown one or a flag exits 2, as does a write that fails
@@ -131,7 +133,8 @@
 //     1024.30 and 1024.31, plan step 9) before it takes the lock. Then,
 //     under the source's lock (l0.Update), before any other request, it
 //     checks the stored source as parse and text do (anchors.Check, round 2
-//     of PR #11, §2): it refuses an overrides.yaml, raw XML that doesn't
+//     of PR #11, §2): it refuses an overrides.yaml, for a slice of
+//     Supplement I a refusal of its section (below), raw XML that doesn't
 //     build (another kind's among it), is another section's or interprets
 //     another, a version_fr_citations its <CITA> doesn't cite, and stored
 //     files that aren't what parse derives, comparing tree.json and
@@ -170,8 +173,8 @@
 //   - --latest reads each source's meta.yaml, after the stored-state check,
 //     and its version list, and writes nothing. eCFR's latest is the list's
 //     own (standOf): one newer than source_version_date is a *Finding, exit
-//     1 (F7: L1, report only); one older (the list ends before it), or one
-//     that removed the source, is one too, by the chief of staff's rulings
+//     1 (F7: L1, report only; a slice of Supplement I, below); one older
+//     (the list ends before it), or one that removed the source, is one too, by the chief of staff's rulings
 //     (F8; worklist round 1, §5). An entry for the stored date whose
 //     issue_date (Version.IssueDate, read only here) is on or after
 //     retrieved_at's day, a possible reissue, or isn't a YYYY-MM-DD date, is
@@ -199,7 +202,7 @@
 // Built (plan step 7; ADR 0015): `regcorpus text [--json] <anchor>`
 // (textcmd.go). Its handler is here, as parse's is, because the source
 // table is (the chief of staff's F7): TextMain passes the table to
-// internal/lookup as a lookup.Corpus, each source by its name, its stored
+// internal/lookup as a lookup.Corpus, each section by its name, its stored
 // form, its Goldens as Pending (1024.30's and 1024.31's anchors are plan
 // step 9's) and, since plan step 8, the source holding Supplement I's
 // comments on it (commentsOn: supplement-i/41 for 1024.41; none for
@@ -222,8 +225,9 @@
 // (Source.query) and the root element (Source.root), follow Kind. What a
 // stored raw file is read as follows Interprets, through the one check
 // (anchors, parse.ParseOn); a test checks, for every source, that it reads
-// only Source.root's of the roots it lists, each element and TYPE in lower
-// case among them (PR #13's round 3, §1, and round 4, N1).
+// only Source.root's of the roots it lists, among them each element and
+// TYPE in lower case, and each upper-case TYPE with one space before it or
+// one after it (PR #13's round 3, §1; round 4, N1; round 5, S2).
 //   - fetch stores the whole appendix as eCFR serves it, as for a section;
 //     with no section named it fetches supplement-i/41 too. meta set sets
 //     its version fields as for a section (the owner's F3: the stored
@@ -234,7 +238,8 @@
 //     (anchors.Check, its headings resolved against 1024.41 as CheckStored
 //     vouches for it); eCFR's latest, fetched and built against the same
 //     tree, compareTrees naming a heading by the paragraph it names
-//     (anchors.Name); then govinfo, Client.Granule asking for Supplement
+//     (anchors.Name) and comparing it by the Hash of its own text, since
+//     it has no sha256; then govinfo, Client.Granule asking for Supplement
 //     I's granule by its path (govinfo.SupplementIPath, volume 8), never
 //     the link service, which has none for an appendix, and
 //     govinfo.ReadComments slicing it as parse does (the owner's F1, the

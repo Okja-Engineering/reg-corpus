@@ -381,7 +381,7 @@ func firstInvalid(b []byte) int {
 // well-formedness check is parse.WellFormed, the one Parse also runs first, so
 // fetch and Parse refuse the same malformed XML; see its doc for what it
 // checks beyond encoding/xml's strict parse. The root element is fetch's to
-// check: it is the section asked for.
+// check: it is the source asked for.
 func document(b []byte, want rootElement) error {
 	return parse.WellFormed(b, func(t xml.StartElement) error {
 		if got := rootOf(t); got != want {

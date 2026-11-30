@@ -15,16 +15,18 @@ import (
 )
 
 // Source is a stored L0 source as its writers see it: its directory, who
-// its meta.yaml must say it is, which section its raw XML must be, and the
-// name a command takes it by. Its caller takes CFR, Tier, Role, Section and
-// Name from the source table (internal/ecfr, sources.go).
+// its meta.yaml must say it is, the N its raw XML's root must have, the
+// name a command takes it by, and, for a slice of Supplement I, the section
+// it interprets. Its caller takes CFR, Tier, Role, Section, Name and
+// Interprets from the source table (internal/ecfr, sources.go).
 type Source struct {
 	Dir  string // slash path from the corpus root, e.g. sources/ecfr/title-12/1024.41
 	CFR  string
 	Tier meta.Tier
 	Role meta.Role
-	// Section is the section its raw XML holds, the root element's N
-	// (parse.Tree.Section), e.g. 1024.41; Name is the source table's name
+	// Section is the N its raw XML's root element must have
+	// (parse.Tree.Section): a section's number, e.g. 1024.41, or for a slice
+	// of Supplement I "Supplement I to Part 1024"; Name is the source table's name
 	// for it, which a refusal tells a person to run regcorpus parse with.
 	// This package never reads either: internal/anchors checks a source's
 	// raw XML against Section and names the source by Name (round 2 of PR
@@ -367,8 +369,10 @@ func Update(root string, s Source, set func(m *meta.Meta, raw []byte, st State) 
 // regular file with other bytes. It is the one comparison of a source's
 // derived files with what is derived from its raw XML: Update writes the
 // files it names, and through anchors.Derived.Stale fetch --verify (plan
-// step 6, ADR 0014) refuses to vouch, and `regcorpus text` (plan step 7,
-// ADR 0015) to print, while it names any. Anything else where one goes (a
+// step 6, ADR 0014) refuses to vouch, `regcorpus text` (plan step 7, ADR
+// 0015) to print, fetch --latest to compare a slice of Supplement I, and
+// internal/anchors to derive a slice against the section it interprets
+// (plan step 8, ADR 0016), while it names any. Anything else where one goes (a
 // symlink, a directory) is a *Conflict; one it can't read is an error as
 // is.
 func (st State) Stale(root string, s Source, d Derived) ([]string, error) {

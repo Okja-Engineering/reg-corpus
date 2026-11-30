@@ -16,8 +16,10 @@ import (
 )
 
 // Finding is what fetch --verify or --latest finds upstream that differs
-// from what is stored: a version other than the stored one, a fresh fetch
-// whose tree or sha256_text differs, a govinfo edition whose text differs.
+// from what is stored: a version other than the stored one (but, for
+// --latest, not a newer one of a slice of Supplement I whose comments hash
+// to the stored sha256_text: newer), a fresh fetch whose tree or
+// sha256_text differs, a govinfo edition whose text differs.
 // It is reported and the command exits 1, as for an *l0.Conflict. It writes
 // nothing, but for a govinfo mismatch, which writes verified_on: null
 // (spec "L0 meta.yaml"; ADR 0014, F8: E-a).
@@ -113,13 +115,15 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 // text.md and sha256_text derived again from raw, the raw XML the
 // stored-state check has just read, by anchors.Check, the one check of a
 // stored source, whose derivation regcorpus parse writes by and which
-// `regcorpus text` makes too (round 2 of PR #11, §2). verified_on vouches
-// for the stored L0 as a whole, so it vouches only for what it derives
-// again (worklist round 1, §1): an overrides.yaml, raw XML Build refuses
-// (another kind's root among it) or of another section, or that interprets
-// another, a version_fr_citations its <CITA> doesn't cite, and a stored
-// tree.json, text.md or sha256_text that isn't what it derives are each
-// refused, an *l0.Conflict before any request.
+// `regcorpus text` and, on a slice of Supplement I, fetch --latest make too
+// (round 2 of PR #11, §2). verified_on vouches for the stored L0 as a
+// whole, so it vouches only for what it derives again (worklist round 1,
+// §1): an overrides.yaml, for a slice a refusal of the section it
+// interprets, raw XML BuildOn refuses (another kind's root among it) or of
+// another section, or that interprets another, a version_fr_citations its
+// <CITA> doesn't cite, and a stored tree.json, text.md or sha256_text that
+// isn't what it derives are each refused, an *l0.Conflict before any
+// request.
 func storedVersion(root string, s Source, raw []byte, st l0.State, say func(string, ...any)) (*anchors.Derived, error) {
 	d, err := anchors.Check(root, s.stored(), st, raw, "fetch --verify vouches only for what it derives again")
 	if err != nil {
