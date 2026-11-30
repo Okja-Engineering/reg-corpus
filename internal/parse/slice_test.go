@@ -229,6 +229,14 @@ func TestEndsComments(t *testing.T) {
 		{"§§ 1024.42–1024.43", false},
 		{"Supplement II", false},
 		{"Paragraph 41(g).", false},
+		// Round 3, §2: the rules the round-2 confirm's mutants M1, M5, M6,
+		// M7 and M16 change.
+		{"§ 1024.42—Relation to § 1024.41", true},    // M1: what it opens decides, not what it names
+		{"§ 1024.42\xc2\xa0Another Section", false},  // M5: a no-break space (U+00A0) after the number
+		{"§  1024.42—Another Section", false},        // M6: two White_Space characters after "§"
+		{"Section  1024.42 Another section.", false}, // M6: and after "Section"
+		{"Appendix 1 to Part 1024", true},            // M7: a name that starts with a digit
+		{"§ 10245.1—Another Part", false},            // M16: the part is all that comes before the dot
 	} {
 		if got := parse.EndsComments(tc.text, "1024.41"); got != tc.want {
 			t.Errorf("EndsComments(%q, 1024.41) = %v, want %v", tc.text, got, tc.want)

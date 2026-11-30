@@ -443,12 +443,52 @@ func slicesWithout(s []string, v string) []string {
 	return out
 }
 
-// TestAnAppendixIsReadOnlyAgainstASection: Supplement I's raw XML is no
-// section, so Parse, which reads a section, refuses its root; ParseOn
-// reads it against the section its comments interpret.
-func TestAnAppendixIsReadOnlyAgainstASection(t *testing.T) {
-	if _, err := parse.Parse(readSupp(t)); err == nil || !strings.Contains(err.Error(), `<DIV8 TYPE="SECTION">`) {
-		t.Errorf("Parse = %v; want the root refused", err)
+// TestTheCallerSaysWhichKindIsRead (PR #13's round 3, §1): the caller, not
+// the XML, says whether a section or a slice is read. With no section to
+// interpret only a <DIV8 TYPE="SECTION"> is read, and its tree interprets
+// nothing; with one, only a <DIV9 TYPE="APPENDIX">, and its tree
+// interprets exactly that section. Each root is tried around each kind's
+// content, its N the source's, so nothing but the root can refuse it.
+func TestTheCallerSaysWhichKindIsRead(t *testing.T) {
+	const (
+		sectionBody  = `<HEAD>Head.</HEAD><P>(a) Text.</P>`
+		appendixBody = `<HEAD>Head.</HEAD><HD2>§ 1024.41—Head</HD2><P><I>41(a) Head.</I></P><P>1. Text.</P>`
+	)
+	root := func(name, typ, body string) []byte {
+		return doc("<" + name + ` N="Supplement I to Part 1024" TYPE="` + typ + `">` + body + "</" + name + ">")
+	}
+	on, err := parse.Parse(doc(`<DIV8 N="1024.41" TYPE="SECTION">` + sectionBody + "</DIV8>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []struct {
+		name, root, typ, interprets string
+		on                          *parse.Tree
+	}{
+		{"a section", "DIV8", "SECTION", "", nil},
+		{"a slice", "DIV9", "APPENDIX", "1024.41", on},
+	} {
+		for _, name := range []string{"DIV8", "DIV9"} {
+			for _, typ := range []string{"SECTION", "APPENDIX"} {
+				for content, body := range map[string]string{"a section": sectionBody, "a slice": appendixBody} {
+					tree, err := parse.ParseOn(root(name, typ, body), kind.on)
+					what := fmt.Sprintf("<%s TYPE=%q> holding %s, read as %s", name, typ, content, kind.name)
+					if name != kind.root || typ != kind.typ {
+						want := fmt.Sprintf("parse: line 2, column 1: malformed: the root element is not <%s TYPE=%q>", kind.root, kind.typ)
+						if err == nil || err.Error() != want {
+							t.Errorf("%s: %v, want %s", what, err, want)
+						}
+						continue
+					}
+					if content != kind.name {
+						continue // its own kind's root: the content decides, as elsewhere
+					}
+					if err != nil || tree.Section != "Supplement I to Part 1024" || tree.Interprets != kind.interprets {
+						t.Errorf("%s: %+v, %v; want it read, interpreting %q", what, tree, err, kind.interprets)
+					}
+				}
+			}
+		}
 	}
 }
 
@@ -467,6 +507,8 @@ func TestOpensComments(t *testing.T) {
 		{"§ 1024.410—Other", "1024.41", false},
 		{"§ 1024.41—Loss Mitigation Procedures", "1024.4", false},
 		{"§1024.41—Loss Mitigation Procedures", "1024.41", false},
+		{"§  1024.41—Loss Mitigation Procedures", "1024.41", false},       // two spaces (round 3, §2)
+		{"§ 1024.41\xc2\xa0Loss Mitigation Procedures", "1024.41", false}, // a no-break space (U+00A0) after the number
 		{"41(b) Receipt of a loss mitigation application.", "1024.41", false},
 		{"Appendix MS to Part 1024—Mortgage Servicing Model Forms and Clauses", "1024.41", false},
 	} {

@@ -176,6 +176,68 @@ func TestASliceIsCheckedAgainstTheStoredSection(t *testing.T) {
 	}
 }
 
+// TestASliceInterpretsTheSourcesSection (PR #13's round 3, §1): the one
+// check refuses a slice whose derived tree interprets another section than
+// the source table's, whatever section's check its caller hands it
+// (CheckStoredOn). The constructed appendix holds comments on 1024.30 and
+// on 1024.41, so it builds against either, and the stored files are what
+// it derives against the section handed over, so nothing else refuses. A
+// check with no tree builds a section, which interprets nothing.
+func TestASliceInterpretsTheSourcesSection(t *testing.T) {
+	const cita = `<CITA TYPE="N">[90 FR 20793, May 16, 2025]</CITA>`
+	reg := func(n string) []byte {
+		return []byte(`<DIV8 N="` + n + `" TYPE="SECTION"><HEAD>Head.</HEAD><P>(a) Text.</P>` + cita + `</DIV8>`)
+	}
+	appendix := []byte(`<DIV9 N="Supplement I to Part 1024" TYPE="APPENDIX"><HEAD>Head.</HEAD>` +
+		`<HD2>§ 1024.30—Head</HD2><P><I>30(a) Head.</I></P><P>1. Text on 30.</P>` +
+		`<HD2>§ 1024.41—Head</HD2><P><I>41(a) Head.</I></P><P>1. Text on 41.</P>` + cita + `</DIV9>`)
+	on := func(n string) *anchors.Derived {
+		d, err := anchors.Build(reg(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	for _, tc := range []struct {
+		name, refusal string
+		raw           []byte
+		on            *anchors.Derived
+	}{
+		{"1024.41's check", "", appendix, on("1024.41")},
+		{"1024.30's check", `interprets "1024.30", not "1024.41"`, appendix, on("1024.30")},
+		{"a check with no tree", `interprets "", not "1024.41"`, reg("Supplement I to Part 1024"), &anchors.Derived{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, err := anchors.BuildOn(tc.raw, tc.on.Tree)
+			if err != nil {
+				t.Fatal(err)
+			}
+			root, metaYAML := storedBody(t, dirSupp, rawSupp, tc.raw)
+			m, err := meta.Parse(metaYAML)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.SHA256Text = d.SHA256Text
+			if metaYAML, err = meta.Marshal(m); err != nil {
+				t.Fatal(err)
+			}
+			put(t, root, metaSupp, metaYAML)
+			put(t, root, treeSupp, d.TreeJSON)
+			put(t, root, textSupp, d.TextMD)
+			got, _, err := anchors.CheckStoredOn(root, srcSupp, tc.on, "a test reads only what it derives again")
+			if tc.refusal == "" {
+				if err != nil {
+					t.Errorf("CheckStoredOn = %v, want the slice vouched for", err)
+				}
+				return
+			}
+			if got != nil || !isConflict(err) || !strings.Contains(err.Error(), rawSupp) || !strings.Contains(err.Error(), tc.refusal) {
+				t.Errorf("CheckStoredOn vouches for it: %v, error %v; want a conflict naming %s and %s", got != nil, err, rawSupp, tc.refusal)
+			}
+		})
+	}
+}
+
 // TestALineBreakClosingAHeadingRefuses (PR #13's round 1, §2 and §5): the
 // owner's Q7 call makes layout only a literal LF, and up to 12 spaces,
 // closing one of Supplement I's heading elements. 1024.41's HEAD closed by
