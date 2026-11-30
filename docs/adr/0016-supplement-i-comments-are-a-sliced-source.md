@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-29
-- **Decided by:** the owner, 2026-11-29 about 14:45 CST, in chat (answers to the chief of staff's round-1 questions): (F1) "Everything, incl. govinfo"; (F11) "Only a changed slice (Recommended)"; (F14) "Add a comments: line (Recommended)"; (F4) "41() slice + headings (Recommended)"; the owner, 2026-11-29 about 16:15 CST, in chat (round 2, after phase 0's inspection of the served XML): (F3) "The appendix version (Recommended)"; (F5) "Not anchors (Recommended)"; and the owner, 2026-11-29 about 16:40 CST, in chat (round 3, raised by the implementer before building): (Q7) "Layout, per ADR 0014 (Recommended)". The owner said "Start step 8" in chat on 2026-11-29. Each call is only what its option text says (Options considered, below), and is quoted on this ADR's PR, [#13](https://github.com/Okja-Engineering/reg-corpus/pull/13), in the chief of staff's [calls comment](https://github.com/Okja-Engineering/reg-corpus/pull/13#issuecomment-7264625093). The rest are agents' choices, not the owner's: the chief of staff's rulings (F2, F6, F7, F8, F9, F10, F12, F13, F15, F16, F17, the F4 and F11 details, the acceptance of the implementer's proposed choices, and the rulings on PR #13's round-1, round-2, round-3, round-4 and round-5 reviews), each signed below as the chief of staff's, and the implementer's choices, each marked.
+- **Decided by:** the owner, 2026-11-29 about 14:45 CST, in chat (answers to the chief of staff's round-1 questions): (F1) "Everything, incl. govinfo"; (F11) "Only a changed slice (Recommended)"; (F14) "Add a comments: line (Recommended)"; (F4) "41() slice + headings (Recommended)"; the owner, 2026-11-29 about 16:15 CST, in chat (round 2, after phase 0's inspection of the served XML): (F3) "The appendix version (Recommended)"; (F5) "Not anchors (Recommended)"; and the owner, 2026-11-29 about 16:40 CST, in chat (round 3, raised by the implementer before building): (Q7) "Layout, per ADR 0014 (Recommended)". The owner said "Start step 8" in chat on 2026-11-29. Each call is only what its option text says (Options considered, below), and is quoted on this ADR's PR, [#13](https://github.com/Okja-Engineering/reg-corpus/pull/13), in the chief of staff's [calls comment](https://github.com/Okja-Engineering/reg-corpus/pull/13#issuecomment-7264625093). The rest are agents' choices, not the owner's: the chief of staff's rulings (F2, F6, F7, F8, F9, F10, F12, F13, F15, F16, F17, the F4 and F11 details, the acceptance of the implementer's proposed choices, and the rulings on PR #13's round-1, round-2, round-3, round-4 and round-5 reviews and in round 5's addendum), each signed below as the chief of staff's, and the implementer's choices, each marked.
 
 ## Context
 Plan step 8 read:
@@ -478,8 +478,11 @@ The implementer's choices in round 2:
 - One reader of the section a heading opens, `parse.commentsOn`, serves
   `OpensComments` and `EndsComments`: "§" or "Section", one White_Space
   character, the section in ASCII digits (`<part>.<number>`), then a
-  dash (Pd) or a space, as `OpensComments` has read it since plan step
-  8. So §1's "the dash or the White_Space run" is read in that shape: a
+  dash or a space, as `OpensComments` has read it since plan step 8. A
+  dash is what ADR 0012's rule counts inside a heading: any Unicode dash
+  punctuation (Pd) or the minus sign U+2212 (`isDash`). (Round 5's
+  addendum, item 1, corrects "a dash (Pd)" here.) So §1's "the dash or
+  the White_Space run" is read in that shape: a
   heading of another section followed by anything else (a bare
   "§ 1024.42", or a no-break space after the number) fails rather than
   ending the slice.
@@ -596,9 +599,10 @@ record), at `0574ce6`, where Codex's code review had no findings (its
 security review completed, but its status gives no result either way).
 The confirm found no wrong accept, refusal or output. It reported F1 and
 F2 as real and S1 and S2 as suspected, all four LOW; the chief of staff
-checked each against the code and classified it REAL. No decision,
-message, help text or output changes, and non-test code changes only in
-its comments:
+checked each against the code and classified it REAL. No decision or
+message changes. Before the addendum below, no help text or output
+changes either, and non-test code changes only in its comments; the
+addendum changes two passages of `parse -h`, and no other non-test code:
 - **F1:** the doc of `lookup`'s `Corpus.Anchor` still described `text`
   before plan step 8. Ruled: its whole ordered list is rewritten from the
   code, and every case where `--json` has no `comments` key is given.
@@ -627,6 +631,35 @@ The implementer's choices in round 5:
   choice above now does, and the parse package doc refers to that
   comment rather than listing them again. Round 4's item 6 stays as
   ruled: "one way" is about the messages that use `parser.element`.
+
+The chief of staff's rulings in round 5's addendum (agent, 2026-11-30),
+on the three questions in the round 5 fixer's report, at `b659213`. The
+chief of staff checked each against the code. No accept or refusal
+decision changes, and no non-test code but `parse -h`'s text:
+- **Item 1, which dashes count after the section's number:** the record
+  changes, not the code. `commentsOn` uses `isDash`, which was on main
+  before this PR and is ADR 0012's rule. Row 16 says only "a dash", so it
+  agrees. The round 2 choice above said "(Pd)", which was wrong.
+  `TestOpensComments` and `TestEndsComments` pin U+2212 there; both pass
+  without a code change.
+- **Item 2, comment headings in a cite:** plan step 13's to settle, and
+  not changed here. What `Runs` and `Join` do is under Consequences.
+- **Item 3, two passages of `parse -h`:** the one this PR wrote on what
+  is refused outside the slice left out an XREF, and this PR made the one
+  that gave each node of `tree.json` a `sha256` false. Ruled: both are
+  corrected and pinned in the test of `parse -h`, and the other help
+  texts are checked for the same two statements. None makes either
+  falsely, so none changes.
+- **Item 4:** this record.
+
+The implementer's choices in round 5's addendum:
+- For `tree.json`, `parse -h` says what stage 01 says: each anchor's node
+  has the `sha256`, and a Supplement I comment heading, no anchor, has
+  none.
+- `fetch -h`'s `--verify` step 2 stays. It says the nodes are compared,
+  "each with the same sha256 of its normalized own text", not that each
+  holds one, and `compareTrees` compares a comment heading by that hash
+  too.
 
 ## Spec changes
 - `docs/03-spec.md`:
@@ -807,7 +840,8 @@ The implementer's choices in round 5:
   `internal/ecfr/doc.go` and `internal/lookup/doc.go` what round 3
   changed, as `parse -h` and `text -h` do, and `internal/parse/doc.go`
   and `internal/ecfr/doc.go` what round 4 changed, as `fetch -h` and
-  `meta -h` do. Round 5 corrects all six, and no help text.
+  `meta -h` do. Round 5 corrects all six, and no help text; its
+  addendum corrects `parse -h`, and none of the six.
 - No other lines. The intent says nothing about step 8; AGENTS.md names
   `supplement-i/41/` and stage 01 already, and stays at 99 lines.
 
@@ -893,6 +927,14 @@ The implementer's choices in round 5:
     passes `fetch --verify`).
 - An XREF inside the slice fails `parse`: a pending amendment of 41()'s
   comments is seen, not read past.
+- A known point for plan step 13 to settle (round 5's addendum, item 2):
+  `internal/anchors`' `Runs` and `Join` don't check a node's kind, so a
+  comment heading node passed to them is taken as any node is, and two
+  comments with a comment heading between them aren't consecutive. A
+  heading has no anchor ID, so a caller that resolves a cite's IDs as
+  `text` does (`internal/lookup`'s `find`, which skips headings) never
+  gets one. No command builds a cite yet: outside the tests, only `Join`
+  calls `Runs`, and nothing calls `Join`.
 - The volume of govinfo's edition holding part 1024 is a constant
   (`govinfo.Volume`), not asked: had the 2026 edition put Supplement I in
   another volume, its path would not be found, or its VOL would be
@@ -945,8 +987,12 @@ and "Granularity"; decisions 11, 12, 13, 14, 15 and 16.
     `internal/parse/doc.go`.
   - Review round 5: `277deaf` (test), S2's cases, which pass as
     committed, and the test comments; `49eede9` (comments), the comments
-    of 21 non-test Go files, the six package docs among them; and the
-    record commit that holds this line, round 5 in this ADR.
+    of 21 non-test Go files, the six package docs among them; `b659213`
+    (record), round 5 in this ADR.
+  - Round 5's addendum: `618ad2d` (red), the pins of `parse -h`'s two
+    passages, which fail there, and the U+2212 cases, which pass as
+    committed; `85a4f36` (green), the two passages; and the record commit
+    that holds this line, the addendum in this ADR.
 - Files:
   - Code: `internal/parse/parse.go`, `label.go` and `tree.go`;
     `internal/anchors/anchors.go`, `build.go`, `check.go` and `write.go`;
@@ -971,6 +1017,6 @@ and "Granularity"; decisions 11, 12, 13, 14, 15 and 16.
     `stages/01-fetch-parse/CONTRACT.md`, `stages/04-release/CONTRACT.md`
     (round 1), `docs/adr/README.md`, ADRs 0011, 0013, 0014 and 0015
     (their Amended lines), and the package docs above.
-- ADRs 0011 (the version fields' rule), 0012 (the lead rule), 0013 (own
-  text, the hashes, `text.md`), 0014 (the version, govinfo, the layout
-  rule) and 0015 (`text`).
+- ADRs 0011 (the version fields' rule), 0012 (the lead rule, and which
+  characters are a dash), 0013 (own text, the hashes, `text.md`), 0014
+  (the version, govinfo, the layout rule) and 0015 (`text`).
