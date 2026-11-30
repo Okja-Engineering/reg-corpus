@@ -79,6 +79,29 @@ var sliceFixtures = []struct {
 		parse.Malformed, "", "<HD3>41(g)", "a heading element inside the comments on 1024.41"},
 	{"an HD2 Paragraph 41(g) inside the slice", headingG, "<HD2>Paragraph 41(g).\n</HD2>\n" + headingG,
 		parse.Malformed, "", "<HD2>Paragraph 41(g)", "a heading element inside the comments on 1024.41"},
+	// Round 2, §1: a heading naming the sliced section itself opens no
+	// other section's comments, so it fails rather than ending the slice.
+	{"an HD3 § 1024.41(k)(5) inside the slice", headingG, "<HD3>§ 1024.41(k)(5) continued\n</HD3>\n" + headingG,
+		parse.Malformed, "", "<HD3>§ 1024.41(k)(5)", "a heading element inside the comments on 1024.41"},
+	{"an HD2 Section 1024.41, continued inside the slice", headingG, "<HD2>Section 1024.41, continued\n</HD2>\n" + headingG,
+		parse.Malformed, "", "<HD2>Section 1024.41, continued", "a heading element inside the comments on 1024.41"},
+	{"an HD3 bare § 1024.41 inside the slice", headingG, "<HD3>§ 1024.41\n</HD3>\n" + headingG,
+		parse.Malformed, "", "<HD3>§ 1024.41\n", "a heading element inside the comments on 1024.41"},
+	// Round 2, §3 (X1, X2): near-misses of an opener fail inside the slice.
+	{"an HD2 §1024.42 with no space inside the slice", headingG, "<HD2>§1024.42—Another Section\n</HD2>\n" + headingG,
+		parse.Malformed, "", "<HD2>§1024.42", "a heading element inside the comments on 1024.41"},
+	{"an HD2 Section1024.42 with no space inside the slice", headingG, "<HD2>Section1024.42 Another section.\n</HD2>\n" + headingG,
+		parse.Malformed, "", "<HD2>Section1024.42", "a heading element inside the comments on 1024.41"},
+	{"an HD1 AppendixMS with no space inside the slice", headingG, "<HD1>AppendixMS to Part 1024\n</HD1>\n" + headingG,
+		parse.Malformed, "", "<HD1>AppendixMS", "a heading element inside the comments on 1024.41"},
+	{"an HD3 § 41(g) inside the slice", headingG, "<HD3>§ 41(g)\n</HD3>\n" + headingG,
+		parse.Malformed, "", "<HD3>§ 41(g)", "a heading element inside the comments on 1024.41"},
+	// Round 2, §2: a 41() heading written as a heading element outside the
+	// slice is refused too, after it and before it.
+	{"an HD3 41() heading after Appendix MS opens", appendixMS, appendixMS + "<HD3>41(l) Another paragraph.\n</HD3>\n",
+		parse.Malformed, "", "<HD3>41(l)", "outside the comments on 1024.41"},
+	{"an HD3 Paragraph 41() heading before the slice", intro, intro + "<HD3>Paragraph 41(b)(1).\n</HD3>\n",
+		parse.Malformed, "", "<HD3>Paragraph 41(b)(1)", "outside the comments on 1024.41"},
 	// §1: 41() commentary outside the slice is refused, not ignored.
 	{"a 41() heading after Appendix MS opens", appendixMS, appendixMS + "<P><I>41(l) Another paragraph.</I></P>\n",
 		parse.Malformed, "", "<P><I>41(l)", "outside the comments on 1024.41"},
@@ -171,6 +194,45 @@ func TestSliceEndsWhereOtherCommentsOpen(t *testing.T) {
 				t.Errorf("the slice differs from the stored one")
 			}
 		})
+	}
+}
+
+// TestEndsComments (round 2, §1): a heading element ends the comments on
+// a section only when it opens another section's of the same part, in
+// OpensComments' shape, or an appendix's ("Appendix", White_Space and a
+// name); a heading naming the section itself, a near-miss, or anything
+// else ends nothing.
+func TestEndsComments(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want bool
+	}{
+		{"§ 1024.42—Another Section", true},
+		{"§ 1024.42—Another Section", true},
+		{"Section 1024.5 Coverage of RESPA", true},
+		{"Section 1024.38—General servicing policies, procedures, and requirements.", true},
+		{"Appendix MS to Part 1024—Mortgage Servicing Model Forms and Clauses", true},
+		{"Appendix MS-3—Model Force-Placed Insurance Notice Forms", true},
+		{"§ 1024.41—Loss Mitigation Procedures", false},
+		{"§ 1024.41(k)(5) continued", false},
+		{"Section 1024.41, continued", false},
+		{"§ 1024.41", false},
+		{"§ 1024.42", false},
+		{"§1024.42—Another Section", false},
+		{"Section1024.42 Another section.", false},
+		{"AppendixMS to Part 1024", false},
+		{"Appendix ", false},
+		{"§ 41(g)", false},
+		{"§ 1026.42—Another Part", false},
+		{"Subpart D—Something", false},
+		{"Sec. 1024.42 Something", false},
+		{"§§ 1024.42–1024.43", false},
+		{"Supplement II", false},
+		{"Paragraph 41(g).", false},
+	} {
+		if got := parse.EndsComments(tc.text, "1024.41"); got != tc.want {
+			t.Errorf("EndsComments(%q, 1024.41) = %v, want %v", tc.text, got, tc.want)
+		}
 	}
 }
 

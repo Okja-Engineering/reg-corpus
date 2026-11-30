@@ -141,9 +141,11 @@ func TestReadCommentsRefusesWhatIsNotSupplementI(t *testing.T) {
 
 // TestReadCommentsSlicesAsParseDoes (PR #13's round 1, §1): govinfo's
 // slice ends where eCFR's does, at the next HD that opens another
-// section's or appendix's comments (parse.OpensOther), and fails closed
-// as parse does: an HD inside it that opens none is refused, as is a
-// comment heading on 41() outside it (parse.CommentHeading).
+// section's or appendix's comments (parse.EndsComments), and fails closed
+// as parse does: an HD inside it that opens none, a heading naming
+// 1024.41 itself among them (round 2, §1), is refused, as is a comment
+// heading on 41() outside it, in a <P> or an HD (parse.CommentHeading;
+// round 2, §2).
 func TestReadCommentsSlicesAsParseDoes(t *testing.T) {
 	ok := string(read(t, granuleSupp))
 	const appendixMS = `<HD SOURCE="HD1">Appendix MS to Part 1024—Mortgage Servicing Model Forms and Clauses</HD>`
@@ -160,6 +162,25 @@ func TestReadCommentsSlicesAsParseDoes(t *testing.T) {
 		{"a 41() heading after it", appendixMS, appendixMS + "\n" + `<P><E T="03">41(l) Another paragraph.</E></P>`, 0,
 			`a comment heading on 1024.41 outside its comments: "41(l) Another paragraph."`},
 		{"a Paragraph 41() heading before it", intro, intro + "\n" + `<P><E T="03">Paragraph 41(b)(1).</E></P>`, 0,
+			`a comment heading on 1024.41 outside its comments: "Paragraph 41(b)(1)."`},
+		// Round 2, §1: a heading naming 1024.41 itself ends nothing.
+		{"an HD § 1024.41(k)(5) inside it", appendixMS, `<HD SOURCE="HD3">§ 1024.41(k)(5) continued</HD>` + "\n" + appendixMS, 0,
+			`an HD inside the comments on 1024.41, "§ 1024.41(k)(5) continued", opens no other`},
+		{"an HD Section 1024.41, continued inside it", appendixMS, `<HD SOURCE="HD2">Section 1024.41, continued</HD>` + "\n" + appendixMS, 0,
+			`an HD inside the comments on 1024.41, "Section 1024.41, continued", opens no other`},
+		{"an HD bare § 1024.41 inside it", appendixMS, `<HD SOURCE="HD3">§ 1024.41</HD>` + "\n" + appendixMS, 0,
+			`an HD inside the comments on 1024.41, "§ 1024.41", opens no other`},
+		// Round 2, §3 (X1, X2): near-misses of an opener.
+		{"an HD §1024.42 inside it", appendixMS, `<HD SOURCE="HD2">§1024.42—Another Section</HD>` + "\n" + appendixMS, 0,
+			`an HD inside the comments on 1024.41, "§1024.42—Another Section", opens no other`},
+		{"an HD AppendixMS inside it", appendixMS, `<HD SOURCE="HD1">AppendixMS to Part 1024</HD>` + "\n" + appendixMS, 0,
+			`an HD inside the comments on 1024.41, "AppendixMS to Part 1024", opens no other`},
+		{"an HD § 41(g) inside it", appendixMS, `<HD SOURCE="HD3">§ 41(g)</HD>` + "\n" + appendixMS, 0,
+			`an HD inside the comments on 1024.41, "§ 41(g)", opens no other`},
+		// Round 2, §2: a 41() heading as an HD outside it, after and before.
+		{"an HD 41() heading after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD3">41(l) Another paragraph.</HD>`, 0,
+			`a comment heading on 1024.41 outside its comments: "41(l) Another paragraph."`},
+		{"an HD Paragraph 41() heading before it", intro, intro + "\n" + `<HD SOURCE="HD3">Paragraph 41(b)(1).</HD>`, 0,
 			`a comment heading on 1024.41 outside its comments: "Paragraph 41(b)(1)."`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

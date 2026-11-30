@@ -253,6 +253,28 @@ func TestLatestAsksForNoSliceAfterUpToDateAsOf(t *testing.T) {
 	}
 }
 
+// TestLatestChecksASliceDatedUpToDateAsOf (PR #13's round 2, §3, X9): the
+// bound excludes only dates after the one title 12 is up to date as of, so
+// a newer Supplement I version dated that very day (2026-11-19 in the
+// fake) has its slice fetched and checked, and one that hashes to the
+// stored sha256_text is information, exit 0.
+func TestLatestChecksASliceDatedUpToDateAsOf(t *testing.T) {
+	const day = "2026-11-19"
+	raw := string(repoFile(t, rawPath("supplement-i/41")))
+	f, c := suppFake(t)
+	f.set(versionsURI("supplement-i/41"), reply{body: newerSuppAt(day, false)})
+	f.set(xmlURI(day, "supplement-i/41"), reply{body: strings.Replace(raw, "Coverage of RESPA", "Coverage of RESPA.", 1)})
+	root, _ := suppRoot(t, &meta.NullDate{Date: "2026-11-29", Valid: true})
+	code, stdout, stderr := latestAt(t, root, c, "supplement-i/41")
+	want := "supplement-i/41: information: the comments on 1024.41 at " + day + " hash to the stored sha256_text " + textSupp + "\n"
+	if code != 0 || stderr != "" || !strings.Contains(stdout, want) {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, stdout, stderr, want)
+	}
+	if !asked(f, apiPath+"/full/"+day+"/") {
+		t.Errorf("the slice dated eCFR's up-to-date date was not asked for")
+	}
+}
+
 // TestLatestFetchesNoXMLWithoutANewerSlice: with eCFR's latest the stored
 // version, --latest asks the version list only, Supplement I's too, and
 // with a section's newer version, it asks no XML: only a slice of
