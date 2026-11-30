@@ -24,7 +24,7 @@
 // three refuse the same malformed XML and can't drift apart. What it refuses
 // fails as Malformed with its message: XML that is not well-formed, an XML
 // declaration that breaks its grammar, a duplicate attribute on any element
-// (the DIV8's too), text or a second element outside the root, and a
+// (the root's too), text or a second element outside the root, and a
 // declaration such as <!DOCTYPE>; such text, declaration or PI is named as
 // written, quoted. Parse's own rules above then apply. It lives
 // here because fetch may import parse but parse must not import internal/ecfr,
@@ -108,11 +108,16 @@
 //     the start of what is wrong: the element or token (an element's start
 //     tag for an attribute it may not carry, an empty <I>'s start tag), the
 //     character reference to a surrogate, the first byte of stray text that
-//     is not whitespace (outside the section, as written: the "&" of a
-//     character reference), the <DIV8> tag for a missing N, HEAD or P, the
-//     end of the file for no root element, and for XML that is not
-//     well-formed, the start of the token the decoder was reading (e.g. the
-//     text that holds a bad entity), or the end of a truncated file.
+//     is not whitespace (outside the root, as written: the "&" of a
+//     character reference), the root's start tag (<DIV8>, or an appendix's
+//     <DIV9>) for a missing N or HEAD, a section with no P, or an appendix
+//     with no heading that opens the comments, the end of the file for no
+//     root element, and for XML that is not well-formed, the start of the
+//     token the decoder was reading (e.g. the text that holds a bad
+//     entity), or the end of a truncated file. Parse's own messages about
+//     what is before, directly in or after the root, or what it lacks,
+//     call it "the section element" or "the appendix element", by the kind
+//     read (PR #13's round 4, N5).
 //   - Deterministic: the same bytes give the same tree.
 //
 // The tree (tree.go): a Tree is the section, holding the DIV8's N attribute,

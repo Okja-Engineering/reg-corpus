@@ -91,6 +91,18 @@ func paths(nodes []*Node, out []string) []string {
 // caller gave the section it interprets (ParseOn). The XML never decides.
 func (p *parser) appendix() bool { return p.on != nil }
 
+// element is how the reader's messages name the root element, whether what
+// is wrong is before, in or after it: by the kind the caller reads
+// (appendix), never by what the XML holds (PR #13's round 4, N5). Only the
+// message that refuses the root for its name or TYPE gives a start tag
+// instead, the one wanted (root).
+func (p *parser) element() string {
+	if p.appendix() {
+		return "the appendix element"
+	}
+	return "the section element"
+}
+
 // next returns the next token and the byte offset where it starts. Tokens
 // are contiguous, so a token starts where the one before it ended. WellFormed
 // has passed the same bytes, so the decoder fails here only at the end.
@@ -210,17 +222,16 @@ func what(tok xml.Token) string {
 	return "processing instruction"
 }
 
-// section reads the one DIV8: a HEAD, the P elements, then at most one CITA.
-// It returns the P elements' content.
+// section reads the root (root) and what it holds: a HEAD, the P elements
+// (in an appendix, heading elements and XREFs among them), then at most
+// one CITA. It returns the P elements' content, an appendix's only those
+// in its slice (slice).
 func (p *parser) section() ([]*para, error) {
 	start, err := p.root()
 	if err != nil {
 		return nil, err
 	}
-	element := "the section element"
-	if p.appendix() {
-		element = "the appendix element"
-	}
+	element := p.element()
 	var blocks []block
 	var head, cita bool
 	for {
@@ -494,6 +505,7 @@ func closingLayout(s, written string) string {
 // XML declaration, which WellFormed has allowed only at the very start; and
 // a byte-order mark, which WellFormed allows, is text here.
 func (p *parser) root() (int, error) {
+	element := p.element()
 	for {
 		tok, off, err := p.next()
 		if err != nil {
@@ -502,17 +514,17 @@ func (p *parser) root() (int, error) {
 		switch t := tok.(type) {
 		case xml.ProcInst:
 			if t.Target != "xml" {
-				return 0, p.fail(off, Malformed, "", "unexpected "+what(tok)+" before the section element")
+				return 0, p.fail(off, Malformed, "", "unexpected "+what(tok)+" before "+element)
 			}
 		case xml.CharData:
-			if err := p.space(t, off, "text outside the section element"); err != nil {
+			if err := p.space(t, off, "text outside "+element); err != nil {
 				return 0, err
 			}
 		case xml.StartElement:
 			p.tree = &Tree{Section: attr(t, "N")}
-			name, typ, element := "DIV8", "SECTION", "the section element"
+			name, typ := "DIV8", "SECTION"
 			if p.appendix() {
-				name, typ, element = "DIV9", "APPENDIX", "the appendix element"
+				name, typ = "DIV9", "APPENDIX"
 				p.tree.Interprets = p.on.Section
 			}
 			if t.Name.Local != name || attr(t, "TYPE") != typ {
@@ -523,12 +535,12 @@ func (p *parser) root() (int, error) {
 			}
 			return off, nil
 		default:
-			return 0, p.fail(off, Malformed, "", "unexpected "+what(tok)+" before the section element")
+			return 0, p.fail(off, Malformed, "", "unexpected "+what(tok)+" before "+element)
 		}
 	}
 }
 
-// end checks that nothing but text follows the section element: no comment
+// end checks that nothing but text follows the root element: no comment
 // or processing instruction. WellFormed has checked the text is XML
 // whitespace, as written, and that no element follows, so next() fails here
 // only at the end: what else it refuses (CDATA, an element, a reference to a
@@ -543,7 +555,7 @@ func (p *parser) end() error {
 			return err
 		}
 		if _, ok := tok.(xml.CharData); !ok {
-			return p.fail(off, Malformed, "", "content after the section element")
+			return p.fail(off, Malformed, "", "content after "+p.element())
 		}
 	}
 }

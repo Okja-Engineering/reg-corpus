@@ -18,11 +18,12 @@ const metaUsage = `usage: regcorpus meta set <section> version_effective_date YY
 
 Sets one of plan step 3's two fields in a stored source's meta.yaml,
 sources/ecfr/title-12/<section>/meta.yaml, run from the corpus root (R1).
-<section> is 1024.41, 1024.30 or 1024.31. meta.yaml is rewritten through
-internal/meta and internal/l0, under the source's lock: the field named is
-set and every other field is kept as it is. Setting the value a field
-already has is a no-op. Every other field is written by the command that
-computes it (fetch, and the commands of later plan steps), never by meta set.
+<section> is 1024.41, supplement-i/41, 1024.30 or 1024.31. meta.yaml is
+rewritten through internal/meta and internal/l0, under the source's lock:
+the field named is set and every other field is kept as it is. Setting
+the value a field already has is a no-op. Every other field is written by
+the command that computes it (fetch, and the commands of later plan
+steps), never by meta set.
 
 Before setting either field, meta set checks what is stored, as fetch does:
 meta.yaml is in the spec's schema and names the section as the source table

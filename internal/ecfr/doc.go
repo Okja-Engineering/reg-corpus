@@ -24,16 +24,19 @@
 // XML as text does (anchors.Check, below).
 //
 // Built (plan step 2): `regcorpus fetch [--date YYYY-MM-DD] [section ...]`
-// for 1024.41, 1024.30 and 1024.31 (sources.go holds the fixed source table).
+// for 1024.41, 1024.30 and 1024.31, and since plan step 8 supplement-i/41
+// (sources.go holds the fixed source table).
 //   - The client (client.go) asks the versioner API (DefaultBaseURL) for a
-//     section's version list, title 12's "up to date as of" date
+//     source's version list, title 12's "up to date as of" date
 //     (titles.json, refused unless it says eCFR is not mid-import) and the
 //     full XML at a date. It sends Accept-Encoding: gzip and a generic
 //     User-Agent, follows redirects only within the origin asked, decides on
 //     the status before reading, caps what it reads, decodes gzip itself, and
 //     returns the body exactly as served, after checking it is valid UTF-8 and
-//     one XML document whose root element is the source's
-//     (<DIV8 TYPE="SECTION" N="<section>">). document() checks the form with
+//     one XML document whose root element is the source's (Source.root:
+//     <DIV8 TYPE="SECTION" N="<section>"> for a section, <DIV9
+//     TYPE="APPENDIX" N="Supplement I to Part 1024"> for
+//     supplement-i/41). document() checks the form with
 //     parse.WellFormed, the one well-formedness check, which Parse also runs
 //     first and meta set runs on the raw XML it reads citations from
 //     (WellFormed's doc says what it checks), and the root element itself.
