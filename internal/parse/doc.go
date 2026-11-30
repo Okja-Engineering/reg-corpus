@@ -156,17 +156,21 @@
 //     comments on on's section (OpensComments: "§" or "Section", one
 //     White_Space character, the section, then a dash or a space), and
 //     they run to the next heading element that opens another section's or
-//     appendix's comments (EndsComments: "§" or "Section", a White_Space
-//     run and the part, "1024.", or "Appendix" and a White_Space run, as
-//     decision 13 normalizes it) or to the appendix's end. Each of these
-//     fails as Malformed, with its location: a heading element inside the
-//     slice that opens no other comments; an XREF inside it; a second
-//     opening heading, or none; a slice with no <P>; and a <P> outside the
-//     slice, before or after it, that has a comment heading's form
-//     (CommentHeading, the one test headingLead makes too). So every
-//     comment on on's section is read or refused, none dropped unread (PR
-//     #13's round 1, §1, which amends the chief of staff's F2: "to the next
-//     HD of any level"). internal/govinfo's ReadComments slices by the same
+//     appendix's comments (EndsComments: another section of the part,
+//     "1024.", in OpensComments' shape, read by the one commentsOn, or
+//     "Appendix", a White_Space run and a name) or to the appendix's end.
+//     Each of these fails as Malformed, with its location: a heading
+//     element inside the slice that opens no other comments, one naming
+//     on's section among them ("§ 1024.41(k)(5) continued"); an XREF inside
+//     it; a second opening heading, or none; a slice with no <P>; and a
+//     <P> or heading element outside the slice, before or after it, whose
+//     text has a comment heading's form (CommentHeading, the one test
+//     headingLead makes too). So every comment on on's section is read or
+//     refused, none dropped unread (PR #13's round 1, §1, which amends the
+//     chief of staff's F2: "to the next HD of any level"; round 2, §1 and
+//     §2), and a heading that would follow them and opens neither
+//     ("Subpart D—…", "Supplement II") refuses the source until a ruling
+//     (round 2, §4). internal/govinfo's ReadComments slices by the same
 //     two predicates. The tree's Section is the appendix's N, its
 //     Interprets on's section, its Heading the opening heading's text, its
 //     HeadingFrom that element and its line (for a message; not in
@@ -197,10 +201,9 @@
 //     at the start of its <P>, opening its <I>, whose rest is its heading
 //     (italicHeading); a sub-item may follow a comment's heading, or its
 //     number and the one space after it ("4. i. Although"; round 1, §3), in
-//     one <P>.
-//     Comments count from 1 under each heading, sub-items from i under each
-//     comment, by one (else Skipped, Repeated or OutOfOrder, as a label of
-//     the regulation's fails); a comment before any heading
+//     one <P>. Comments count from 1 under each heading, sub-items from i
+//     under each comment, by one (else Skipped, Repeated or OutOfOrder, as
+//     a label of the regulation's fails); a comment before any heading
 //     fails as Unplaceable. A comment's path is its heading's path, Interp
 //     ("interp") and its number; a sub-item's that and its numeral.
 //   - The levels (levels): one scheme per source, the regulation's five or

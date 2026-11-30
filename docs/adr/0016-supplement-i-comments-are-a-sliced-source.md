@@ -162,7 +162,9 @@ round 3. Every question and every option offered, quoted as offered:
 
 The draft mandate's other forks were ruled by the chief of staff without
 the owner; the rulings are below, each with the options it chose among.
-F6–F9, F13 and F15–F17 were drafted as the chief of staff's. F2, F10 and
+F7–F9, F13, F15 and F17 were drafted as the chief of staff's; F6 as
+settled by the spec for comments (its Definitions' one example) and the
+chief of staff's for sub-items; F16 as settled by the spec (R1a). F2, F10 and
 F12 were drafted as the owner's ("OWNER, light"; "OWNER, only if phase 0
 finds any"; "OWNER; tied to F1") and ruled by the chief of staff after
 phase 0, which showed that F2's option B fails on the served file and
@@ -195,7 +197,8 @@ The owner decided, each call only what its option text says:
    resolves to, with its comments as its children, and no ID or `sha256`
    of its own; it still counts in `text.md` and `sha256_text`. (That the
    node holds the path of the paragraph it names, with kind `heading`, is
-   the implementer's, below.)
+   the implementer's: row 16, under Spec changes, states the path, and
+   the accepted choices below the kind.)
 7. (Q7) The newline that closes an eCFR heading element of Supplement I
    (the question asked of these alone) is layout, under ADR 0014's rule:
    LF plus up to 12 spaces. The raw XML stays byte for byte. This amends
@@ -275,8 +278,10 @@ The chief of staff's rulings (agent), after phase 0:
 - **F16, overrides.** None expected; a source defect stops work and goes
   to the owner. None was found.
 - **F17, paperwork.** This ADR records the calls and rulings with every
-  option quoted, and the amendments ADR 0009 requires close the four
-  "open until plan step 8" clauses.
+  option quoted, and the amendments ADR 0009 requires close the five
+  "open until plan step 8" clauses: the spec's rows 11 and 13, its
+  Definitions' Normalized text and its L0 `meta.yaml` comment, and stage
+  01's Federal Register input (the draft counted the spec's four).
 - **The F4 detail.** `sha256_text` is computed on the joined slice under
   decision 13 (whitespace runs collapse to one space). Amended by the
   owner's Q7 call for the closing newline.
@@ -345,7 +350,7 @@ What was built (plan step 8):
   the one heading element that opens 1024.41's comments
   (`OpensComments`: "§" or "Section", one White_Space character, the
   section, then a dash or a space) and slices to the next that opens
-  other comments, or the appendix's end (round 1, §1); places headings
+  other comments, or the appendix's end (rounds 1 and 2, §1); places headings
   against 1024.41's stored tree and comments and sub-items under them;
   fails with the XML location.
 - `internal/anchors`: `BuildOn` hashes each comment and sub-item and no
@@ -376,7 +381,9 @@ reviews found none), each fixed at its root, test first:
   or "Appendix ". The appendix's end ends it too. A heading element
   inside the slice that opens none fails `parse`, with its location, and
   a `<P>` after the slice in a 41() heading's form fails too. govinfo's
-  slice uses the same rule, one predicate.
+  slice uses the same rule, one predicate. Amended by the round-2
+  rulings, §1 and §2, below: only another section's heading ends it, and
+  a heading element outside it in that form fails too.
 - **§2, heading layout within Q7.** Q7 was asked of Supplement I's
   heading elements only: `closingLayout` applies to them and never to a
   section's HEAD, so a 1024.41 HEAD that holds a line break refuses the
@@ -388,7 +395,8 @@ reviews found none), each fixed at its root, test first:
   does right after its italic heading. The served file has no such form,
   so the stored output is unchanged.
 - **§4.** Every rule is pinned by a fixture that a code mutant of it
-  fails.
+  fails, but §9's: its one check of 1024.41 a call is measured
+  (Consequences), not pinned by a failing test.
 - **§5.** A refusal of the slice's opening heading names that element
   and its line, as `parse`'s errors do.
 - **§6, the `comments:` line.** Amending the implementer's accepted
@@ -431,13 +439,64 @@ The implementer's choices in round 1:
 - `newer` takes the date eCFR is up to date as of, from the `titles.json`
   every fetch reads first, as `latest()` has it.
 
+The chief of staff's rulings on PR #13's round-2 review (agent,
+2026-11-29), reconciled from the code and record confirms of round 1 at
+`a621438` (Codex's review found none), each fixed at its root, test
+first:
+- **§1, only another section's or appendix's comments end the slice.**
+  Round 1's §1 said "opens another section's or appendix's commentary",
+  and the code must say the same: a section heading ends the slice only
+  in `OpensComments`' shape, the part, a section number other than the
+  sliced section's, then the dash or the White_Space run; an appendix
+  heading only as "Appendix " followed by a name. Any other heading
+  element inside the slice fails, every heading naming 1024.41 among them
+  ("§ 1024.41(k)(5) continued", "Section 1024.41, continued", a bare
+  "§ 1024.41"), each of which round 1 let end the slice, dropping the
+  comments after it, in `parse` and govinfo alike.
+- **§2, any block outside the slice.** The refusal of a 41() comment
+  heading's form outside the slice applies to heading elements (HD1, HD2,
+  HD3) as well as `<P>`, before the slice and after it, in both readers:
+  the appendix writes comment headings as HD2 and HD3 elsewhere ("17(k)",
+  "Paragraph 5(c)(1).").
+- **§3, the near-misses pinned.** "§1024.42", "Section1024.42" and
+  "AppendixMS" inside the slice fail, as does an HD reading "§ 41(g)";
+  `--latest`, given a latest version dated exactly the date eCFR is up to
+  date as of, fetches it and, when its slice hashes to the stored
+  `sha256_text`, exits 0.
+- **§4, recorded, not changed.** A heading after the 41() comments that
+  opens neither another section's nor an appendix's comments refuses the
+  whole source until a ruling, by design (Consequences).
+- **§5, the record.** The help texts, the package docs, stage 01, the
+  Amended lines and this ADR say what rounds 1 and 2 decided.
+- **The implementer's departure, accepted.** The implementer's round-1
+  refusal of a block in a 41() comment heading's form *before* the slice
+  as well as after it, wider than round 1's §1, which named only after,
+  stands: it fails closed, and the code confirm found it refuses no
+  legitimate text in the served appendix.
+
+The implementer's choices in round 2:
+- One reader of the section a heading opens, `parse.commentsOn`, serves
+  `OpensComments` and `EndsComments`: "§" or "Section", one White_Space
+  character, the section in ASCII digits (`<part>.<number>`), then a
+  dash (Pd) or a space, as `OpensComments` has read it since plan step
+  8. So §1's "the dash or the White_Space run" is read in that shape: a
+  heading of another section followed by anything else (a bare
+  "§ 1024.42", or a no-break space after the number) fails rather than
+  ending the slice.
+- An appendix's name is what follows "Appendix" and a White_Space run,
+  and starts with a letter or a digit.
+- `parse -h`, `fetch -h` and `parse.Tree`'s doc say where the slice ends
+  and what is refused, and `parse -h` that only a literal LF closing one
+  of Supplement I's heading elements is layout; its test pins the new
+  words.
+
 ## Spec changes
 - `docs/03-spec.md`:
   - Decisions-table row 16 is added, this line exactly (its link is
     relative to `docs/`):
 
     ```
-    | 16 | How is Supplement I's 41() slice stored, parsed, hashed, versioned and verified, and how does `text` reach its comments? | Supplement I to Part 1024 is one source, `supplement-i/41` (`cfr: "12 CFR Part 1024, Supplement I, Section 1024.41"`, `tier: regulator_interpretation`, `role: inventoried`), fetched whole as eCFR's appendix (`<DIV9 TYPE="APPENDIX">`): its raw XML is the whole appendix, whose form is checked, and its derived files are the slice from the heading element (HD1, HD2 or HD3) that opens the comments on 1024.41 to the next heading element that opens another section's or appendix's comments (after decision 13's normalization it starts "§ 1024.", "Section 1024." or "Appendix ") or the appendix's end, with no XREF and no other heading element inside it, and a `<P>` outside it in a comment heading's form fails, so no comment on 1024.41 is dropped unread. One parser reads it: a comment heading ("41(b)(2)(i) Requirements." or "Paragraph 41(b)(2)(i)(B).", one `<I>` holding the whole `<P>`) must name exactly one paragraph of 1024.41's stored tree, checked as `text` checks it, each after the last in that tree's document order (any paragraph may have none; a repeat, a step back, a range or a second paragraph fails); comments ("1.") and sub-items ("i.") count by decision 12's lead rule, read as written (a sub-item may follow a comment's number or its italic heading), numbered from 1 under each heading and from i under each comment. A heading is a node of `tree.json` with the path of the paragraph it names and no anchor ID or `sha256` of its own; a comment's anchor ID is that paragraph's, `interp` and its number (`1024-41-b-2-i-interp-1`), and a sub-item's adds its lowercase roman numeral (`1024-41-b-interp-1-ii`). `sha256_text` covers the opening heading, one space and every heading's and comment's own text joined as decision 13 joins them, normalized as one string, and not the appendix's title, its citation note or other sections' comments. The LF and up to 12 spaces that close one of Supplement I's heading elements, written as themselves with nothing after them, are layout and are deleted, as decision 14 deletes govinfo's; a CR is not layout, a section's heading has none, and the raw XML stays as served. `version_effective_date` and `version_fr_citations` describe the stored appendix version, by decision 11's rule through the appendix's citation note. `fetch --verify` checks the slice as decision 14 checks a section, its govinfo half reading the 2026 edition's granule of Supplement I by its package path (volume 8, checked; the link service has none for an appendix), sliced alike. `fetch --latest` fetches a newer appendix version that removed nothing and is dated no later than the date eCFR is up to date as of (a later one exits 1, unfetched), and builds its slice: a `sha256_text` other than the stored one, or XML that doesn't build, exits 1, and the stored one is information only, each line about it marked so; no tree is compared, so a version with the stored text and another tree passes `--latest` and fails `--verify`. `regcorpus text` resolves comment anchors, and a regulation anchor of a section whose comments the corpus keeps (1024.41) also prints a `comments:` line with the IDs of the comments on it, or `none`, never their text (`comments` in `--json`), and one of any other section no such line or key (the owner's calls: everything incl. govinfo, the version fields of the appendix version, the heading and comment headings in `sha256_text`, headings not anchors, only a changed slice failing `--latest`, the comments line, and the closing line break of Supplement I's heading elements as layout; the slice's bounds and its failing closed, the ID form, the heading rules, what headings resolve against, the lead rule, the identity, govinfo's granule, where layout stops (no CR, no section heading), `--latest`'s date bound and wording, and where the comments line is printed: the chief of staff's rulings; a heading's node and its form (one `<I>` holding the whole `<P>`), layout only as written, and the volume pinned and checked: the implementer's choices). [ADR 0016](adr/0016-supplement-i-comments-are-a-sliced-source.md) |
+    | 16 | How is Supplement I's 41() slice stored, parsed, hashed, versioned and verified, and how does `text` reach its comments? | Supplement I to Part 1024 is one source, `supplement-i/41` (`cfr: "12 CFR Part 1024, Supplement I, Section 1024.41"`, `tier: regulator_interpretation`, `role: inventoried`), fetched whole as eCFR's appendix (`<DIV9 TYPE="APPENDIX">`): its raw XML is the whole appendix, whose form is checked, and its derived files are the slice from the heading element (HD1, HD2 or HD3) that opens the comments on 1024.41 to the next heading element that opens another section's or appendix's comments ("§" or "Section", one White_Space character, a section of part 1024 other than 1024.41, then a dash or a space, or "Appendix", White_Space and a name) or the appendix's end, with no XREF and no other heading element inside it, one naming 1024.41 among them, and any block outside it, before or after, whose text starts as a comment heading's does ("41(" or "Paragraph 41(") fails, so no comment on 1024.41 is dropped unread. One parser reads it: a comment heading ("41(b)(2)(i) Requirements." or "Paragraph 41(b)(2)(i)(B).", one `<I>` holding the whole `<P>`) must name exactly one paragraph of 1024.41's stored tree, checked as `text` checks it, each after the last in that tree's document order (any paragraph may have none; a repeat, a step back, a range or a second paragraph fails); comments ("1.") and sub-items ("i.") count by decision 12's lead rule, read as written (a sub-item may follow a comment's number or its italic heading), numbered from 1 under each heading and from i under each comment. A heading is a node of `tree.json` with the path of the paragraph it names and no anchor ID or `sha256` of its own; a comment's anchor ID is that paragraph's, `interp` and its number (`1024-41-b-2-i-interp-1`), and a sub-item's adds its lowercase roman numeral (`1024-41-b-interp-1-ii`). `sha256_text` covers the opening heading, one space and every heading's and comment's own text joined as decision 13 joins them, normalized as one string, and not the appendix's title, its citation note or other sections' comments. The LF and up to 12 spaces that close one of Supplement I's heading elements, written as themselves with nothing after them, are layout and are deleted, as decision 14 deletes govinfo's; a CR is not layout, a section's heading has none, and the raw XML stays as served. `version_effective_date` and `version_fr_citations` describe the stored appendix version, by decision 11's rule through the appendix's citation note. `fetch --verify` checks the slice as decision 14 checks a section, its govinfo half reading the 2026 edition's granule of Supplement I by its package path (volume 8, checked; the link service has none for an appendix), sliced alike. `fetch --latest` fetches a newer appendix version that removed nothing and is dated no later than the date eCFR is up to date as of (a later one exits 1, unfetched), and builds its slice: a `sha256_text` other than the stored one, or XML that doesn't build, exits 1, and the stored one is information only, each line about it marked so; no tree is compared, so a version with the stored text and another tree passes `--latest` and fails `--verify`. `regcorpus text` resolves comment anchors, and a regulation anchor of a section whose comments the corpus keeps (1024.41) also prints a `comments:` line with the IDs of the comments on it, or `none`, never their text (`comments` in `--json`), and one of any other section no such line or key (the owner's calls: everything incl. govinfo, the version fields of the appendix version, the heading and comment headings in `sha256_text`, headings not anchors, only a changed slice failing `--latest`, the comments line, and the closing line break of Supplement I's heading elements as layout; the slice's bounds and its failing closed, the ID form, the heading rules, what headings resolve against, the lead rule, the identity, govinfo's granule, where layout stops (no CR, no section heading), `--latest`'s date bound and wording, and where the comments line is printed: the chief of staff's rulings; a heading's node and its form (one `<I>` holding the whole `<P>`), layout only as written, the volume pinned and checked, no citation note in the slice, the `comments` key, and a block in a comment heading's form refused before the slice too (accepted by the chief of staff): the implementer's choices). [ADR 0016](adr/0016-supplement-i-comments-are-a-sliced-source.md) |
     ```
   - Decisions-table row 11, its answer: "… Supplement I is open until
     plan step 8." → "… For Supplement I's 41() slice, both fields
@@ -569,16 +628,20 @@ The implementer's choices in round 1:
     plan step 8's. Save the output." → "1024.41 and Supplement I today:
     1024.30 and 1024.31 are refused, exit 1, until\n  plan step 9 (ADR
     0016). Save the output."
+  - Check that ends it, `fetch --verify`: "node's `sha256`) and" →
+    "node's `sha256`, a Supplement I comment heading's computed from its
+    own text;\n  ADR 0016) and".
   - Check that ends it, `make test`: "and `sha256_text` are what
     `regcorpus parse` makes from its raw XML." → "and `sha256_text` are
-    what `regcorpus parse` makes from its raw XML; from plan step 8,\n
-    Supplement I's too."
+    what `regcorpus parse` makes from its raw XML; from plan step
+    8,\n  Supplement I's too."
   - Check that ends it, `fetch --latest`: "information only. From plan
     step 8 it also means the fresh Supplement I 41()\n  slice hash equals
     the stored one." → "information only. For Supplement I, a newer
     version is fetched and its\n  41() slice decides: one whose hash
     differs from the stored one, or that doesn't build,\n  exits 1, and
-    the same slice is information only (ADR 0016)."
+    the same slice is information only; one dated after the date eCFR is
+    up\n  to date as of is not fetched and exits 1 (ADR 0016)."
 - `stages/04-release/CONTRACT.md`, Check that ends it, step 1 (`\n` as
   above): "or a removed latest version exits 1) and the Supplement I 41()
   slice is\n   unchanged." → "or a removed latest version exits 1), but
@@ -588,15 +651,17 @@ The implementer's choices in round 1:
   the date eCFR is up to date as of, exits 1 (spec\n   decision 16)."
 - `docs/adr/README.md`, the index, gains the line "| [0016](0016-supplement-i-comments-are-a-sliced-source.md) | Supplement I's 41() comments are one sliced source; their headings resolve against 1024.41 and are not anchors | Accepted |".
 - Amended lines, each added to the header, below any there:
-  - ADR 0011: "- **Amended:** 2026-11-29 by ADR 0016. The Decision's \"The owner made no call for Supplement I: its two fields are open until plan step 8\", the Consequences' \"Supplement I (plan step 8) will need the owner's call for its two fields\", and its Spec changes' \"Supplement I is open until plan step 8\" (row 11), \"Supplement I: open until plan step 8\" (L0 `meta.yaml`) and \"Supplement I's two fields are open until plan step 8\" (stage 01) describe the fields before plan step 8: the owner's F3 call there, \"The appendix version (Recommended)\", applies this ADR's rule unchanged to Supplement I's stored appendix version, through the appendix's citation note: 2025-07-15 and `[\"90 FR 20793\"]`."
-  - ADR 0013: "- **Amended:** 2026-11-29 by ADR 0016. The Decision's \"A section heading, a node's own text or a citation note (past one LF ending it) that holds a line break … refuses the source (exit 1), rather than being rewritten\" describes `parse` before plan step 8: since then the one LF and up to 12 spaces after it, written as themselves, that close one of Supplement I's heading elements (HD1, HD2 or HD3) with nothing after them are layout and are deleted (the owner's Q7 call, \"Layout, per ADR 0014 (Recommended)\", asked of those elements alone); a section's HEAD has none, and any other line break, a CR among them, is still refused (the chief of staff's round-1 ruling on PR #13, §2). F6's \"Supplement I has no raw XML yet (step 8)\" describes the corpus before plan step 8, which stores it. Its Spec changes' \"For the Supplement I 41() slice, what `sha256_text` covers is open until plan step 8\" is closed by the owner's F4 call there."
-  - ADR 0014: "- **Amended:** 2026-11-29 by ADR 0016. The Decision's \"`fetch --latest` stays date-only, as R1b reads\" and F7's \"When eCFR lists a newer version, `fetch --latest` exits 1\" describe the sections: since plan step 8, for Supplement I's 41() slice, `--latest` fetches a newer appendix version that removed nothing, dated no later than the date eCFR is up to date as of (a later one exits 1, unfetched), and builds its slice, which exits 1 only when its `sha256_text` differs from the stored one or it doesn't build, and is information otherwise (the owner's F11 call, \"Only a changed slice (Recommended)\"; the date bound, the chief of staff's round-1 ruling on PR #13, §7). Its Spec changes' \"and Supplement I is plan step 8's\" (stage 01, `fetch --verify`) and \"From plan step 8 it also means the fresh Supplement I 41() slice hash equals the stored one\" (stage 01, `fetch --latest`) describe stage 01 before plan step 8, which builds both. Its govinfo granule, \"through govinfo's link service\", is a section's: Supplement I's is read by its package path (`govinfo.SupplementIPath`, volume 8), as the link service has no form for an appendix (the chief of staff's F12)."
-  - ADR 0015: "- **Amended:** 2026-11-29 by ADR 0016. Its F5's \"an anchor with an `interp` segment under 1024.41 exits 1\", §5's \"An `interp` segment names plan step 8 only under 1024.41\", the order of checks' \"an `interp` segment (step 8 under 1024.41, else no anchor)\", and the source table's `Comments` (a plan step), as the implementer's choices and the package docs name it, describe `text` before plan step 8: since then `internal/ecfr`'s source table has no `Comments` (the appendix entry's `Interprets` and `commentsOn` replace it), `lookup.Source.Comments` is the source holding a section's comments (`supplement-i/41` for 1024.41), comment anchors resolve, and a regulation anchor of a section whose comments the corpus keeps (1024.41) also prints `comments:`, the IDs of the comments on it, or `none`, and one of any other section no comments line (`comments` in `--json`; the owner's F14 call, \"Add a comments: line (Recommended)\"; where it is printed, the chief of staff's round-1 ruling on PR #13, §6), so `text` on 1024.41 reads and checks Supplement I's files too, and refuses when they refuse. The Consequences' \"What a call costs\" figures are step 7's, before the comments line: since then a call on a paragraph of 1024.41 also builds Supplement I, about 15 ms of CPU in-process and 20 ms a process (ADR 0016, Consequences)."
+  - ADR 0011: "- **Amended:** 2026-11-29 by ADR 0016. The Decision's \"The owner made no call for Supplement I: its two fields are open until plan step 8\", the Consequences' \"Supplement I (plan step 8) will need the owner's call for its two fields\", and its Spec changes' \"Supplement I is open until plan step 8\" (row 11), \"Supplement I: open until plan step 8\" (L0 `meta.yaml`) and \"`regcorpus meta set` sets both fields for these three. Supplement I's two fields are open until plan step 8\" (stage 01) describe the fields before plan step 8: the owner's F3 call there, \"The appendix version (Recommended)\", applies this ADR's rule unchanged to Supplement I's stored appendix version, through the appendix's citation note: 2025-07-15 and `[\"90 FR 20793\"]`."
+  - ADR 0013: "- **Amended:** 2026-11-29 by ADR 0016. The Decision's \"A section heading, a node's own text or a citation note (past one LF ending it) that holds a line break … refuses the source (exit 1), rather than being rewritten\" describes `parse` before plan step 8: since then the one LF and up to 12 spaces after it, written as themselves, that close one of Supplement I's heading elements (HD1, HD2 or HD3) with nothing after them are layout and are deleted (the owner's Q7 call, \"Layout, per ADR 0014 (Recommended)\", asked of those elements alone); a section's HEAD has none, and any other line break, a CR among them, is still refused (the chief of staff's round-1 ruling on PR #13, §2). F6's \"Supplement I has no raw XML yet (step 8)\" describes the corpus before plan step 8, which stores it. Its Spec changes' \"not the citation note; for the Supplement I 41() slice it is open until plan step 8\" (row 13) and \"For the Supplement I 41() slice, what `sha256_text` covers is open until plan step 8\" (Definitions) are closed by the owner's F4 call there. Its Spec changes' \"Each `tree.json` node carries the `sha256` of its whole normalized own text\" (Definitions) and \"`tree.json`: the parsed tree; each node carries the `sha256` of its normalized own text\" (stage 01) hold since plan step 8 for each anchor's node: a Supplement I comment heading, no anchor, has none (the owner's F5 call, \"Not anchors (Recommended)\"). Its Spec changes' \"Generate `text.md` from the tree: the section as it reads, verbatim\" and \"Write 1024.41's files; 1024.30's and 1024.31's are step 9's\" (plan step 5), and \"`text.md`: generated from `tree.json`: the section as it reads, verbatim\", \"its parser goldens are in: today 1024.41's\" and \"and `sha256_text` are what `regcorpus parse` makes from its raw XML\" (stage 01) describe the sources before plan step 8, which adds Supplement I's 41() slice to each."
+  - ADR 0014: "- **Amended:** 2026-11-29 by ADR 0016. The Decision's \"`fetch --latest` stays date-only, as R1b reads\" and F7's \"When eCFR lists a newer version, `fetch --latest` exits 1\" describe the sections: since plan step 8, for Supplement I's 41() slice, `--latest` fetches a newer appendix version that removed nothing, dated no later than the date eCFR is up to date as of (a later one exits 1, unfetched), and builds its slice, which exits 1 only when its `sha256_text` differs from the stored one or it doesn't build, and is information otherwise (the owner's F11 call, \"Only a changed slice (Recommended)\"; the date bound, the chief of staff's round-1 ruling on PR #13, §7). Its Spec changes' \"`--verify` covers 1024.41; 1024.30 and 1024.31 are step 9's. `--latest` covers all three, writes nothing, and exits 1 when eCFR's latest version is newer or older than the stored one, or removed the section\" (plan step 6), \"information only. From plan step 8 it also means the fresh Supplement I 41() slice hash equals the stored one\" (stage 01, `fetch --latest`) and \"or a removed latest version exits 1) and the Supplement I 41() slice is unchanged\" (stage 04) describe `--latest` before plan step 8, which builds that rule. F10's \"`--verify` covers 1024.41 only and refuses 1024.30 and 1024.31 until plan step 9\", the Consequences' \"`fetch --verify` with no section exits 1 until plan steps 8 and 9, since it refuses 1024.30 and 1024.31 (and Supplement I isn't stored)\" and its Spec changes' \"1024.41 today: 1024.30 and 1024.31 are refused, exit 1, until plan step 9, and Supplement I is plan step 8's\" (stage 01, `fetch --verify`) describe `--verify` before plan step 8, which stores Supplement I and covers it (the owner's F1 call, \"Everything, incl. govinfo\"). Its Spec changes' \"A version is its date plus its normalized text: the tree's node paths in order, each node's `sha256`, and `sha256_text`\" (row 14), \"(node paths in order, each node's `sha256`)\" (R1) and \"the tree's node paths in order, each node's `sha256`, and `sha256_text` (spec decision 14)\" (plan step 6) compare a Supplement I comment heading, which has no `sha256` (the owner's F5 call), by the `sha256` of its own text, and row 14's \"Stage 04's release check runs `fetch --verify` too. No schema change\" gains that Supplement I's slice is checked as a section is, with decision 16's differences. Its govinfo granule, \"through govinfo's link service\", as its Spec changes' \"XML, through govinfo's link service, kept in the git-ignored `.cache/govinfo/`\" (stage 01) and \"the govinfo 2026 granule: its checks, the layout rule, heading and paragraphs (ADR 0014)\" (plan) give it, is a section's: Supplement I's is read by its package path (`govinfo.SupplementIPath`, volume 8), as the link service has no form for an appendix (the chief of staff's F12)."
+  - ADR 0015: "- **Amended:** 2026-11-29 by ADR 0016. Its F5's \"an anchor with an `interp` segment under 1024.41 exits 1\", §5's \"An `interp` segment names plan step 8 only under 1024.41\", the order of checks' \"an `interp` segment (step 8 under 1024.41, else no anchor)\", and the source table's `Comments` (a plan step), as the implementer's choices and the package docs name it, describe `text` before plan step 8: since then `internal/ecfr`'s source table has no `Comments` (the appendix entry's `Interprets` and `commentsOn` replace it), `lookup.Source.Comments` is the source holding a section's comments (`supplement-i/41` for 1024.41), comment anchors resolve, and a regulation anchor of a section whose comments the corpus keeps (1024.41) also prints `comments:`, the IDs of the comments on it, or `none`, and one of any other section no comments line (`comments` in `--json`; the owner's F14 call, \"Add a comments: line (Recommended)\"; where it is printed, the chief of staff's round-1 ruling on PR #13, §6), so `text` on 1024.41 reads and checks Supplement I's files too, and refuses when they refuse. Its Context's \"Supplement I is not in the source table (step 8)\" describes the corpus before plan step 8, which adds it. Its Spec changes' \"and every field of its source's `meta.yaml` as stored (`--json`: the same, as one JSON object). It reads\" (row 15) gains that comments line, and its \"an anchor a later plan step builds (1024.30's and 1024.31's, step 9; Supplement I's comments on 1024.41, step 8)\" (row 15) and \"1024.41's anchors resolve; 1024.30's and 1024.31's are step 9's, Supplement I's step 8's\" (plan step 7) describe `text` before plan step 8, which builds Supplement I's comment anchors and that line. The Consequences' \"What a call costs\" figures are step 7's, before the comments line: since then a call on a paragraph of 1024.41 also builds Supplement I, about 15 ms of CPU in-process and 20 ms a process (ADR 0016, Consequences)."
 - Package docs: `internal/parse/doc.go`, `internal/anchors/doc.go`,
   `internal/govinfo/doc.go`, `internal/ecfr/doc.go` (its TODO(plan step
   8) is built and removed), `internal/lookup/doc.go` and
-  `internal/l0/doc.go` say what plan step 8 built, and the first five
-  what round 1 changed.
+  `internal/l0/doc.go` say what plan step 8 built, the first five what
+  round 1 changed, and `internal/parse/doc.go`, `internal/govinfo/doc.go`,
+  `internal/ecfr/doc.go` and `internal/lookup/doc.go` what round 2
+  changed.
 - No other lines. The intent says nothing about step 8; AGENTS.md names
   `supplement-i/41/` and stage 01 already, and stays at 99 lines.
 
@@ -620,8 +685,9 @@ The implementer's choices in round 1:
   (`RUSAGE_CHILDREN` over 300 runs after 5 warm-up runs), 20.1 and 20.1
   ms, and 20.1 and 19.4 ms. At `cf85e05`, which checked 1024.41 twice,
   the paragraph took 18.9 and 18.6 ms in-process and 22.1 and 23.0 ms a
-  process. ADR 0015's figures (about 4 and 8 ms) are step 7's, before
-  the comments line. On file in the team's `build/r1/measure/`.
+  process. ADR 0015's figures, 3.9 to 4.25 ms a call in-process and 7.9
+  and 8.0 ms a process run, are step 7's, before the comments line. On
+  file in the team's `build/r1/measure/`.
 - A newer appendix version that leaves 41() as stored passes `--latest`
   (information) while `--verify` and plain `fetch` still require eCFR's
   latest to be `source_version_date`, so after a change to another
@@ -633,10 +699,16 @@ The implementer's choices in round 1:
   files are store-once) is still undecided, as step 2's PR, #2, recorded
   for Supplement I.
 - A heading element inside the slice that opens no other section's or
-  appendix's comments, or a 41() heading outside it, fails `parse` (and
-  govinfo's reading), so a change to the appendix's heading structure
-  around 41() stops the corpus rather than shortening the slice (round
-  1, §1).
+  appendix's comments, one naming 1024.41 among them, or a block outside
+  it in a 41() heading's form, fails `parse` (and govinfo's reading), so
+  a change to the appendix's heading structure around 41() stops the
+  corpus rather than shortening the slice (rounds 1 and 2, §1 and §2).
+- A known stop that needs a ruling when it happens (round 2, §4): a
+  future heading after the 41() comments that opens neither another
+  section's nor an appendix's comments in the shape above ("Subpart
+  D—…", "Sec. 1024.42", "§§ 1024.42–43", "Supplement II") refuses the
+  whole source, in `parse` and govinfo alike, until a ruling says
+  whether it ends the slice. It fails closed, by design.
 - An XREF inside the slice fails `parse`: a pending amendment of 41()'s
   comments is seen, not read past.
 - The volume of govinfo's edition holding part 1024 is a constant
@@ -660,12 +732,25 @@ and "Granularity"; decisions 11, 12, 13, 14, 15 and 16.
   with the comment quoting the owner's calls and every option offered
   (https://github.com/Okja-Engineering/reg-corpus/pull/13#issuecomment-7264625093);
   its body's "Phase 0 inspection" section holds the inspection note.
-- Commits: `87f0903` (the tests against stubs, red); `ef33e42` (the build
-  and the stored L0, green); `cf85e05` (this ADR and its amendments,
-  record); review round 1, the commits that make round 1's fixes:
-  `347c4ed` (the tests for the reconciled worklist, red), `f726c02` (its
-  fixes, green) and round 1 recorded here, in the spec and in the package
-  docs (record).
+- Commits:
+  - `87f0903` (red): the tests against stubs, the stored raw XML
+    (`supplement-i/41/raw/2025-07-15.xml`, written by `regcorpus fetch`)
+    and the govinfo testdata
+    (`CFR-2026-title12-vol8-part1024-appI.xml`).
+  - `ef33e42` (green): the build and the rest of the stored L0
+    (`tree.json`, `text.md`, `meta.yaml`; the `.gitkeep` removed).
+  - `cf85e05` (record): this ADR; the spec, the plan and stage 01; the
+    index in `docs/adr/README.md`; the Amended lines of ADRs 0011, 0013,
+    0014 and 0015; and the package docs.
+  - Review round 1: `347c4ed` (red), the tests for the reconciled
+    worklist; `f726c02` (green), its fixes; `a621438` (record), round 1 in
+    this ADR, the spec, the plan, stages 01 and 04, the Amended lines of
+    ADRs 0011, 0013, 0014 and 0015, and the package docs.
+  - Review round 2: `e8b25d7` (red), the tests for its worklist;
+    `5172af4` (green), its fixes, the help texts of `parse` and `fetch`
+    among them; and the record commit that holds this line, round 2 in
+    this ADR, the spec's row 16, stage 01, the Amended lines of ADRs 0011,
+    0013, 0014 and 0015, and the package docs.
 - Files:
   - Code: `internal/parse/parse.go`, `label.go` and `tree.go`;
     `internal/anchors/anchors.go`, `build.go`, `check.go` and `write.go`;

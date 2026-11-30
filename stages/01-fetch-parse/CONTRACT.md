@@ -49,7 +49,8 @@ of L0 lives only under `sources/**/raw/`. A test fixture under `internal/*/testd
 ## Check that ends it
 - `regcorpus fetch --verify` exits 0 (R1; spec decision 14). Exit 0 means eCFR's
   latest version is dated `source_version_date`, its tree (node paths in order, each
-  node's `sha256`) and `sha256_text` match a fresh fetch (`sha256_raw` is
+  node's `sha256`, a Supplement I comment heading's computed from its own text;
+  ADR 0016) and `sha256_text` match a fresh fetch (`sha256_raw` is
   informational), the govinfo 2026 edition's text, its layout deleted, hashes to
   `sha256_text`, `verified_on` is set, and there is no `overrides.yaml` (it prints
   "overrides: none"; one is refused until applying overrides is built, R1a). It covers
@@ -69,7 +70,8 @@ of L0 lives only under `sources/**/raw/`. A test fixture under `internal/*/testd
   removed latest version exits 1. A reissue of a stored date is printed as
   information only. For Supplement I, a newer version is fetched and its
   41() slice decides: one whose hash differs from the stored one, or that doesn't build,
-  exits 1, and the same slice is information only (ADR 0016).
+  exits 1, and the same slice is information only; one dated after the date eCFR is up
+  to date as of is not fetched and exits 1 (ADR 0016).
 
 ## Who may run it
 - A person or an agent, on the owner's machine (the cloud workspace cannot reach

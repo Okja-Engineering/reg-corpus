@@ -70,11 +70,12 @@
 //     the call has already made (anchors.CheckStoredOn), so a call checks
 //     1024.41 once (round 1, §9).
 //   - What a call costs, in CPU time (getrusage, user plus system; PR #13's
-//     round 1, §9, replacing step 7's "about 4 ms in-process, about 9 ms a
-//     process", which predate the comments line), on an Apple M5 Pro at a
-//     load average of about 3.5 to 5, two runs each, at round 1's green
-//     f726c02: in-process (textMain over 2,000 calls after 20 warm-up
-//     calls), 15.2 and 15.7 ms for the paragraph 1024-41-b-2-i, and 15.2
+//     round 1, §9, replacing step 7's figures, 3.9 to 4.25 ms a call
+//     in-process and 7.9 and 8.0 ms a process run in ADR 0015, which
+//     predate the comments line), on an Apple M5 Pro at a load average of
+//     about 3.5 to 5, two runs each, at round 1's green f726c02:
+//     in-process (textMain over 2,000 calls after 20 warm-up calls), 15.2
+//     and 15.7 ms for the paragraph 1024-41-b-2-i, and 15.2
 //     and 15.3 ms for the comment 1024-41-b-2-i-interp-1; a whole process
 //     (RUSAGE_CHILDREN over 300 runs of the built binary after 5 warm-up
 //     runs), 20.1 and 20.1 ms for the paragraph and 20.1 and 19.4 ms for

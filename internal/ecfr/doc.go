@@ -213,7 +213,9 @@
 // stored source its comment headings resolve against (Source.stored gives
 // l0.Source.Interprets). Interprets set is the one predicate of a slice
 // (Source.isSlice): it alone picks govinfo's URL and reader and every other
-// choice between a slice and a section (PR #13's round 1, §8, N5b).
+// choice between a slice and a section (PR #13's round 1, §8, N5b), while
+// what eCFR is asked for and what its XML must be, the query key
+// (Source.query) and the root element (Source.root), follow Kind.
 //   - fetch stores the whole appendix as eCFR serves it, as for a section;
 //     with no section named it fetches supplement-i/41 too. meta set sets
 //     its version fields as for a section (the owner's F3: the stored

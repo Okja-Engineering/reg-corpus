@@ -68,14 +68,15 @@
 //     "1024.41—"), else ErrOtherSection, and they run to the next HD that
 //     opens another section's or appendix's comments (parse.EndsComments)
 //     or the appendix's end, holding one or more <P>s; an HD inside them
-//     that opens none, and a <P> outside them in a comment heading's form
-//     (parse.CommentHeading), refuse (ErrNotGranule; round 1, §1). The
-//     heading is that HD's text, its layout deleted, and the paragraphs the
-//     slice's; the CITA is left out. The 2026 granule's 123 paragraphs
-//     equal supplement-i/41's stored ones and hash to its sha256_text.
-//     Volume is stated, not asked: the link service has no
-//     form for an appendix, and its redirect for 1024.41 names
-//     CFR-2026-title12-vol8; SupplementIPath is govinfo's package and
+//     that opens none, one naming the section itself among them, and a <P>
+//     or an HD outside them, before or after, whose text has a comment
+//     heading's form (parse.CommentHeading), refuse (ErrNotGranule; round
+//     1, §1; round 2, §1 and §2). The heading is that HD's text, its layout
+//     deleted, and the paragraphs the slice's; the CITA is left out. The
+//     2026 granule's 123 paragraphs equal supplement-i/41's stored ones and
+//     hash to its sha256_text. Volume is stated, not asked: the link
+//     service has no form for an appendix, and its redirect for 1024.41
+//     names CFR-2026-title12-vol8; SupplementIPath is govinfo's package and
 //     granule naming for that volume.
 //   - An independent oracle, internal/anchors/testdata/oracle.py (Python's
 //     standard library), decodes the committed granule of 1024.41 with its
