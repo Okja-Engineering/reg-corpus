@@ -93,14 +93,16 @@ const lineBreaks = "\r\n\u0085\u2028\u2029"
 // reads alike) shows none.
 //
 // So that each text stays one line of its own, as it reads, TextMD refuses
-// rather than rewrites (an error naming where) a HEAD, a node's own text,
-// or a CITA past its one ending LF, that holds a line break (CR, LF,
+// rather than rewrites (an error naming where: a slice's heading by the
+// element it is from and its line, headingName) a HEAD or a slice's
+// heading, a node's own text, or a CITA past its one ending LF, that
+// holds a line break (CR, LF,
 // U+0085, U+2028 or U+2029) or holds nothing but White_Space, which would
 // show as an empty line. Its tree may be one read back from tree.json, not
 // only one the parser made.
 func TextMD(t *parse.Tree) ([]byte, error) {
 	doc := NewDocument(t)
-	if err := shown(t.Section+" HEAD", t.Heading); err != nil {
+	if err := shown(headingName(t), t.Heading); err != nil {
 		return nil, err
 	}
 	for _, n := range doc.nodes {

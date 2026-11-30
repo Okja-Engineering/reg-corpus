@@ -49,10 +49,11 @@ const Indent = parse.LayoutIndent
 const Volume = "8"
 
 // The granules Read and ReadComments refuse, each named in the error they
-// return.
+// return, in words true of a section's granule and an appendix's alike
+// (PR #13's round 1, §8, N5a).
 var (
-	ErrNotGranule   = errors.New("not a govinfo CFR section granule as this reads one")
-	ErrOtherSection = errors.New("a granule for another section")
+	ErrNotGranule   = errors.New("not a govinfo CFR granule as this reads one")
+	ErrOtherSection = errors.New("a granule for another section or appendix")
 	ErrOtherEdition = errors.New("a granule of another edition")
 )
 
@@ -157,7 +158,8 @@ func whiteSpaceReference(raw []byte) string {
 //   - one well-formed document (parse.WellFormed, fetch's check) whose root
 //     is CFRGRANULE, holding its FDSYS and then one SECTION;
 //   - the FDSYS holding CFRTITLE, CFRTITLETEXT, VOL, DATE, COVERONLY,
-//     ORIGINALDATE, TITLE and ANCESTORS, in that order, each at most once,
+//     ORIGINALDATE and ANCESTORS (and, for ReadComments alone, a TITLE
+//     before the ANCESTORS), in that order, each at most once,
 //     the ANCESTORS PARENTs: its CFRTITLE must be EditionTitle, the PARENTs
 //     must name one part, the section's ("PART 1024"), and its DATE must be
 //     date (else ErrOtherEdition);
@@ -204,13 +206,18 @@ func Read(granule []byte, section string, date meta.Date) (*Section, error) {
 // any order, then one CITA, last. Beyond Read's checks, its VOL must be
 // Volume, and its EAR, one run of character data as written, "Pt. ", the
 // part, ", Supp. I" (else ErrOtherSection). The comments are sliced as
-// regcorpus parse slices eCFR's (the chief of staff's F2): exactly one HD
-// opens them (parse.OpensComments: govinfo writes "§", a thin space and
-// "1024.41—"), else ErrOtherSection, and they run to the next HD or the
-// APPENDIX's end, holding one or more <P>s. The heading is that HD's text,
-// and the paragraphs are the slice's <P>s, each read as Read reads one;
-// the CITA, the appendix's one note, is left out, as the slice's tree
-// leaves out eCFR's.
+// regcorpus parse slices eCFR's, by its predicates (the chief of staff's
+// F2, as PR #13's round 1, §1, amends it): exactly one HD opens them
+// (parse.OpensComments: govinfo writes "§", a thin space and "1024.41—"),
+// else ErrOtherSection, and they run to the next HD that opens another
+// section's or appendix's comments (parse.EndsComments) or the APPENDIX's
+// end, holding one or more <P>s; an HD inside them that opens none, and a
+// <P> outside them in the form of a comment heading on section
+// (parse.CommentHeading), are refused (ErrNotGranule), so no comment is
+// dropped unread. The heading is the opening HD's text, and the
+// paragraphs are the slice's <P>s, each read as Read reads one; the CITA,
+// the appendix's one note, is left out, as the slice's tree leaves out
+// eCFR's.
 func ReadComments(granule []byte, section string, date meta.Date) (*Section, error) {
 	r, err := read(granule, section, date, "APPENDIX")
 	if err != nil {
@@ -218,10 +225,10 @@ func ReadComments(granule []byte, section string, date meta.Date) (*Section, err
 	}
 	part := sectionNumber.FindStringSubmatch(section)[1] // read has matched it
 	if got := r.text["VOL"]; got != Volume {
-		return nil, fmt.Errorf("%w: VOL %q, want %s, the volume of the edition's package that holds part %s", ErrNotGranule, got, Volume, part)
+		return nil, fmt.Errorf("%w: the appendix granule's VOL %q, want %s, the volume of the edition's package that holds part %s", ErrNotGranule, got, Volume, part)
 	}
 	if got, want := r.text["EAR"], "Pt. "+part+", Supp. I"; got != want {
-		return nil, fmt.Errorf("%w: EAR %q, want %q", ErrOtherSection, got, want)
+		return nil, fmt.Errorf("%w: the appendix granule's EAR %q, want %q", ErrOtherSection, got, want)
 	}
 	opens := -1
 	for i, b := range r.blocks {
@@ -236,15 +243,27 @@ func ReadComments(granule []byte, section string, date meta.Date) (*Section, err
 	if opens < 0 {
 		return nil, fmt.Errorf("%w: no HD opens the comments on %s (\"§ %s—\" or \"Section %s\")", ErrOtherSection, section, section, section)
 	}
-	var paras []string
-	for _, b := range r.blocks[opens+1:] {
-		if b.name == "HD" {
-			break
+	end := len(r.blocks)
+	for i := opens + 1; i < end; i++ {
+		switch b := r.blocks[i]; {
+		case b.name == "HD" && parse.EndsComments(b.text, section):
+			end = i
+		case b.name == "HD":
+			return nil, fmt.Errorf("%w: an HD inside the comments on %s, %q, opens no other section's or appendix's comments, so it does not end them", ErrNotGranule, section, b.text)
 		}
-		paras = append(paras, b.text)
 	}
-	if len(paras) == 0 {
+	if end == opens+1 {
 		return nil, fmt.Errorf("%w: the comments on %s, under %q, hold no <P>", ErrNotGranule, section, r.blocks[opens].text)
+	}
+	var paras []string
+	for i, b := range r.blocks {
+		switch _, heading := parse.CommentHeading(b.text, section); {
+		case b.name != "P":
+		case opens < i && i < end:
+			paras = append(paras, b.text)
+		case heading:
+			return nil, fmt.Errorf("%w: a comment heading on %s outside its comments: %q", ErrNotGranule, section, b.text)
+		}
 	}
 	return &Section{Date: date, Heading: r.blocks[opens].text, Paragraphs: paras}, nil
 }
@@ -322,6 +341,7 @@ type element struct {
 	once    bool              // at most one in its parent
 	needs   []string          // the children it must hold
 	attrs   map[string]string // the attributes it may carry: one with a value must carry it, "" any value
+	body    string            // the root's body it is read with alone (reader.body), "" with either
 }
 
 // schemaLocation is the root's attribute naming govinfo's schema, in the
@@ -332,7 +352,8 @@ var schemaLocation = parse.Qualified(xml.Name{Space: "http://www.w3.org/2001/XML
 // 1024.30, 1024.31 and 1024.41, and of Supplement I to Part 1024, in the
 // 2026 edition do: what Read and ReadComments read. The root holds one
 // body after its FDSYS, a SECTION or an APPENDIX, whichever the reader
-// reads (reader.body).
+// reads (reader.body); the FDSYS's TITLE is read only with an APPENDIX,
+// as only Supplement I's granule has one (PR #13's round 1, §8, N4).
 var grammar = map[string]element{
 	"CFRGRANULE":   {parents: []string{""}, holds: elements, needs: []string{"FDSYS"}, attrs: map[string]string{"xmlns:xsi": "", schemaLocation: ""}},
 	"FDSYS":        {parents: []string{"CFRGRANULE"}, holds: elements, order: 0, once: true, needs: []string{"CFRTITLE", "DATE"}},
@@ -342,7 +363,7 @@ var grammar = map[string]element{
 	"DATE":         {parents: []string{"FDSYS"}, holds: plainText, order: 3, once: true},
 	"COVERONLY":    {parents: []string{"FDSYS"}, holds: text, order: 4, once: true},
 	"ORIGINALDATE": {parents: []string{"FDSYS"}, holds: text, order: 5, once: true},
-	"TITLE":        {parents: []string{"FDSYS"}, holds: text, order: 6, once: true},
+	"TITLE":        {parents: []string{"FDSYS"}, holds: text, order: 6, once: true, body: "APPENDIX"},
 	"ANCESTORS":    {parents: []string{"FDSYS"}, holds: elements, order: 7, once: true},
 	"PARENT":       {parents: []string{"ANCESTORS"}, holds: text, attrs: map[string]string{"HEADING": "", "SEQ": ""}},
 	"SECTION":      {parents: []string{"CFRGRANULE"}, holds: elements, order: 1, once: true, needs: []string{"SECTNO", "SUBJECT", "P", "CITA"}},
@@ -443,6 +464,8 @@ func (r *reader) start(t xml.StartElement) error {
 	switch {
 	case !ok || !slices.Contains(rule.parents, pname), pname == "CFRGRANULE" && name != "FDSYS" && name != r.body:
 		return fmt.Errorf("<%s> inside <%s>, where this reads none", name, pname)
+	case rule.body != "" && rule.body != r.body:
+		return fmt.Errorf("<%s> inside <%s>, which this reads only in a granule whose body is <%s>, not <%s>", name, pname, rule.body, r.body)
 	case parent != nil && rule.order < parent.last:
 		return fmt.Errorf("<%s> after another child of <%s> that comes after it", name, pname)
 	case parent != nil && rule.once && parent.seen[name]:

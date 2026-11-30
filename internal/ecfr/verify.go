@@ -321,7 +321,7 @@ func (f fetcher) edition(ctx context.Context, s Source, m *meta.Meta, stored *an
 	}
 	sum := l0.SHA256Hex(body)
 	var g *govinfo.Section
-	if s.Interprets != "" {
+	if s.isSlice() { // as Client.Granule picked its URL
 		g, err = govinfo.ReadComments(body, s.Interprets, govinfo.EditionDate)
 	} else {
 		g, err = govinfo.Read(body, s.Identifier, govinfo.EditionDate)

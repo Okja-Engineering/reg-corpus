@@ -109,11 +109,18 @@ func section(id string, role meta.Role, goldens string) Source {
 	}
 }
 
+// isSlice reports whether s is a slice of Supplement I, the comments on
+// the section it Interprets, rather than a section: the one test of it
+// that every command makes (its govinfo granule's URL and its reader,
+// --latest's slice clause, how text reaches it), so they never disagree
+// (PR #13's round 1, §8, N5b). eCFR's query key and root are its Kind's.
+func (s Source) isSlice() bool { return s.Interprets != "" }
+
 // commentsOn is the source holding Supplement I's comments on s's
 // paragraphs (its Interprets is s's Identifier), if the table has one.
 func commentsOn(s Source) (Source, bool) {
 	for _, c := range sources {
-		if c.Interprets != "" && c.Interprets == s.Identifier {
+		if c.isSlice() && c.Interprets == s.Identifier {
 			return c, true
 		}
 	}
@@ -123,7 +130,7 @@ func commentsOn(s Source) (Source, bool) {
 // interpreted is the section s's comments interpret, if s is a slice of
 // Supplement I.
 func interpreted(s Source) (Source, bool) {
-	if s.Interprets == "" {
+	if !s.isSlice() {
 		return Source{}, false
 	}
 	return sourceNamed(s.Interprets)

@@ -48,9 +48,12 @@ type Anchor struct {
 	Text     string   // its own text, verbatim, as tree.json holds it
 	SHA256   string   // its own text's sha256, as tree.json holds it
 	Children []string // its children's anchor IDs, in document order
-	// Comments is, for a regulation paragraph, the IDs of the official
-	// comments on it, in document order, empty when none (the owner's F14
-	// call; plan step 8, ADR 0016); nil for a comment, which has none.
+	// Comments is, for a paragraph of a section whose comments the corpus
+	// keeps (today 1024.41), the IDs of the official comments on it, in
+	// document order, empty when none (the owner's F14 call; plan step 8,
+	// ADR 0016); nil for a comment, which has none, and for a paragraph of
+	// any other section, so "none" is never said where the corpus keeps no
+	// comments (PR #13's round 1, §6).
 	Comments []string
 	MetaPath string    // its source's meta.yaml, by slash path from the corpus root
 	Meta     meta.Meta // that meta.yaml
@@ -152,7 +155,7 @@ func (c Corpus) Anchor(id string) (*Anchor, error) {
 		a.Children = append(a.Children, anchors.ID(d.Tree.AnchorSection(), ch.Path))
 	}
 	if !comment {
-		if a.Comments, err = c.comments(s, id); err != nil {
+		if a.Comments, err = c.comments(s, id, d); err != nil {
 			return nil, err
 		}
 	}
@@ -177,23 +180,24 @@ func find(t *parse.Tree, id string) *parse.Node {
 // comments is the IDs of the official comments on the paragraph id of s,
 // in document order (the owner's F14 call, "Add a comments: line"): the
 // comments under the comment heading that names it, in s's Comments,
-// checked as any source text prints from is (anchors.CheckStored), so a
-// paragraph prints nothing while they refuse. None when s has no Comments,
-// or no heading names the paragraph. Sub-items are not listed: they are a
-// comment's children. While the comments are a later plan step's
-// (Pending), nil: text prints no comments line, since none can be listed.
-func (c Corpus) comments(s Source, id string) ([]string, error) {
-	out := []string{}
-	switch {
-	case s.Comments == nil:
-		return out, nil
-	case s.Comments.Pending != "":
+// checked as any source text prints from is, against on, s's check the
+// call has just made (anchors.CheckStoredOn: s is checked once a call; PR
+// #13's round 1, §9), so a paragraph prints nothing while they refuse.
+// Empty, not nil, when no heading names the paragraph: text prints
+// "comments: none", which says only that the paragraph has no official
+// comments. Sub-items are not listed: they are a comment's children. nil,
+// and text prints no comments line, where none can be listed: s has no
+// Comments, the corpus keeping none on its section, or they are a later
+// plan step's (Pending) (PR #13's round 1, §6).
+func (c Corpus) comments(s Source, id string, on *anchors.Derived) ([]string, error) {
+	if s.Comments == nil || s.Comments.Pending != "" {
 		return nil, nil
 	}
-	d, _, err := anchors.CheckStored(c.Root, s.Comments.Stored, checkUse)
+	d, _, err := anchors.CheckStoredOn(c.Root, s.Comments.Stored, on, checkUse)
 	if err != nil {
 		return nil, err
 	}
+	out := []string{}
 	t := d.Tree
 	for _, h := range t.Children {
 		if h.Kind != parse.Heading || anchors.ID(t.AnchorSection(), h.Path) != id {
@@ -224,8 +228,9 @@ func (c Corpus) source(id string) (Source, error) {
 // lines is a's plain output, one string per line, each ending in an LF:
 // the anchor ID; its own text; an empty line; "sha256: " and its sha256;
 // "children: " and its children's IDs, space-separated, or "none"; for a
-// regulation paragraph, "comments: " and the IDs of the comments on it, or
-// "none"; "meta.yaml: " and its source's meta.yaml path; then each line of
+// paragraph of a section whose comments the corpus keeps (Comments not
+// nil), "comments: " and the IDs of the comments on it, or "none";
+// "meta.yaml: " and its source's meta.yaml path; then each line of
 // that meta.yaml as meta.Marshal writes it, which is the stored file's
 // bytes, since meta.Parse reads only what Marshal writes.
 func (a *Anchor) lines() ([]string, error) {
@@ -252,8 +257,9 @@ func (a *Anchor) lines() ([]string, error) {
 
 // writeJSON writes a's --json output to w as one line (sink.JSON): a JSON
 // object with the keys anchor, text, sha256, children (an array, empty for
-// a leaf), for a regulation paragraph comments (an array, empty when none),
-// meta_path and meta (meta.JSON), in that order. Through the sink the line
+// a leaf), for a paragraph of a section whose comments the corpus keeps
+// comments (an array, empty when none), meta_path and meta (meta.JSON), in
+// that order. Through the sink the line
 // is JSON that decodes to the stored text. An error rendering meta.yaml or
 // encoding the object is returned, and nothing is written.
 func (a *Anchor) writeJSON(w io.Writer) error {

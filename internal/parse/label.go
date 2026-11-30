@@ -126,7 +126,11 @@ const (
 //
 // In a slice of Supplement I the labels are a comment's "1." and a
 // sub-item's "i." (commentAt), which start with a letter or a digit, so no
-// run holds one and case 2 does not arise. A comment number may be inside
+// run holds one and case 2 does not arise. Such a label ends with its one
+// space, so case 1's "right after the label" is past that space: "4. i."
+// chains a sub-item to its comment, as "1. <I>Heading.</I> i." does after
+// a heading (decision 12, read as written; PR #13's round 1, §3). A
+// comment number may be inside
 // its heading's <I>, as in "<I>2. Servicer discretion.</I>" (the chief of
 // staff's F9): then its heading is the rest of that one <I> element, past
 // one space.
@@ -134,8 +138,11 @@ func (p *parser) follow(pa *para, pos int, label label, w after) (next, error) {
 	s, prev := pa.text, label.text
 	run := pos + len(nonWord(s[pos:]))
 	seps := []string{""}
-	if w == afterHeading {
+	switch {
+	case w == afterHeading:
 		seps = []string{"—", " "}
+	case p.appendix(): // a comment's or sub-item's label ends with its one space (commentAt)
+		seps = []string{" "}
 	}
 	for _, sep := range seps {
 		if l, ok, err := p.tokenAt(pa, pos+len(sep)); ok && strings.HasPrefix(s[pos:], sep) {
@@ -270,9 +277,9 @@ func (p *parser) commentAt(pa *para, i int) (l label, ok bool, err error) {
 }
 
 // headingLead reads a paragraph of a slice of Supplement I that is a
-// comment heading, told by its text (phase 0; the chief of staff's F7 and
-// F9): it starts "41(" or "Paragraph 41(", 41 being the number in its
-// part of the section the comments interpret. ok reports that. A heading
+// comment heading, told by its text (CommentHeading: it starts "41(" or
+// "Paragraph 41(", 41 being the number in its part of the section the
+// comments interpret). ok reports that. A heading
 // is one <I> element holding the whole <P>, else it fails as Malformed.
 // Its label is that number and one or more labels "(x)" (ASCII letters or
 // digits), which name the paragraph it resolves to (place); a title may
@@ -283,8 +290,8 @@ func (p *parser) commentAt(pa *para, i int) (l label, ok bool, err error) {
 func (p *parser) headingLead(pa *para, n int) (lead, bool, error) {
 	_, num, _ := strings.Cut(p.on.Section, ".")
 	s := pa.text
-	start := len(s) - len(strings.TrimPrefix(s, "Paragraph "))
-	if !strings.HasPrefix(s[start:], num+"(") {
+	start, ok := CommentHeading(s, p.on.Section)
+	if !ok {
 		return lead{}, false, nil
 	}
 	if i := slices.Index(pa.italic, false); i >= 0 {

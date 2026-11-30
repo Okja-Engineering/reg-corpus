@@ -34,13 +34,15 @@ It prints, a line each:
   sha256: the sha256 of its normalized own text, as tree.json holds it
   children: its children's anchor IDs in document order, or none (their
   text is not printed: text one of them to read it)
-  comments: for a paragraph of a section, the IDs of the official
-  comments on it in document order, or none (not for a comment)
+  comments: for a paragraph of a section whose official comments the
+  corpus keeps (today 1024.41), the IDs of the comments on it in
+  document order, or none; no such line for a comment, or for a
+  paragraph of any other section
   meta.yaml: the source's meta.yaml path
   then each line of that meta.yaml, as stored
 --json prints one line instead: a JSON object with the keys anchor, text,
-sha256, children (an array), comments (an array, for a paragraph of a
-section only), meta_path and meta (meta.yaml's fields in its
+sha256, children (an array), comments (an array, only where the comments
+line is printed), meta_path and meta (meta.yaml's fields in its
 order, each a string but official, a boolean, and version_fr_citations, an
 array; verified_on null when null). Every line goes through the sink: a
 control character, U+2028 or U+2029 in a text is written escaped, as \xNN

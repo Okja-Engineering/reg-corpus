@@ -159,9 +159,16 @@ func surrogate(raw []byte) (int, string) {
 	}
 }
 
-// fail is an *Error at a byte offset in the XML. A line ends at a LF, a CR
-// LF or a lone CR, as XML's line ends do.
+// fail is an *Error at a byte offset in the XML (at).
 func (p *parser) fail(off int, reason Reason, label, detail string) *Error {
+	line, column := p.at(off)
+	return &Error{Line: line, Column: column, Reason: reason, Label: label, Detail: detail}
+}
+
+// at is the line and column, both from 1, of a byte offset in the XML. A
+// line ends at a LF, a CR LF or a lone CR, as XML's line ends do; a column
+// counts bytes.
+func (p *parser) at(off int) (line, column int) {
 	off = min(off, len(p.data))
 	line, start := 1, 0
 	for i, c := range p.data[:off] {
@@ -169,7 +176,7 @@ func (p *parser) fail(off int, reason Reason, label, detail string) *Error {
 			line, start = line+1, i+1
 		}
 	}
-	return &Error{Line: line, Column: off - start + 1, Reason: reason, Label: label, Detail: detail}
+	return line, off - start + 1
 }
 
 // space fails unless character data that starts at off is only XML
@@ -246,19 +253,19 @@ func (p *parser) section() ([]*para, error) {
 			switch {
 			case name == "HEAD" && !head:
 				head = true
-				text, written, err := p.text(name)
+				text, _, err := p.text(name)
 				if err != nil {
 					return nil, err
 				}
 				if !p.appendix() { // an appendix's own title is outside every slice
-					p.tree.Heading = closingLayout(text, written)
+					p.tree.Heading = text // a section's HEAD has no closing layout (closingLayout)
 				}
 			case name == "P" && head && !cita:
 				pa, err := p.readPara(off)
 				if err != nil {
 					return nil, err
 				}
-				blocks = append(blocks, block{name: name, off: off, para: pa})
+				blocks = append(blocks, block{name: name, off: off, text: pa.text, para: pa})
 			case (headingElement(name) || name == "XREF") && p.appendix() && head && !cita:
 				text, written, err := p.text(name)
 				if err != nil {
@@ -283,14 +290,14 @@ func (p *parser) section() ([]*para, error) {
 	}
 }
 
-// block is one child of the root as read: a <P>, or in an appendix a
-// heading element (HD1, HD2, HD3) or an XREF with its character data, its
-// closing layout deleted (closingLayout).
+// block is one child of the root as read, with its character data: a <P>
+// and its content, or in an appendix a heading element (HD1, HD2, HD3) or
+// an XREF, its closing layout deleted (closingLayout).
 type block struct {
 	name string
 	off  int // its start tag's offset
 	text string
-	para *para
+	para *para // a <P>'s content, nil for any other
 }
 
 // headingElement reports whether name is one of eCFR's heading elements
@@ -298,13 +305,18 @@ type block struct {
 func headingElement(name string) bool { return name == "HD1" || name == "HD2" || name == "HD3" }
 
 // slice finds, in an appendix's blocks, the comments on p.on's section
-// (the chief of staff's F2): exactly one heading element opens them
-// (OpensComments), and they run to the next heading element of any level,
-// or to the appendix's end; that heading, its closing layout deleted
-// (block), is the tree's. The rest of the appendix is checked for
-// its form only. Inside the slice an XREF, eCFR's link to an amendment,
-// fails (the chief of staff's F11 detail), and so does a slice with no
-// paragraph. It returns the slice's <P>s.
+// (the chief of staff's F2, as PR #13's round 1, §1, amends it): exactly
+// one heading element opens them (OpensComments), and they run to the
+// next heading element that opens another section's or appendix's
+// comments (EndsComments), or to the appendix's end; the heading that
+// opens them, its closing layout deleted (block), is the tree's, and
+// where it is, its HeadingFrom. The slice fails closed, so no comment on
+// the section is dropped unread: inside it, a heading element that opens
+// no other comments fails, as does an XREF, eCFR's link to an amendment
+// (the chief of staff's F11 detail), and a slice with no paragraph; and
+// outside it, a <P> in the form of a comment heading on the section
+// (CommentHeading) fails. The rest of the appendix is checked for its
+// form only. It returns the slice's <P>s.
 func (p *parser) slice(start int, blocks []block) ([]*para, error) {
 	sec := p.on.Section
 	opens := -1
@@ -320,19 +332,32 @@ func (p *parser) slice(start int, blocks []block) ([]*para, error) {
 	if opens < 0 {
 		return nil, p.fail(start, Malformed, "", "no heading opens the comments on "+sec+` ("§ `+sec+`—" or "Section `+sec+`")`)
 	}
-	p.tree.Heading = blocks[opens].text
-	var paras []*para
-	for _, b := range blocks[opens+1:] {
-		if headingElement(b.name) {
-			break
-		}
-		if b.name == "XREF" {
+	from := blocks[opens]
+	line, _ := p.at(from.off)
+	p.tree.Heading, p.tree.HeadingFrom = from.text, fmt.Sprintf("<%s> at line %d", from.name, line)
+	end := len(blocks)
+	for i := opens + 1; i < end; i++ {
+		switch b := blocks[i]; {
+		case headingElement(b.name) && EndsComments(b.text, sec):
+			end = i
+		case headingElement(b.name):
+			return nil, p.fail(b.off, Malformed, "", fmt.Sprintf("a heading element inside the comments on %s, %q, opens no other section's or appendix's comments, so it does not end them", sec, b.text))
+		case b.name == "XREF":
 			return nil, p.fail(b.off, Malformed, "", "an XREF inside the comments on "+sec+": eCFR's link to an amendment is read only outside them")
 		}
-		paras = append(paras, b.para)
 	}
-	if len(paras) == 0 {
-		return nil, p.fail(blocks[opens].off, Malformed, "", "the comments on "+sec+" hold no <P>")
+	if end == opens+1 {
+		return nil, p.fail(from.off, Malformed, "", "the comments on "+sec+" hold no <P>")
+	}
+	var paras []*para
+	for i, b := range blocks {
+		switch _, heading := CommentHeading(b.text, sec); {
+		case b.name != "P":
+		case opens < i && i < end:
+			paras = append(paras, b.para)
+		case heading:
+			return nil, p.fail(b.off, Malformed, "", fmt.Sprintf("a comment heading outside the comments on %s, %q: they run from the heading that opens them to the next that opens another section's or appendix's comments", sec, b.text))
+		}
 	}
 	return paras, nil
 }
@@ -365,24 +390,72 @@ func OpensComments(text, section string) bool {
 	return false
 }
 
+// EndsComments reports whether text, a heading element's character data in
+// Supplement I, opens the official comments on a section or appendix, and
+// so ends the comments on section before it (PR #13's round 1, §1, which
+// amends the chief of staff's F2): read as decision 13 normalizes it, it
+// starts "§ " or "Section " and section's part and ".", or "Appendix ".
+// The heading that opens the comments on section is one too; one inside
+// them that opens none ("41(g) …", "Paragraph 41(g).") fails rather than
+// ending them. eCFR writes "§ 1024.42—…", "Section 1024.38—…" and
+// "Appendix MS to Part 1024—…"; govinfo a thin space (U+2009) after "§",
+// which decision 13 makes one space. internal/govinfo slices its edition
+// by it too.
+func EndsComments(text, section string) bool {
+	part, _, _ := strings.Cut(section, ".")
+	for _, opens := range []struct{ word, then string }{{"§", part + "."}, {"Section", part + "."}, {"Appendix", ""}} {
+		rest, ok := strings.CutPrefix(text, opens.word)
+		if !ok {
+			continue
+		}
+		after := strings.TrimLeftFunc(rest, func(r rune) bool { return unicode.Is(unicode.White_Space, r) })
+		if len(after) < len(rest) && strings.HasPrefix(after, opens.then) {
+			return true
+		}
+	}
+	return false
+}
+
+// CommentHeading reports whether text, a <P>'s character data in
+// Supplement I, is in the form of a comment heading on section: it starts
+// "41(" or "Paragraph 41(", 41 being the number in its part of section
+// (phase 0; the chief of staff's F7 and F9), and where its label, "41(…",
+// starts. Inside the slice of the comments on section such a <P> is a
+// comment heading (headingLead); outside it, it fails (slice), so no
+// comment heading is ignored (PR #13's round 1, §1). internal/govinfo
+// refuses one outside its slice alike.
+func CommentHeading(text, section string) (label int, ok bool) {
+	_, num, _ := strings.Cut(section, ".")
+	label = len(text) - len(strings.TrimPrefix(text, "Paragraph "))
+	return label, strings.HasPrefix(text[label:], num+"(")
+}
+
 // LayoutIndent is the most spaces after a line break that are layout
 // (ADR 0014, F3: C1): govinfo's Indent, and the bound of the closing
 // layout of an eCFR heading element (closingLayout).
 const LayoutIndent = 12
 
-// closingLayout deletes the layout that closes an eCFR heading element, s
-// its character data and written its last run as written in the XML: its
-// last line break (LF) and up to LayoutIndent spaces after it, when nothing
-// else follows them and each was written as itself, as ADR 0014's layout
-// rule deletes a line break and the spaces after it (the owner's Q7 call,
-// "Layout, per ADR 0014", ADR 0016: every heading element of Supplement I
-// closes so, and govinfo's copy has no such break). A line break or a space
-// written as a character reference is text, as govinfo's are refused, and a
-// thirteenth space is text, as in govinfo's. Nothing else is deleted; the
-// raw XML stays as it is. 1024.41's HEAD has no such layout.
+// closingLayout deletes the layout that closes one of Supplement I's
+// heading elements, s its character data and written its last run as
+// written in the XML: its last line break, a LF, and up to LayoutIndent
+// spaces after it, when nothing else follows them and each was written as
+// itself, as ADR 0014's layout rule deletes a line break and the spaces
+// after it (the owner's Q7 call, "Layout, per ADR 0014", ADR 0016: every
+// heading element of Supplement I closes so, and govinfo's copy has no
+// such break). Only a literal LF is layout (PR #13's round 1, §2): a CR,
+// alone or before the LF (the decoder reads both as a LF), is text, as
+// govinfo refuses a CR, and so is a line break or a space written as a
+// character reference, as govinfo's are refused, and a thirteenth space,
+// as in govinfo's. Nothing else is deleted; the raw XML stays as it is.
+// The owner's Q7 call was asked of Supplement I's heading elements alone,
+// so a section's HEAD has no closing layout: one that holds a line break
+// refuses the source (text.md), as before plan step 8.
 func closingLayout(s, written string) string {
 	i := strings.LastIndexByte(s, '\n')
-	if i < 0 || strings.Trim(s[i+1:], " ") != "" || !strings.HasSuffix(written, s[i:]) {
+	if i < 0 || strings.Trim(s[i+1:], " ") != "" {
+		return s
+	}
+	if layout := s[i:]; !strings.HasSuffix(written, layout) || strings.HasSuffix(written, "\r"+layout) {
 		return s
 	}
 	rest := s[i+1:]

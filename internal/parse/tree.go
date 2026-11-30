@@ -17,6 +17,12 @@ type Tree struct {
 	Heading    string  `json:"heading"`            // the HEAD's character data, or the slice's opening heading's, its closing layout deleted
 	Citation   string  `json:"citation,omitempty"` // the CITA's character data, verbatim
 	Children   []*Node `json:"children"`           // top-level nodes (letters, or comment headings), in document order
+	// HeadingFrom is, for a slice of Supplement I as ParseOn read it, the
+	// heading element Heading is from and its line, as a parse error
+	// names a place: "<HD2> at line 352". It is not in tree.json, so a tree
+	// read back from it has none, nor does a section, whose Heading is its
+	// HEAD's (PR #13's round 1, §5).
+	HeadingFrom string `json:"-"`
 }
 
 // AnchorSection is the section t's anchor IDs are under: the section it

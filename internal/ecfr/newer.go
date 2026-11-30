@@ -33,13 +33,19 @@ import (
 // what it compares, and where eCFR's latest is newer and removes nothing
 // (latestSlice), that version's slice decides: one whose sha256_text, built
 // as regcorpus parse builds the stored one, differs, or that doesn't build,
-// is a *Finding; one with the stored sha256_text is printed as information,
-// and the run exits 0. An older latest version, or one that removed the
-// appendix, is a *Finding by its date, as for a section.
-func (f fetcher) newer(ctx context.Context, s Source) ([]string, error) {
+// is a *Finding; one with the stored sha256_text is information, every
+// line about it marked so, and the run exits 0. Only sha256_text is
+// compared, not the tree: a version whose 41() text is the same but whose
+// tree differs passes here and fails fetch --verify (PR #13's round 1, §7,
+// N2, N3). --latest asks for no date after asOf, the date eCFR is up to
+// date as of (fetch's first request): a newer version dated after it is a
+// *Finding, its slice unchecked and its XML never asked for (N1). An older
+// latest version, or one that removed the appendix, is a *Finding by its
+// date, as for a section.
+func (f fetcher) newer(ctx context.Context, s Source, asOf Date) ([]string, error) {
 	var stored *anchors.Derived
 	var m *meta.Meta
-	if s.Interprets != "" {
+	if s.isSlice() {
 		d, sm, err := anchors.CheckStored(f.root, s.stored(), "fetch --latest compares only what it derives again")
 		if err != nil {
 			return nil, err
@@ -66,6 +72,10 @@ func (f fetcher) newer(ctx context.Context, s Source) ([]string, error) {
 	line := "stored source_version_date " + string(m.SourceVersionDate) + ", eCFR's latest " + sd.latestText() + ": " + sd.verdict
 	lines := []string{s.Name + ": " + line}
 	if stored != nil && sd.stand == standNewer && !sd.removed {
+		if sd.latest > asOf {
+			return lines, findingf("%s; the comments on %s at %s can't be checked until eCFR is up to date as of %s (title %s is up to date as of %s), so no XML is asked for (R1b); nothing is written",
+				line, s.Interprets, sd.latest, sd.latest, title, asOf)
+		}
 		slice, changed, err := f.latestSlice(ctx, s, sd.latest, stored, m)
 		if err != nil {
 			return lines, err
@@ -74,8 +84,8 @@ func (f fetcher) newer(ctx context.Context, s Source) ([]string, error) {
 			lines = append(lines, s.Name+": "+slice)
 			return lines, findingf("%s; %s (R1b); nothing is written", line, slice)
 		}
-		sd.stand = standCurrent // the slice is the stored one: the newer date is information
-		lines = append(lines, s.Name+": information: "+slice)
+		sd.stand = standCurrent // its slice hashes to the stored sha256_text: the newer date is information
+		lines = []string{s.Name + ": information: " + line, s.Name + ": information: " + slice}
 	}
 	var noted []string
 	for _, v := range vs {
@@ -107,7 +117,9 @@ func (f fetcher) newer(ctx context.Context, s Source) ([]string, error) {
 // the stored version (anchors.BuildOn, its comment headings resolved
 // against the section stored's resolved against), and says whether its
 // sha256_text is m's, the stored one: changed when it differs or the XML
-// doesn't build. A request that fails is an error.
+// doesn't build. Its line claims only that: the comments "hash to the
+// stored sha256_text", not that they are the stored version's (PR #13's
+// round 1, §7, N2). A request that fails is an error.
 func (f fetcher) latestSlice(ctx context.Context, s Source, latest Date, stored *anchors.Derived, m *meta.Meta) (line string, changed bool, err error) {
 	body, err := f.client.XML(ctx, s, latest)
 	if err != nil {
@@ -120,7 +132,7 @@ func (f fetcher) latestSlice(ctx context.Context, s Source, latest Date, stored 
 	case d.SHA256Text != m.SHA256Text:
 		return fmt.Sprintf("the comments on %s at %s differ from the stored version: sha256_text %s, stored %s", s.Interprets, latest, d.SHA256Text, m.SHA256Text), true, nil
 	}
-	return fmt.Sprintf("the comments on %s at %s are the stored version's: sha256_text %s", s.Interprets, latest, d.SHA256Text), false, nil
+	return fmt.Sprintf("the comments on %s at %s hash to the stored sha256_text %s", s.Interprets, latest, d.SHA256Text), false, nil
 }
 
 // stand is where a stored version stands in eCFR's version list.

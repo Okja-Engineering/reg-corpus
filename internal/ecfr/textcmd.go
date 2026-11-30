@@ -31,7 +31,7 @@ func textMain(root string, args []string, stdout, stderr io.Writer) int {
 func corpus(root string) lookup.Corpus {
 	c := lookup.Corpus{Root: root, Dir: sourcesDir}
 	for _, s := range sources {
-		if s.Interprets != "" {
+		if s.isSlice() {
 			continue
 		}
 		ls := lookup.Source{Name: s.Name, Stored: s.stored(), Pending: s.Goldens}

@@ -71,7 +71,8 @@ func NewClient() *Client {
 // Granule returns s's granule XML in govinfo's annual edition of title 12
 // for govinfo.EditionYear, and the URL it came from: for a section, it asks
 // govinfo's link service (govinfo.LinkPath), whose redirect get follows on
-// govinfo's own origin; for Supplement I, which the link service has no
+// govinfo's own origin; for a slice of Supplement I (Source.isSlice, the
+// test fetch --verify picks its reader by), which the link service has no
 // form for, it asks for the granule by its package and name
 // (govinfo.SupplementIPath; the chief of staff's F12, plan step 8). It
 // returns the body as served, after get's checks (status, size cap, gzip).
@@ -82,7 +83,7 @@ func (c *Client) Granule(ctx context.Context, s Source) (from string, body []byt
 		return "", nil, errors.New("no govinfo base URL: the client asks govinfo nothing")
 	}
 	p := govinfo.SupplementIPath(title, part, govinfo.EditionYear)
-	if s.Kind != KindAppendix {
+	if !s.isSlice() {
 		if p, err = govinfo.LinkPath(title, s.Identifier, govinfo.EditionYear); err != nil {
 			return "", nil, err
 		}

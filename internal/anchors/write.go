@@ -57,7 +57,7 @@ func (d *Derived) Stale(root string, s l0.Source, st l0.State) ([]string, error)
 // writes the rest.
 func Write(root string, s l0.Source) (Written, error) {
 	b, w, err := l0.Update(root, s, func(m *meta.Meta, raw []byte, st l0.State) (*l0.Derived, error) {
-		d, err := derive(root, s, st, raw, parseEnding)
+		d, err := derive(root, s, st, raw, parseEnding, nil)
 		if err != nil {
 			return nil, err
 		}

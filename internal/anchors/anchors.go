@@ -30,6 +30,21 @@ func Name(t *parse.Tree, n *parse.Node) string {
 	return id
 }
 
+// headingName is how a message names t's Heading: a section's HEAD
+// ("1024.41 HEAD"), or the heading element that opens a slice of
+// Supplement I and, as the parser read it, its line ("<HD2> at line 352",
+// parse.Tree.HeadingFrom; PR #13's round 1, §5).
+func headingName(t *parse.Tree) string {
+	if t.Interprets == "" {
+		return t.Section + " HEAD"
+	}
+	name := "the heading that opens the comments on " + t.Interprets
+	if t.HeadingFrom != "" {
+		name = t.HeadingFrom + " (" + name + ")"
+	}
+	return name
+}
+
 // Operative reports whether n is an operative anchor (spec "Definitions";
 // ADR 0013, the owner's F1 call): n's own text minus its label, the one
 // space before its heading, the heading, and the one dash or space that

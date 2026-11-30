@@ -27,29 +27,34 @@ import (
 // For a slice of Supplement I (s.Interprets), step 3 builds the raw XML
 // against the section it interprets as this check vouches for that
 // section (CheckStored, the chief of staff's F8; plan step 8, ADR 0016):
-// a refusal of that section is a refusal of s, naming both.
+// a refusal of that section is a refusal of s, naming both. on is that
+// check when the caller has just made it (CheckStoredOn), so a command
+// checks the section once (PR #13's round 1, §9); nil, and derive makes it.
 //
 // Write, regcorpus parse's writer, is its write half; Check, step 6, is
 // its check half. end is how the caller ends refusals 2 and 3, so each
 // command keeps its own words (round 3 of PR #11, §1).
-func derive(root string, s l0.Source, st l0.State, raw []byte, end ending) (*Derived, error) {
+func derive(root string, s l0.Source, st l0.State, raw []byte, end ending, on *Derived) (*Derived, error) {
 	if st.Overrides() {
 		return nil, l0.Conflictf("%s exists, and applying overrides isn't built yet: the first source that needs a reviewed override builds it%s", s.OverridesPath(), end.overrides)
 	}
-	var on *parse.Tree
+	var tree *parse.Tree
 	if s.Interprets != nil {
-		reg, _, err := CheckStored(root, *s.Interprets, s.Name+"'s comment headings resolve only against what it derives again")
-		var c *l0.Conflict
-		if errors.As(err, &c) {
-			return nil, l0.Conflictf("%s's comment headings resolve against %s, which refuses: %v", s.Name, s.Interprets.Name, err)
+		if on == nil {
+			reg, _, err := CheckStored(root, *s.Interprets, s.Name+"'s comment headings resolve only against what it derives again")
+			var c *l0.Conflict
+			if errors.As(err, &c) {
+				return nil, l0.Conflictf("%s's comment headings resolve against %s, which refuses: %v", s.Name, s.Interprets.Name, err)
+			}
+			if err != nil {
+				return nil, err
+			}
+			on = reg
 		}
-		if err != nil {
-			return nil, err
-		}
-		on = reg.Tree
+		tree = on.Tree
 	}
 	rawPath := s.RawPath(st.Meta.SourceVersionDate)
-	d, err := BuildOn(raw, on)
+	d, err := BuildOn(raw, tree)
 	if err != nil {
 		return nil, l0.Conflictf("%s: %v%s", rawPath, err, end.build)
 	}
@@ -92,7 +97,13 @@ var (
 // what it derives again"). It returns what it derived. Every refusal is an
 // *l0.Conflict; a derived file it can't read is an error as is.
 func Check(root string, s l0.Source, st l0.State, raw []byte, use string) (*Derived, error) {
-	d, err := derive(root, s, st, raw, checkEnding)
+	return check(root, s, st, raw, use, nil)
+}
+
+// check is Check with on, what derive's section check would make, when
+// the caller holds it (CheckStoredOn), else nil.
+func check(root string, s l0.Source, st l0.State, raw []byte, use string, on *Derived) (*Derived, error) {
+	d, err := derive(root, s, st, raw, checkEnding, on)
 	if err != nil {
 		return nil, err
 	}
@@ -115,6 +126,20 @@ func Check(root string, s l0.Source, st l0.State, raw []byte, use string) (*Deri
 // file it reads is never half written, and one replaced between two reads
 // differs from what it derives, and is refused.
 func CheckStored(root string, s l0.Source, use string) (*Derived, *meta.Meta, error) {
+	return checkStored(root, s, use, nil)
+}
+
+// CheckStoredOn is CheckStored for a slice of Supplement I, s, when the
+// caller has just checked the section it interprets: on is what
+// CheckStored of s.Interprets returned, and s's comment headings resolve
+// against on's tree, so the caller's one check of that section serves both
+// (regcorpus text on a paragraph of 1024.41 and its comments line; PR
+// #13's round 1, §9).
+func CheckStoredOn(root string, s l0.Source, on *Derived, use string) (*Derived, *meta.Meta, error) {
+	return checkStored(root, s, use, on)
+}
+
+func checkStored(root string, s l0.Source, use string, on *Derived) (*Derived, *meta.Meta, error) {
 	st, err := l0.Read(root, s)
 	if err != nil {
 		return nil, nil, err
@@ -123,7 +148,7 @@ func CheckStored(root string, s l0.Source, use string) (*Derived, *meta.Meta, er
 	if err != nil {
 		return nil, nil, err
 	}
-	d, err := Check(root, s, st, raw, use)
+	d, err := check(root, s, st, raw, use, on)
 	if err != nil {
 		return nil, nil, err
 	}

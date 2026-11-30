@@ -49,14 +49,16 @@ cache's failure.
 
 Every fetch, with any flag, refuses (exit 2) while eCFR reports an import
 in progress; without a flag or with --date, also any date after the one
-eCFR is up to date as of.
+eCFR is up to date as of. --latest asks for no such date either (below).
 
   --date YYYY-MM-DD   fetch that point in time into .cache/ecfr/title-12/
                       (git-ignored, exploratory); never into sources/
   --verify            compare each stored section with a fresh fetch and
                       the govinfo 2026 edition, and set verified_on (R1)
   --latest            check that eCFR's latest version of each stored
-                      section is the stored one (R1b); writes nothing
+                      section is the stored one, or for supplement-i/41
+                      a newer one whose 41() slice hashes to the stored
+                      sha256_text (R1b); writes nothing
 
 --verify (plan step 6, ADR 0014) checks each section in three steps, and
 stops at the first that fails. 1024.30 and 1024.31 are refused first,
@@ -130,13 +132,18 @@ whose stored files are checked as --verify's step 1 checks them, a newer
 version that removed nothing is fetched and built as regcorpus parse
 builds the stored one, and its comments on 1024.41 decide (R1b; the
 owner's F11 call): their sha256_text is printed, and only one other than
-the stored one, or XML that doesn't build, exits 1; a newer version that
-leaves them as stored is information.
+the stored one, or XML that doesn't build, exits 1; a newer version whose
+comments hash to the stored sha256_text is information, each of its
+lines marked so. Only sha256_text is compared: comments with the same
+text in another tree pass here and fail --verify. A newer version dated
+after the date eCFR is up to date as of is never asked for: it exits 1,
+its comments unchecked.
 
 Exit 0: ok; with --verify, matched, verified_on set or kept; with --latest,
 eCFR's latest version is the stored one, or for supplement-i/41 a newer
-one with the stored comments on 1024.41. Exit 1: under sources/, a
-conflict with a stored file, a symlink or a file in place of a directory,
+one whose comments on 1024.41 hash to the stored sha256_text. Exit 1:
+under sources/, a conflict with a stored file, a symlink or a file in
+place of a directory,
 or a name that differs only in case from meta.yaml, tree.json, text.md or
 overrides.yaml, from a directory on the way, or from the file it stores
 (under .cache/ each is exit 2, below). With --verify, also a refusal or a
@@ -147,8 +154,8 @@ doesn't build; or its tree or sha256_text differs. And a govinfo
 mismatch, which writes verified_on: null and exits 1. With --latest,
 also eCFR's latest version is newer than the stored one (for
 supplement-i/41, with other comments on 1024.41, or ones that don't
-build), older (eCFR no longer lists the stored version as latest), or
-removed the section;
+build, or dated after the date eCFR is up to date as of), older (eCFR no
+longer lists the stored version as latest), or removed the section;
 --latest writes nothing. Exit 2: a usage error, no
 sources/ecfr/title-12/ (not the corpus root), a network, eCFR or govinfo
 error (an HTTP error, eCFR mid-import, a response that isn't the section's
@@ -247,7 +254,7 @@ func (f fetcher) main(args []string, stdout, stderr io.Writer) int {
 	case *verify:
 		each = f.verify
 	case *newer:
-		each = f.newer
+		each = func(ctx context.Context, s Source) ([]string, error) { return f.newer(ctx, s, asOf) }
 	}
 	code := 0
 	for _, s := range srcs {
