@@ -39,13 +39,13 @@ func (d *Derived) Stale(root string, s l0.Source, st l0.State) ([]string, error)
 // through l0.Update (ADRs 0010, 0013): under s's lock, after the
 // stored-state check (l0's Stored), it derives the source from the raw XML
 // that check has just read, as Check does, steps 2 to 5 (derive: no
-// overrides.yaml, a build, s's section, the cited version_fr_citations),
-// sets sha256_text, and hands Update tree.json's and text.md's bytes,
-// which Update alone writes. Update keeps every other field of meta.yaml
-// but verified_on, which, if present, it sets to null when sha256_text
-// changes (the owner's call Q5, 2026-11-28, on the chief of staff's round-2
-// ruling §1; ADR 0015). A file that already holds what Build makes is left
-// as it is, so a second run changes nothing.
+// overrides.yaml, a build as s's kind, s's section and what s interprets,
+// the cited version_fr_citations), sets sha256_text, and hands Update
+// tree.json's and text.md's bytes, which Update alone writes. Update keeps
+// every other field of meta.yaml but verified_on, which, if present, it
+// sets to null when sha256_text changes (the owner's call Q5, 2026-11-28,
+// on the chief of staff's round-2 ruling §1; ADR 0015). A file that already
+// holds what Build makes is left as it is, so a second run changes nothing.
 //
 // Refused (an *l0.Conflict, with nothing written): what Update refuses
 // (Stored's check, a name like meta.yaml, tree.json, text.md or

@@ -116,9 +116,10 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 // `regcorpus text` makes too (round 2 of PR #11, §2). verified_on vouches
 // for the stored L0 as a whole, so it vouches only for what it derives
 // again (worklist round 1, §1): an overrides.yaml, raw XML Build refuses
-// or of another section, a version_fr_citations its <CITA> doesn't cite,
-// and a stored tree.json, text.md or sha256_text that isn't what it
-// derives are each refused, an *l0.Conflict before any request.
+// (another kind's root among it) or of another section, or that interprets
+// another, a version_fr_citations its <CITA> doesn't cite, and a stored
+// tree.json, text.md or sha256_text that isn't what it derives are each
+// refused, an *l0.Conflict before any request.
 func storedVersion(root string, s Source, raw []byte, st l0.State, say func(string, ...any)) (*anchors.Derived, error) {
 	d, err := anchors.Check(root, s.stored(), st, raw, "fetch --verify vouches only for what it derives again")
 	if err != nil {

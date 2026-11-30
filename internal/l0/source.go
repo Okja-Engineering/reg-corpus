@@ -33,8 +33,10 @@ type Source struct {
 	// Interprets is, for a slice of Supplement I (plan step 8, ADR 0016),
 	// the stored section whose paragraphs its comment headings resolve
 	// against, as internal/anchors checks that section (anchors.CheckStored;
-	// the chief of staff's F8); nil for a section. This package never reads
-	// it either.
+	// the chief of staff's F8); nil for a section. It also says which kind
+	// its raw XML is read as, a slice or a section, and the section its tree
+	// must interpret (PR #13's round 3, §1). This package never reads it
+	// either.
 	Interprets *Source
 }
 

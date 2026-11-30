@@ -166,7 +166,9 @@ func (s Source) dir() string { return path.Join(sourcesDir, s.Dir) }
 // stored is s as internal/l0 reads and writes it: its directory, the cfr,
 // tier and role its meta.yaml must name, the section its raw XML must be
 // (its Identifier, the root's N), its name, and, for a slice of Supplement
-// I, the stored section its comment headings resolve against (Interprets).
+// I, the stored section its comment headings resolve against (Interprets),
+// which also makes its raw XML read as an appendix's, never a section's
+// (anchors' check; PR #13's round 3, §1): the root parse reads is root's.
 func (s Source) stored() l0.Source {
 	st := l0.Source{Dir: s.dir(), CFR: s.CFR, Tier: s.Tier, Role: s.Role, Section: s.Identifier, Name: s.Name}
 	if on, ok := interpreted(s); ok {

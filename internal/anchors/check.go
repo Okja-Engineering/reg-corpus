@@ -19,8 +19,12 @@ import (
 //     a text built without one would drop a reviewed fix;
 //  3. raw XML that Build refuses, named with the raw file and Build's
 //     error (the parser's location, or where text.md would break a line or
-//     show an empty one);
-//  4. raw XML of another section than s's (s.Section, the root's N);
+//     show an empty one), another kind's root than s's among it: a section
+//     is read only as <DIV8 TYPE="SECTION">, a slice only as <DIV9
+//     TYPE="APPENDIX"> (parse.ParseOn; PR #13's round 3, §1);
+//  4. raw XML of another section than s's (s.Section, the root's N), or a
+//     tree that interprets another section than s does (s.Interprets'
+//     Section; nothing, for a section), whatever section's check on is;
 //  5. a version_fr_citations its citation note doesn't cite (Cited, the
 //     check meta set makes, ADR 0011).
 //
@@ -39,7 +43,9 @@ func derive(root string, s l0.Source, st l0.State, raw []byte, end ending, on *D
 		return nil, l0.Conflictf("%s exists, and applying overrides isn't built yet: the first source that needs a reviewed override builds it%s", s.OverridesPath(), end.overrides)
 	}
 	var tree *parse.Tree
+	interprets := ""
 	if s.Interprets != nil {
+		interprets = s.Interprets.Section
 		if on == nil {
 			reg, _, err := CheckStored(root, *s.Interprets, s.Name+"'s comment headings resolve only against what it derives again")
 			var c *l0.Conflict
@@ -60,6 +66,9 @@ func derive(root string, s l0.Source, st l0.State, raw []byte, end ending, on *D
 	}
 	if d.Tree.Section != s.Section {
 		return nil, l0.Conflictf("%s is section %q's raw XML, not %s's; nothing is written (R1)", rawPath, d.Tree.Section, s.Section)
+	}
+	if d.Tree.Interprets != interprets {
+		return nil, l0.Conflictf("%s is read as %s, but its tree interprets %q, not %q; nothing is written (R1)", rawPath, s.Name, d.Tree.Interprets, interprets)
 	}
 	if err := Cited(raw, rawPath, st.Meta.VersionFRCitations); err != nil {
 		return nil, err

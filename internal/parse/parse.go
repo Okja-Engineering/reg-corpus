@@ -17,11 +17,13 @@ import (
 // to interpret, so an appendix fails as Malformed.
 func Parse(data []byte) (*Tree, error) { return ParseOn(data, nil) }
 
-// ParseOn parses one eCFR source's XML into a Tree: a section, whose root
-// is <DIV8 TYPE="SECTION">, or Supplement I, whose root is <DIV9
+// ParseOn parses one eCFR source's XML into a Tree. Its caller, not the
+// XML, says which kind it is: with on nil a section, whose root is <DIV8
+// TYPE="SECTION">; else Supplement I, whose root is <DIV9
 // TYPE="APPENDIX">, sliced to the official comments on on's section, whose
-// comment headings resolve against on's nodes (plan step 8, ADR 0016). on
-// is read for an appendix only, which fails as Malformed without one. It
+// comment headings resolve against on's nodes (plan step 8, ADR 0016). Any
+// other root, the other kind's among them, fails as Malformed (PR #13's
+// round 3, §1), so a tree interprets on's section, or nothing without on. It
 // reads in three passes and fails with an *Error at the first failure of
 // the first pass that fails: the XML's form (Malformed: WellFormed, then
 // the section's or the appendix's form and, for an appendix, its slice),
@@ -85,8 +87,9 @@ func paths(nodes []*Node, out []string) []string {
 	return out
 }
 
-// appendix reports whether the parser reads a slice of Supplement I.
-func (p *parser) appendix() bool { return p.tree.Interprets != "" }
+// appendix reports whether the parser reads a slice of Supplement I: its
+// caller gave the section it interprets (ParseOn). The XML never decides.
+func (p *parser) appendix() bool { return p.on != nil }
 
 // next returns the next token and the byte offset where it starts. Tokens
 // are contiguous, so a token starts where the one before it ended. WellFormed
@@ -485,8 +488,9 @@ func closingLayout(s, written string) string {
 	return s[:i] + rest[min(len(rest), LayoutIndent):]
 }
 
-// root reads up to the section element, a <DIV8 TYPE="SECTION"> with an N,
-// and returns its offset. The one processing instruction allowed is the
+// root reads up to the root element, with an N, and returns its offset:
+// <DIV8 TYPE="SECTION"> for a section, <DIV9 TYPE="APPENDIX"> for a slice
+// of Supplement I (appendix). The one processing instruction allowed is the
 // XML declaration, which WellFormed has allowed only at the very start; and
 // a byte-order mark, which WellFormed allows, is text here.
 func (p *parser) root() (int, error) {
@@ -505,18 +509,14 @@ func (p *parser) root() (int, error) {
 				return 0, err
 			}
 		case xml.StartElement:
-			section := t.Name.Local == "DIV8" && attr(t, "TYPE") == "SECTION"
-			appendix := t.Name.Local == "DIV9" && attr(t, "TYPE") == "APPENDIX" && p.on != nil
-			switch {
-			case !section && !appendix && p.on == nil:
-				return 0, p.fail(off, Malformed, "", "the root element is not <DIV8 TYPE=\"SECTION\">")
-			case !section && !appendix:
-				return 0, p.fail(off, Malformed, "", "the root element is not <DIV8 TYPE=\"SECTION\"> or <DIV9 TYPE=\"APPENDIX\">")
-			}
 			p.tree = &Tree{Section: attr(t, "N")}
-			element := "the section element"
-			if appendix {
-				p.tree.Interprets, element = p.on.Section, "the appendix element"
+			name, typ, element := "DIV8", "SECTION", "the section element"
+			if p.appendix() {
+				name, typ, element = "DIV9", "APPENDIX", "the appendix element"
+				p.tree.Interprets = p.on.Section
+			}
+			if t.Name.Local != name || attr(t, "TYPE") != typ {
+				return 0, p.fail(off, Malformed, "", fmt.Sprintf("the root element is not <%s TYPE=%q>", name, typ))
 			}
 			if p.tree.Section == "" {
 				return 0, p.fail(off, Malformed, "", element+" has no N attribute")

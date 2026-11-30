@@ -26,15 +26,16 @@ type Derived struct {
 // Build is BuildOn with no section to interpret: a section's raw XML.
 func Build(raw []byte) (*Derived, error) { return BuildOn(raw, nil) }
 
-// BuildOn parses raw (internal/parse, ParseOn: a section, or Supplement I
-// sliced to the comments on on's section, its headings resolved against
-// on), sets each anchor's sha256 to Hash of its own text, separator and all
-// (ADR 0013, the owner's F1 call: the hash covers every character), a
-// comment heading having none (the owner's F5), and renders tree.json,
-// text.md and sha256_text from the tree. It does no I/O, so every error is
-// about raw: a parse failure is the parser's *parse.Error, with its
-// location, and text that text.md can't hold as it reads is TextMD's
-// error, naming where it is. The same bytes and on give the same output.
+// BuildOn parses raw (internal/parse, ParseOn: with on nil a section, else
+// Supplement I sliced to the comments on on's section, its headings
+// resolved against on; raw of the other kind fails), sets each anchor's
+// sha256 to Hash of its own text, separator and all (ADR 0013, the owner's
+// F1 call: the hash covers every character), a comment heading having none
+// (the owner's F5), and renders tree.json, text.md and sha256_text from
+// the tree. It does no I/O, so every error is about raw: a parse failure
+// is the parser's *parse.Error, with its location, and text that text.md
+// can't hold as it reads is TextMD's error, naming where it is. The same
+// bytes and on give the same output.
 func BuildOn(raw []byte, on *parse.Tree) (*Derived, error) {
 	t, err := parse.ParseOn(raw, on)
 	if err != nil {
@@ -48,10 +49,7 @@ func BuildOn(raw []byte, on *parse.Tree) (*Derived, error) {
 			return nil, err
 		}
 	}
-	d := &Derived{Tree: t}
-	if t.Interprets != "" {
-		d.On = on
-	}
+	d := &Derived{Tree: t, On: on}
 	if d.TreeJSON, err = EncodeTree(t); err != nil {
 		return nil, err
 	}

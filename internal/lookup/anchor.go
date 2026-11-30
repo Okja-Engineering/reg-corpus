@@ -108,11 +108,13 @@ func missf(kind error, format string, a ...any) error {
 //     *l0.Conflict: meta.yaml names the source (cfr, tier, role, source,
 //     official, as the table does), and raw/ holds exactly the raw file it
 //     describes, with sha256_raw's bytes (l0.Read, l0.State.Stored); no
-//     overrides.yaml; the raw XML builds (anchors.Build, as regcorpus parse
-//     builds it); it is the source's section (Stored.Section); its
-//     citation note cites each of version_fr_citations (as meta set checks
-//     one); and tree.json, text.md and meta.yaml's sha256_text are what it
-//     builds (anchors.Derived.Stale). It takes no lock: it writes nothing,
+//     overrides.yaml; the raw XML builds (anchors.BuildOn, as regcorpus
+//     parse builds it), as the source's kind alone; it is the source's
+//     section (Stored.Section) and interprets what the source does
+//     (Stored.Interprets); its citation note cites each of
+//     version_fr_citations (as meta set checks one); and tree.json, text.md
+//     and meta.yaml's sha256_text are what it builds
+//     (anchors.Derived.Stale). It takes no lock: it writes nothing,
 //     and every writer replaces a whole file by rename. meta.yaml's other
 //     fields (version_effective_date, retrieved_at, ecfr_up_to_date_as_of,
 //     verified_on) are printed as stored: nothing stored checks them, and
