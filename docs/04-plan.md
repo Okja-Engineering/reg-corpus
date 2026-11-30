@@ -91,15 +91,15 @@ VERSION  CHANGES.json             # after accept
    - **The (i)/(v)/(x) rule:** it's a letter only when the last letter-level sibling directly precedes it; when it could be either, the next label decides, and with no next label, or one placed after neither reading, the parse fails (ADR 0012).
    - **Fail loudly:** exit non-zero with the XML location; fix source defects only through `overrides.yaml`.
 5. `internal/anchors` and `regcorpus parse`, offline from the stored raw XML (ADR 0013):
-   - Generate `text.md` from the tree: the section as it reads, verbatim.
-   - Normalize the text, and write a per-node `sha256` of normalized own text into `tree.json`.
+   - Generate `text.md` from the tree: the section (or Supplement I's 41() slice, ADR 0016) as it reads, verbatim.
+   - Normalize the text, and write a per-node `sha256` of normalized own text into `tree.json` (each anchor's node; a Supplement I comment heading has none, ADR 0016).
    - Set `sha256_text` in `meta.yaml` through `internal/l0`, keeping the other fields but `verified_on`, which, if present, a new `sha256_text` sets to `null` (ADRs 0010 and 0015).
    - A heading's "—" or space left at the end of a parent's own text doesn't count in the operative-anchor test and does count in the per-node hash; a multi-anchor cite joins own texts with nothing inside a `<P>` and one space between `<P>`s (spec decision 13).
    - Write 1024.41's files; Supplement I's are step 8's, 1024.30's and 1024.31's step 9's.
 6. `regcorpus fetch --verify`: compare the version date, tree and `sha256_text`, recording `sha256_raw` as information only. Then compare the normalized text to the govinfo CFR 2026 edition and set `verified_on`. Add `regcorpus fetch --latest` (R1b).
-   - A version is its date plus its normalized text: the tree's node paths in order, each node's `sha256`, and `sha256_text` (spec decision 14).
+   - A version is its date plus its normalized text: the tree's node paths in order, each node's `sha256` (a Supplement I comment heading, which has none, by the `sha256` of its own text; ADR 0016), and `sha256_text` (spec decision 14).
    - govinfo's granule, its layout deleted (each line break and up to 12 spaces after it), must hash to `sha256_text`; `verified_on` is the first matching run's UTC date, `null` on a mismatch.
-   - `--verify` covers 1024.41; Supplement I is step 8's, 1024.30 and 1024.31 step 9's. `--latest` covers all three, writes nothing, and exits 1 when eCFR's latest version is newer or older than the stored one, or removed the section; step 8 adds Supplement I, whose newer version fails only with another 41() slice (ADR 0016).
+   - `--verify` covers 1024.41; Supplement I is step 8's, 1024.30 and 1024.31 step 9's. `--latest` covers all three, writes nothing, and exits 1 when eCFR's latest version is newer or older than the stored one, or removed the section; step 8 adds Supplement I, whose newer version fails only when its 41() slice has another `sha256_text` or doesn't build, or it is dated after the date eCFR is up to date as of (ADR 0016).
 7. `regcorpus text [--json] <anchor>` (ADR 0015): one anchor's own text, verbatim, its `sha256`, its children's anchor IDs and its source's `meta.yaml`, offline, from the source's stored files, derived again from its raw XML as `fetch --verify` does; exact, case-sensitive anchor IDs. 1024.41's anchors resolve; 1024.30's and 1024.31's are step 9's, Supplement I's step 8's, which adds a `comments:` line to 1024.41's (ADR 0016).
 
 ### Weekend 2 (Nov 28–29): rest of L0, eval freeze, early arm (a), schema, start extraction

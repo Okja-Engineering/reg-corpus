@@ -26,10 +26,11 @@ Per source directory: `sources/ecfr/title-12/1024.41/`,
 `sources/ecfr/title-12/supplement-i/41/`, `sources/ecfr/title-12/1024.30/`,
 `sources/ecfr/title-12/1024.31/`:
 - `raw/<date>.xml`: the fetched XML, untouched (Supplement I: the whole appendix).
-- `tree.json`: the parsed tree; each node carries the `sha256` of its normalized own text
-  (spec decision 13).
-- `text.md`: generated from `tree.json`: the section as it reads, verbatim, with no
-  markup but the "# " that starts its heading line.
+- `tree.json`: the parsed tree; each anchor's node carries the `sha256` of its normalized
+  own text (spec decision 13); a Supplement I comment heading, no anchor, has none
+  (ADR 0016).
+- `text.md`: generated from `tree.json`: the section, or Supplement I's 41() slice, as it
+  reads, verbatim, with no markup but the "# " that starts its heading line.
 - `meta.yaml`: the fields listed in R1 and the spec's L0 `meta.yaml` (tier, role,
   version dates, retrieval date, eCFR "up to date as of", `verified_on`,
   `sha256_raw`, `sha256_text`, `official: false`).

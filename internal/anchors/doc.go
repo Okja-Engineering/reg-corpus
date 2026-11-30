@@ -92,7 +92,11 @@
 //     that opens the comments, then each <P>'s text (headings and comments)
 //     after a blank line, with no citation note; sha256_text is that
 //     heading, one space and the slice joined as one run (the owner's F4).
-//     Derived.On is the tree its headings resolved against.
+//     Derived.On is the tree its headings resolved against. A heading that
+//     text.md refuses is named where it came from: 1024.41's "1024.41
+//     HEAD", or the slice's opening heading element and its line ("<HD2>
+//     at line 352", parse.Tree.HeadingFrom), as parse's errors name it (PR
+//     #13's round 1, §5).
 //   - ID names a comment by its path: 1024-41-b-2-i-interp-1, a sub-item
 //     1024-41-b-interp-1-ii (parse.Tree.AnchorSection, the section the
 //     slice interprets). Name (anchors.go) is how a message names a node:
@@ -104,7 +108,9 @@
 //     (l0.Source.Interprets), step 3 builds the raw XML against the section
 //     it interprets as CheckStored vouches for that section (the chief of
 //     staff's F8), so a refusal of 1024.41 is a refusal of the slice,
-//     naming both.
+//     naming both. CheckStoredOn is that check given the section's, when
+//     the caller has just made it (regcorpus text's comments line), so one
+//     call checks 1024.41 once (round 1, §9).
 //
 // Operative and ID understand regulation paragraphs and Supplement I's
 // comments; definition anchors (1024-31-day; plan step 9) extend them.
@@ -120,9 +126,8 @@
 // SectionText uses too).
 //
 // Not built here: applying overrides (the first source that needs one);
-// 1024.30's and 1024.31's
-// derived files and 1024.31's definition anchors (plan step 9); C6's quote
-// matching, within one run of a cite's Join, and its hash checks (plan step
-// 13); the conditional-lead-in test (plan step 13); inventory --init (plan
-// step 14).
+// 1024.30's and 1024.31's derived files and 1024.31's definition anchors
+// (plan step 9); C6's quote matching, within one run of a cite's Join, and
+// its hash checks (plan step 13); the conditional-lead-in test (plan step
+// 13); inventory --init (plan step 14).
 package anchors

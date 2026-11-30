@@ -29,10 +29,8 @@
 //     errors are typed (ErrNotRoot, ErrNoSource, ErrNotBuilt, ErrNoAnchor;
 //     errors.Is), a stored file's refusal an *l0.Conflict, so C6's quote
 //     matching (plan step 13), inventory --init (14), show (15) and verify
-//     (19) can resolve anchors with the same meaning. A call takes about 4
-//     ms of CPU in-process for 1024.41 (getrusage; ADR 0015, Consequences),
-//     about two thirds of it anchors.Build and about a tenth the citation
-//     check; a whole process about 9 ms of CPU.
+//     (19) can resolve anchors with the same meaning. Its cost: below, at
+//     the end of plan step 8's bullets.
 //   - TextMain (text.go) prints the anchor's own text, verbatim, its
 //     sha256, its children's anchor IDs (the owner's F1 call: never their
 //     text) and every line of its source's meta.yaml as meta.Marshal
@@ -43,10 +41,9 @@
 //     (internal/sink), which keeps a write's error for cmd/regcorpus to exit
 //     2 on. Exit codes: 0 printed; 1 no such anchor, one a later plan step
 //     builds (1024.30's and 1024.31's anchors, plan step 9), or a stored
-//     file that
-//     refuses; 2 usage, not the corpus root, an ID that names no source,
-//     or a file it can't read (the chief of staff's F4 and F5; round 1, §2
-//     and §5).
+//     file that refuses; 2 usage, not the corpus root, an ID that names no
+//     source, or a file it can't read (the chief of staff's F4 and F5;
+//     round 1, §2 and §5).
 //
 // Built (plan step 8; ADR 0016): Supplement I's official comments on
 // 1024.41.
@@ -57,13 +54,35 @@
 //     anchors.CheckStored as any source is; that check first checks
 //     1024.41, which the comment headings resolve against (the chief of
 //     staff's F8). A comment heading is no anchor (the owner's F5).
-//   - A regulation anchor of a section with a comments source also gets
-//     the IDs of the comments directly on it, in document order (Anchor's
-//     Comments; the owner's F14): TextMain prints them as "comments:" (or
-//     "none"), and --json as "comments". So text on 1024.41 reads and
-//     checks supplement-i/41 too, and refuses when it refuses. While the
-//     comments source is pending (Source.Pending), its anchors exit 1 as a
-//     later plan step's and a regulation anchor has no comments line.
+//   - A regulation anchor of a section whose comments the corpus keeps
+//     (Source.Comments set and not pending; today 1024.41) also gets the
+//     IDs of the comments directly on it, in document order (Anchor's
+//     Comments; the owner's F14): TextMain prints them as "comments:", or
+//     "none" when it has no official comments, and --json as "comments".
+//     A regulation anchor of any other section gets no comments line and
+//     no "comments" key, so "none" is never printed where the corpus keeps
+//     no comments (PR #13's round 1, §6, which amends the implementer's
+//     "every regulation anchor prints comments:"). While the comments
+//     source is pending (Source.Pending), its anchors exit 1 as a later
+//     plan step's and a regulation anchor has no comments line. So text on
+//     1024.41 reads and checks supplement-i/41 too, and refuses when it
+//     refuses; the comments line checks it against the check of 1024.41
+//     the call has already made (anchors.CheckStoredOn), so a call checks
+//     1024.41 once (round 1, §9).
+//   - What a call costs, in CPU time (getrusage, user plus system; PR #13's
+//     round 1, §9, replacing step 7's "about 4 ms in-process, about 9 ms a
+//     process", which predate the comments line), on an Apple M5 Pro at a
+//     load average of about 3.5 to 5, two runs each, at round 1's green
+//     f726c02: in-process (textMain over 2,000 calls after 20 warm-up
+//     calls), 15.2 and 15.7 ms for the paragraph 1024-41-b-2-i, and 15.2
+//     and 15.3 ms for the comment 1024-41-b-2-i-interp-1; a whole process
+//     (RUSAGE_CHILDREN over 300 runs of the built binary after 5 warm-up
+//     runs), 20.1 and 20.1 ms for the paragraph and 20.1 and 19.4 ms for
+//     the comment. Before round 1 (cf85e05), when the comments line checked
+//     1024.41 a second time, the paragraph took 18.9 and 18.6 ms
+//     in-process and 22.1 and 23.0 ms a process. Most of a call is the
+//     stored-source checks: a paragraph's 1024.41 and supplement-i/41
+//     builds, a comment's supplement-i/41 build on its check of 1024.41.
 //
 // The source table is internal/ecfr's (sources.go), whose TextMain passes
 // it in as a Corpus (the chief of staff's F7). This package never imports

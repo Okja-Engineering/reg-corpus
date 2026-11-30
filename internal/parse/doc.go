@@ -155,17 +155,31 @@
 //   - The slice (parse.go, slice): exactly one heading element opens the
 //     comments on on's section (OpensComments: "§" or "Section", one
 //     White_Space character, the section, then a dash or a space), and
-//     they run to the next heading element of any level or the appendix's
-//     end; an XREF inside them, a second opening heading, none, or a slice
-//     with no <P> fails as Malformed. The tree's Section is the appendix's
-//     N, its Interprets on's section, its Heading the opening heading's
-//     text, and it has no Citation: the appendix's one note is outside the
-//     slice.
+//     they run to the next heading element that opens another section's or
+//     appendix's comments (EndsComments: "§" or "Section", a White_Space
+//     run and the part, "1024.", or "Appendix" and a White_Space run, as
+//     decision 13 normalizes it) or to the appendix's end. Each of these
+//     fails as Malformed, with its location: a heading element inside the
+//     slice that opens no other comments; an XREF inside it; a second
+//     opening heading, or none; a slice with no <P>; and a <P> outside the
+//     slice, before or after it, that has a comment heading's form
+//     (CommentHeading, the one test headingLead makes too). So every
+//     comment on on's section is read or refused, none dropped unread (PR
+//     #13's round 1, §1, which amends the chief of staff's F2: "to the next
+//     HD of any level"). internal/govinfo's ReadComments slices by the same
+//     two predicates. The tree's Section is the appendix's N, its
+//     Interprets on's section, its Heading the opening heading's text, its
+//     HeadingFrom that element and its line (for a message; not in
+//     tree.json), and it has no Citation: the appendix's one note is
+//     outside the slice.
 //   - Closing layout (closingLayout): the LF and up to LayoutIndent (12)
-//     spaces after it that close a heading element, each written as itself
-//     and nothing after them, are deleted, as govinfo's layout is (the
-//     owner's Q7 call); a character reference to either is text. It runs on
-//     a section's HEAD too, where 1024.41 has none.
+//     spaces after it that close one of Supplement I's heading elements,
+//     each written as itself and nothing after them, are deleted, as
+//     govinfo's layout is (the owner's Q7 call, asked of these elements
+//     alone); a character reference to either is text, and so is a CR
+//     written before the LF or alone, which text.md then refuses. A
+//     section's HEAD has no closing layout: one that holds a line break
+//     refuses the source, as before plan step 8 (round 1, §2).
 //   - Comment headings (label.go, headingLead and placeHeading): a <P> of
 //     the slice that starts "41(" or "Paragraph 41(" is a heading, one <I>
 //     holding the whole <P>; its labels name one node of on (41(b)(2)(i)
@@ -181,7 +195,9 @@
 //     space or the <P>'s end (the chief of staff's F9): a <P> starts with
 //     one, else it fails as Unlabeled; an italic comment number counts only
 //     at the start of its <P>, opening its <I>, whose rest is its heading
-//     (italicHeading); a sub-item may follow a comment's heading in one <P>.
+//     (italicHeading); a sub-item may follow a comment's heading, or its
+//     number and the one space after it ("4. i. Although"; round 1, §3), in
+//     one <P>.
 //     Comments count from 1 under each heading, sub-items from i under each
 //     comment, by one (else Skipped, Repeated or OutOfOrder, as a label of
 //     the regulation's fails); a comment before any heading

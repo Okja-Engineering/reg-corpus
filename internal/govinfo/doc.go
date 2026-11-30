@@ -4,8 +4,8 @@
 // step 6; the owner's calls and the chief of staff's rulings are ADR 0014.
 // It does no I/O: internal/ecfr's client fetches the granule (a section's
 // through govinfo's link service, LinkPath; Supplement I's by its path,
-// SupplementIPath) and its --verify compares. Supplement I is plan step
-// 8's (ADR 0016; the bullet on ReadComments, below).
+// SupplementIPath) and its --verify compares. Supplement I's reading is
+// built in plan step 8 (ADR 0016; the bullet on ReadComments, below).
 //
 //   - The edition is pinned (EditionTitle, EditionYear, EditionDate): the
 //     CFR 2026 annual edition, title 12 revised as of 2026-01-01 (F2: G1).
@@ -59,15 +59,21 @@
 //     Read's but that the root holds an APPENDIX: an EAR ("Pt. 1024, Supp.
 //     I", else ErrOtherSection), then HDs (one SOURCE each) and <P>s, which
 //     hold what a section's do, and page breaks, in any order, then one
-//     CITA, last; and its FDSYS's VOL must be Volume, 8 (else
-//     ErrNotGranule). It slices the comments on a section as regcorpus
-//     parse slices eCFR's: exactly one HD opens them (parse.OpensComments;
-//     govinfo writes "§", a thin space and "1024.41—"), else
-//     ErrOtherSection, and they run to the next HD, holding one or more
-//     <P>s. The heading is that HD's text, its layout deleted, and the
-//     paragraphs the slice's; the CITA is left out. The 2026 granule's 123
-//     paragraphs equal supplement-i/41's stored ones and hash to its
-//     sha256_text. Volume is stated, not asked: the link service has no
+//     CITA, last; its FDSYS may hold a TITLE, which a section granule's may
+//     not (it refuses, as before plan step 8; PR #13's round 1, §8), and
+//     its VOL must be Volume, 8 (else ErrNotGranule). The errors name an
+//     appendix granule as one. It slices the comments on a section as
+//     regcorpus parse slices eCFR's, by parse's predicates: exactly one HD
+//     opens them (parse.OpensComments; govinfo writes "§", a thin space and
+//     "1024.41—"), else ErrOtherSection, and they run to the next HD that
+//     opens another section's or appendix's comments (parse.EndsComments)
+//     or the appendix's end, holding one or more <P>s; an HD inside them
+//     that opens none, and a <P> outside them in a comment heading's form
+//     (parse.CommentHeading), refuse (ErrNotGranule; round 1, §1). The
+//     heading is that HD's text, its layout deleted, and the paragraphs the
+//     slice's; the CITA is left out. The 2026 granule's 123 paragraphs
+//     equal supplement-i/41's stored ones and hash to its sha256_text.
+//     Volume is stated, not asked: the link service has no
 //     form for an appendix, and its redirect for 1024.41 names
 //     CFR-2026-title12-vol8; SupplementIPath is govinfo's package and
 //     granule naming for that volume.
