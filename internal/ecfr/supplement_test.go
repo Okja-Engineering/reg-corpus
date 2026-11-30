@@ -155,20 +155,24 @@ func TestVerifySupplementChecksTheSectionFirst(t *testing.T) {
 
 // newerSupp is Supplement I's version list with one more version, at
 // 2026-02-01, removed if removed.
-func newerSupp(removed bool) string {
+func newerSupp(removed bool) string { return newerSuppAt("2026-02-01", removed) }
+
+// newerSuppAt is Supplement I's version list with one more version, at
+// date, removed if removed.
+func newerSuppAt(date string, removed bool) string {
 	r := "false"
 	if removed {
 		r = "true"
 	}
-	return strings.Replace(versionsSupp, `],"meta"`, `,{"date":"2026-02-01","amendment_date":"2026-02-01","issue_date":"2026-02-01","identifier":"Supplement I to Part 1024","substantive":true,"removed":`+r+`,"type":"appendix"}],"meta"`, 1)
+	return strings.Replace(versionsSupp, `],"meta"`, `,{"date":"`+date+`","amendment_date":"`+date+`","issue_date":"`+date+`","identifier":"Supplement I to Part 1024","substantive":true,"removed":`+r+`,"type":"appendix"}],"meta"`, 1)
 }
 
 // TestLatestDecidesSupplementIByItsSlice: eCFR versions Supplement I
-// whole, so a newer version whose comments on 1024.41 are the stored ones
-// is information, exit 0, while one whose comments differ, or don't build,
-// exits 1, naming its sha256_text; a newer version that removed the
-// appendix exits 1 by its date, its XML never asked. --latest writes
-// nothing.
+// whole, so a newer version whose comments on 1024.41 hash to the stored
+// sha256_text is information, every line about it marked so, exit 0,
+// while one whose comments differ, or don't build, exits 1, naming its
+// sha256_text; a newer version that removed the appendix exits 1 by its
+// date, its XML never asked. --latest writes nothing.
 func TestLatestDecidesSupplementIByItsSlice(t *testing.T) {
 	raw := string(repoFile(t, rawPath("supplement-i/41")))
 	const line = "supplement-i/41: stored source_version_date 2025-07-15, eCFR's latest 2026-02-01: newer versions 2026-02-01\n"
@@ -180,7 +184,8 @@ func TestLatestDecidesSupplementIByItsSlice(t *testing.T) {
 		stderr     string
 	}{
 		{"the same slice", strings.Replace(raw, "Coverage of RESPA", "Coverage of RESPA.", 1), false, 0,
-			[]string{line, "supplement-i/41: information: the comments on 1024.41 at 2026-02-01 are the stored version's: sha256_text " + textSupp + "\n"}, ""},
+			[]string{"supplement-i/41: information: stored source_version_date 2025-07-15, eCFR's latest 2026-02-01: newer versions 2026-02-01\n",
+				"supplement-i/41: information: the comments on 1024.41 at 2026-02-01 hash to the stored sha256_text " + textSupp + "\n"}, ""},
 		{"a changed slice", strings.Replace(raw, "as having been received 45 days or more", "as having been received 46 days or more", 1), false, 1,
 			[]string{line, "supplement-i/41: the comments on 1024.41 at 2026-02-01 differ from the stored version: sha256_text "},
 			"regcorpus fetch: supplement-i/41: stored source_version_date 2025-07-15, eCFR's latest 2026-02-01: newer versions 2026-02-01; the comments on 1024.41 at 2026-02-01 differ from the stored version: sha256_text "},
@@ -209,6 +214,11 @@ func TestLatestDecidesSupplementIByItsSlice(t *testing.T) {
 					t.Errorf("stdout lacks %q:\n%s", s, stdout)
 				}
 			}
+			for l := range strings.Lines(stdout) {
+				if info := strings.HasPrefix(l, "supplement-i/41: information: "); info != (tc.code == 0) {
+					t.Errorf("exit %d, and the line %q is information: %v", tc.code, l, info)
+				}
+			}
 			if !equalTrees(before, tree(t, root)) {
 				t.Errorf("files changed")
 			}
@@ -216,6 +226,30 @@ func TestLatestDecidesSupplementIByItsSlice(t *testing.T) {
 				t.Errorf("a removed version's XML was asked")
 			}
 		})
+	}
+}
+
+// TestLatestAsksForNoSliceAfterUpToDateAsOf (PR #13's round 1, §7, N1):
+// --latest never asks eCFR for a date after the one title 12 is up to date
+// as of (2026-11-19 in the fake), so a newer Supplement I version dated
+// after it can't have its slice checked: it fails closed, exit 1, saying
+// so, and no XML is asked for.
+func TestLatestAsksForNoSliceAfterUpToDateAsOf(t *testing.T) {
+	f, c := suppFake(t)
+	f.set(versionsURI("supplement-i/41"), reply{body: newerSuppAt("2026-12-15", false)})
+	f.set(xmlURI("2026-12-15", "supplement-i/41"), reply{body: string(repoFile(t, rawPath("supplement-i/41")))})
+	root, _ := suppRoot(t, &meta.NullDate{Date: "2026-11-29", Valid: true})
+	before := tree(t, root)
+	code, stdout, stderr := latestAt(t, root, c, "supplement-i/41")
+	const why = "the comments on 1024.41 at 2026-12-15 can't be checked until eCFR is up to date as of 2026-12-15 (title 12 is up to date as of 2026-11-19)"
+	if code != 1 || !strings.Contains(stderr, why) || strings.Contains(stdout, "information") {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 1 and %q", code, stdout, stderr, why)
+	}
+	if asked(f, apiPath+"/full/") {
+		t.Errorf("XML asked for a date after eCFR's up-to-date date")
+	}
+	if !equalTrees(before, tree(t, root)) {
+		t.Errorf("files changed")
 	}
 }
 

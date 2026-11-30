@@ -175,3 +175,30 @@ func TestASliceIsCheckedAgainstTheStoredSection(t *testing.T) {
 		t.Errorf("tree.json written after a refusal")
 	}
 }
+
+// TestALineBreakClosingAHeadingRefuses (PR #13's round 1, §2 and §5): the
+// owner's Q7 call makes layout only a literal LF, and up to 12 spaces,
+// closing one of Supplement I's heading elements. 1024.41's HEAD closed by
+// a line break refuses, as before plan step 8; the slice's opening heading
+// closed by a CR, alone or before its LF, refuses too, and the refusal
+// names that heading element and its line, not the appendix's HEAD.
+func TestALineBreakClosingAHeadingRefuses(t *testing.T) {
+	const head = "<HEAD>§ 1024.41 Loss mitigation procedures.</HEAD>"
+	raw := readRepo(t, raw41)
+	for _, closing := range []string{"\n", "\n" + strings.Repeat(" ", 12)} {
+		data := bytes.Replace(raw, []byte(head), []byte(strings.Replace(head, "</HEAD>", closing+"</HEAD>", 1)), 1)
+		if d, err := anchors.Build(data); err == nil || !strings.Contains(err.Error(), "1024.41 HEAD holds a line break") {
+			t.Errorf("1024.41's HEAD closed by %q: Build = %v (derived %v); want it refused, naming 1024.41 HEAD", closing, err, d != nil)
+		}
+	}
+	const opener = "<HD2>§ 1024.41—Loss Mitigation Procedures\n</HD2>"
+	supp := readRepo(t, rawSupp)
+	on := build41(t).Tree
+	for _, closing := range []string{"\r\n", "\r"} {
+		data := bytes.Replace(supp, []byte(opener), []byte(strings.Replace(opener, "\n</HD2>", closing+"</HD2>", 1)), 1)
+		d, err := anchors.BuildOn(data, on)
+		if err == nil || !strings.Contains(err.Error(), "<HD2> at line 352") || !strings.Contains(err.Error(), "holds a line break") || strings.Contains(err.Error(), "HEAD") {
+			t.Errorf("the opening HD2 closed by %q: BuildOn = %v (derived %v); want it refused, naming <HD2> at line 352", closing, err, d != nil)
+		}
+	}
+}

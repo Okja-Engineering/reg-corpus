@@ -142,6 +142,30 @@ func TestTextPrintsAParagraphsComments(t *testing.T) {
 	}
 }
 
+// TestNoCommentsLineWhereTheCorpusKeepsNone (PR #13's round 1, §6): "none"
+// says only that a paragraph has no official comments, so it is never
+// printed where the corpus keeps no comments on its section: a paragraph
+// of a section with no comments source prints no comments line, and its
+// --json no comments key.
+func TestNoCommentsLineWhereTheCorpusKeepsNone(t *testing.T) {
+	root := stored(t)
+	c := corpus(root)
+	c.Sources[0].Comments = nil
+	for _, id := range []string{"1024-41-a", "1024-41-b-2-i"} {
+		a, err := c.Anchor(id)
+		if err != nil || a.Comments != nil {
+			t.Errorf("Anchor(%s) = %+v, %v; want no comments listed", id, a, err)
+		}
+		code, stdout, stderr, _ := run(c, id)
+		if code != 0 || stderr != "" || strings.Contains(stdout, "\ncomments:") || !strings.Contains(stdout, "\nchildren: ") {
+			t.Errorf("%s: exit %d, stderr %q, stdout:\n%s\nwant no comments line", id, code, stderr, stdout)
+		}
+		if _, stdout, _, _ = run(c, "--json", id); strings.Contains(stdout, `"comments"`) || !strings.Contains(stdout, `"children":`) {
+			t.Errorf("%s --json: %s; want no comments key", id, stdout)
+		}
+	}
+}
+
 // TestCommentAnchorsResolveExactly: a comment ID resolves only to a node
 // the slice holds; a heading's own path under "interp", a number past the
 // last, and another form are no anchor (exit 1); every refusal is typed.

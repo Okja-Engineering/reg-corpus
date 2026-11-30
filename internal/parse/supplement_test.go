@@ -426,7 +426,7 @@ func TestSupplementPasses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(tree, whole) {
+		if sliceJSON(t, tree) != sliceJSON(t, whole) {
 			t.Errorf("the slice differs with an XREF outside it")
 		}
 	})

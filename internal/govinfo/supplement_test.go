@@ -138,3 +138,57 @@ func TestReadCommentsRefusesWhatIsNotSupplementI(t *testing.T) {
 		})
 	}
 }
+
+// TestReadCommentsSlicesAsParseDoes (PR #13's round 1, §1): govinfo's
+// slice ends where eCFR's does, at the next HD that opens another
+// section's or appendix's comments (parse.OpensOther), and fails closed
+// as parse does: an HD inside it that opens none is refused, as is a
+// comment heading on 41() outside it (parse.CommentHeading).
+func TestReadCommentsSlicesAsParseDoes(t *testing.T) {
+	ok := string(read(t, granuleSupp))
+	const appendixMS = `<HD SOURCE="HD1">Appendix MS to Part 1024—Mortgage Servicing Model Forms and Clauses</HD>`
+	const intro = `<HD SOURCE="HD2">Introduction</HD>`
+	for _, tc := range []struct {
+		name, old, new string
+		paragraphs     int // the slice's, or 0 for a refusal
+		say            string
+	}{
+		{"an HD2 § 1024.42 ends it", appendixMS, `<HD SOURCE="HD2">§ 1024.42—Another Section</HD>`, 123, ""},
+		{"an HD3 Section 1024.42 ends it", appendixMS, `<HD SOURCE="HD3">Section 1024.42 Another section.</HD>`, 123, ""},
+		{"an HD inside it that opens nothing", appendixMS, `<HD SOURCE="HD3">Paragraph 41(k)(5)(i).</HD>` + "\n" + appendixMS, 0,
+			`an HD inside the comments on 1024.41, "Paragraph 41(k)(5)(i).", opens no other section's or appendix's comments`},
+		{"a 41() heading after it", appendixMS, appendixMS + "\n" + `<P><E T="03">41(l) Another paragraph.</E></P>`, 0,
+			`a comment heading on 1024.41 outside its comments: "41(l) Another paragraph."`},
+		{"a Paragraph 41() heading before it", intro, intro + "\n" + `<P><E T="03">Paragraph 41(b)(1).</E></P>`, 0,
+			`a comment heading on 1024.41 outside its comments: "Paragraph 41(b)(1)."`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if strings.Count(ok, tc.old) != 1 {
+				t.Fatalf("%q is not in the committed granule once", tc.old)
+			}
+			s, err := govinfo.ReadComments([]byte(strings.Replace(ok, tc.old, tc.new, 1)), "1024.41", govinfo.EditionDate)
+			switch {
+			case tc.paragraphs > 0 && (err != nil || len(s.Paragraphs) != tc.paragraphs):
+				t.Errorf("ReadComments = %v; want %d paragraphs", err, tc.paragraphs)
+			case tc.paragraphs == 0 && (!errors.Is(err, govinfo.ErrNotGranule) || !strings.Contains(err.Error(), tc.say)):
+				t.Errorf("ReadComments = %v; want ErrNotGranule saying %q", err, tc.say)
+			}
+		})
+	}
+}
+
+// TestAppendixGranuleErrorsNameAnAppendix (PR #13's round 1, §8, N5a): the
+// VOL and EAR refusals of Supplement I's granule call it an appendix
+// granule, never a section's.
+func TestAppendixGranuleErrorsNameAnAppendix(t *testing.T) {
+	ok := string(read(t, granuleSupp))
+	for _, tc := range []struct{ old, new, say string }{
+		{"<VOL>8</VOL>", "<VOL>7</VOL>", `the appendix granule's VOL "7", want 8`},
+		{"<EAR>Pt. 1024, Supp. I</EAR>", "<EAR>Pt. 1026, Supp. I</EAR>", `the appendix granule's EAR "Pt. 1026, Supp. I", want "Pt. 1024, Supp. I"`},
+	} {
+		_, err := govinfo.ReadComments([]byte(strings.Replace(ok, tc.old, tc.new, 1)), "1024.41", govinfo.EditionDate)
+		if err == nil || !strings.Contains(err.Error(), tc.say) || strings.Contains(err.Error(), "section granule") || strings.Contains(err.Error(), "another section:") {
+			t.Errorf("%s: ReadComments = %v; want it to say %q and call it no section's", tc.new, err, tc.say)
+		}
+	}
+}

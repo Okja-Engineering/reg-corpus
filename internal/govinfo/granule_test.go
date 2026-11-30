@@ -310,6 +310,9 @@ func TestReadRefusesWhatItDoesNotRead(t *testing.T) {
 			"    <SECTION>\n", "    <X>\n", 1)},
 		{"an extra empty SECTION", strings.Replace(ok, "</SECTION>", "</SECTION>\n    <SECTION/>", 1)},
 		{"an unknown element in the FDSYS", strings.Replace(ok, "<CFRTITLE>", "<EXTRA>x</EXTRA><CFRTITLE>", 1)},
+		// The FDSYS TITLE is an appendix granule's (Supplement I's), not a
+		// section's (PR #13's round 1, §8, N4).
+		{"a TITLE in a section granule's FDSYS", strings.Replace(ok, "<ANCESTORS>", "<TITLE>Loss mitigation procedures.</TITLE>\n        <ANCESTORS>", 1)},
 		{"text in the FDSYS", strings.Replace(ok, "<CFRTITLE>", "stray<CFRTITLE>", 1)},
 		{"an element in a PARENT", strings.Replace(ok, "SEQ=\"1\">REAL", "SEQ=\"1\"><E T=\"03\">x</E>REAL", 1)},
 		{"title 24", strings.Replace(ok, "<CFRTITLE>12</CFRTITLE>", "<CFRTITLE>24</CFRTITLE>", 1)},

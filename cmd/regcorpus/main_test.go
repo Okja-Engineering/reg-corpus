@@ -102,7 +102,7 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 		"check --corpus [--root DIR] [--tree TREE-ISH]",
 		"fetch [--date YYYY-MM-DD | --verify | --latest] [section ...]",
 		"--verify: compare each stored section with a fresh fetch and the",
-		"--latest: exit 1 unless eCFR's latest version of each stored",
+		"--latest: exit 1 when eCFR's latest version of each stored",
 		"meta set <section> version_effective_date YYYY-MM-DD",
 		`meta set <section> version_fr_citations "<vol> FR <page>" ...`,
 		"parse <section> ...",
@@ -124,7 +124,10 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 	// with its line breaks as spaces.
 	flat := strings.Join(strings.Fields(u), " ")
 	for _, want := range []string{
-		"it is newer, older, or removed the section",
+		// PR #13's round 1, §7 (F2): what --latest does for
+		// supplement-i/41, the doesn't-build exit and the date bound too.
+		"section is newer or older than the stored one, or removed the section (R1b);",
+		"for supplement-i/41, a newer version exits 1 only when its 41() slice has another sha256_text or doesn't build, or is dated after the date eCFR is up to date as of, and is information otherwise; writing nothing",
 		"a finding of fetch --verify or --latest",
 		"the one exit 1 that writes is fetch --verify's govinfo mismatch, which writes verified_on: null",
 		"2 anything that stops the command (usage, network, eCFR, govinfo,",
