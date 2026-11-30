@@ -45,39 +45,44 @@ refused; outside it, a <P> or heading element in the form of a 41()
 comment heading is refused, so no comment is dropped. Each comment
 heading in it ("41(b)(2)(i) Requirements.", "Paragraph 41(b)(2)(i)(B).")
 must name one paragraph of 1024.41's stored tree, checked as text checks
-it, each after the one before in its order. A heading is a node of tree.json with no ID
-or sha256 of its own (it counts in text.md and sha256_text); the comments
-under it are its children, each numbered "1." and anchored
-<paragraph>-interp-<n> (1024-41-b-2-i-interp-1), with sub-items "i."
-anchored <paragraph>-interp-<n>-<roman>. The slice's heading is the one
-that opens it, and it has no citation note. A LF written as itself and up
-to 12 spaces after it that close one of Supplement I's heading elements
-are layout, not text; a CR is not, and a section's HEAD has none.
+it, each after the one before in its order. A heading is a node of
+tree.json with no ID or sha256 of its own (it counts in text.md and
+sha256_text); the comments under it are its children, each numbered "1."
+and anchored <paragraph>-interp-<n> (1024-41-b-2-i-interp-1), with
+sub-items "i." anchored <paragraph>-interp-<n>-<roman>. The slice's
+heading is the one that opens it, and it has no citation note. A LF
+written as itself and up to 12 spaces after it that close one of
+Supplement I's heading elements are layout, not text; a CR is not, and a
+section's HEAD has none.
 
 Before writing, parse checks what is stored, as fetch --verify and text
 check it (internal/anchors): meta.yaml is in the spec's schema and names
 the section as the source table does (cfr, tier, role, source, official),
 raw/ holds exactly raw/<source_version_date>.xml, a regular file with
-sha256_raw's bytes, there is no overrides.yaml, the raw XML parses, it is
-the section's (its root's N), and its citation note (<CITA>) cites each
-of version_fr_citations, as meta set checks a citation. It reads nothing
-from the network.
+sha256_raw's bytes, there is no overrides.yaml, the raw XML parses as the
+kind the source table says (a section only from <DIV8 TYPE="SECTION">,
+supplement-i/41 only from <DIV9 TYPE="APPENDIX">), it is the section's
+(its root's N) and interprets the section the table says (none but for
+supplement-i/41, whose comments interpret 1024.41), and its citation note
+(<CITA>) cites each of version_fr_citations, as meta set checks a
+citation. It reads nothing from the network.
 
 Exit 0: written, or already so. Exit 1: refused, with nothing written for
 that section: its goldens aren't in (1024.30, 1024.31); the check above
-fails (no meta.yaml: run regcorpus fetch first); the raw XML doesn't parse
-(the message gives the parser's line and column), or holds a section
+fails (no meta.yaml: run regcorpus fetch first); the raw XML doesn't
+parse, another kind's root among it (the message gives the parser's line
+and column), or holds a section
 heading, a paragraph or a citation note that text.md can't show as it
 reads, on one line of its own: one with a line break in it (in the
 citation note, anywhere but one LF ending it), or one that shows as an
-empty line (nothing but whitespace); the raw XML is another section's; a
-citation in version_fr_citations its citation note doesn't cite; the
-source directory holds an
-overrides.yaml (applying overrides isn't built yet, R1a); a symlink, a
-directory or another non-regular file is where tree.json, text.md,
-meta.yaml or the raw file goes, or where a directory on the way should be;
-or a name differs only in case from meta.yaml, tree.json, text.md or
-overrides.yaml, or from a directory on the way.
+empty line (nothing but whitespace); the raw XML is another section's, or
+interprets another; a citation in version_fr_citations its citation note
+doesn't cite; the source directory holds an overrides.yaml (applying
+overrides isn't built yet, R1a); a symlink, a directory or another
+non-regular file is where tree.json, text.md, meta.yaml or the raw file
+goes, or where a directory on the way should be; or a name differs only
+in case from meta.yaml, tree.json, text.md or overrides.yaml, or from a
+directory on the way.
 Exit 2: a usage error (no section, an unknown one, a flag), no
 sources/ecfr/title-12/ (not the corpus root), a file that can't be read or
 written, or a platform without the lock (darwin and linux have it). A

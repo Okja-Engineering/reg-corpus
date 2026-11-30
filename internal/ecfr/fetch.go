@@ -146,14 +146,14 @@ one whose comments on 1024.41 hash to the stored sha256_text. Exit 1:
 under sources/, a conflict with a stored file, a symlink or a file in
 place of a directory, or a name that differs only in case from meta.yaml,
 tree.json, text.md or overrides.yaml, from a directory on the way, or
-from the file it stores (under .cache/ each is exit 2, below). With --verify, also a refusal or a
-finding, with nothing written: 1024.30 and 1024.31, refused before the
-lock (plan step 9's); step 1 refuses; eCFR's latest version is not the
-stored one (newer, older, or it removed the section); the fresh fetch
-doesn't build; or its tree or sha256_text differs. And a govinfo
-mismatch, which writes verified_on: null and exits 1. With --latest,
-also eCFR's latest version is newer than the stored one (for
-supplement-i/41, with other comments on 1024.41, or ones that don't
+from the file it stores (under .cache/ each is exit 2, below). With
+--verify, also a refusal or a finding, with nothing written: 1024.30 and
+1024.31, refused before the lock (plan step 9's); step 1 refuses; eCFR's
+latest version is not the stored one (newer, older, or it removed the
+section); the fresh fetch doesn't build; or its tree or sha256_text
+differs. And a govinfo mismatch, which writes verified_on: null and exits 1.
+With --latest, also eCFR's latest version is newer than the stored one
+(for supplement-i/41, with other comments on 1024.41, or ones that don't
 build, or dated after the date eCFR is up to date as of), older (eCFR no
 longer lists the stored version as latest), or removed the section;
 --latest writes nothing. Exit 2: a usage error, no

@@ -55,12 +55,21 @@
 //     identity and raw file (l0's Stored: meta.yaml names the source, raw/
 //     holds exactly the raw file it describes, with sha256_raw's bytes);
 //     (2) no overrides.yaml, since applying overrides isn't built (R1a);
-//     (3) the raw XML builds (Build: the parser's location, or where
+//     (3) the raw XML builds as the source's kind (BuildOn: the parser's
+//     location, another kind's root among what it refuses, or where
 //     text.md would break a line or show an empty one); (4) it is the
-//     source's section (l0.Source.Section, the root's N); (5) its citation
-//     note cites each of version_fr_citations (Cited, cited.go, the check
-//     meta set makes, ADR 0011); then (6) tree.json, text.md and
-//     sha256_text are what it derives (Derived.Stale). Steps 2 to 5 are one
+//     source's section (l0.Source.Section, the root's N) and interprets
+//     what the source does (l0.Source.Interprets' Section, or nothing);
+//     (5) its citation note cites each of version_fr_citations (Cited,
+//     cited.go, the check meta set makes, ADR 0011); then (6) tree.json,
+//     text.md and sha256_text are what it derives (Derived.Stale). So what
+//     the source table says a source is, its root's element, TYPE and N
+//     and the section it interprets, is checked on the stored raw XML here
+//     and in the parser, never taken from it (PR #13's round 3, §1). l0's
+//     Stored, step 1, reads no XML, so a command that makes it alone (meta
+//     set, and fetch --latest on a section) checks none of this; plain
+//     fetch makes it too, then compares the stored bytes with the XML eCFR
+//     serves, whose root it has checked. Steps 2 to 5 are one
 //     unexported derivation. Its write half is Write; its check half is
 //     Check (fetch --verify, inside l0.Update, which makes step 1) and
 //     CheckStored (step 1 by l0.Read and Stored, then Check: `regcorpus
@@ -110,7 +119,9 @@
 //     staff's F8), so a refusal of 1024.41 is a refusal of the slice,
 //     naming both. CheckStoredOn is that check given the section's, when
 //     the caller has just made it (regcorpus text's comments line), so one
-//     call checks 1024.41 once (round 1, §9).
+//     call checks 1024.41 once (round 1, §9). Step 4 holds whichever
+//     section's check it is given: another's, or one with no tree, is
+//     refused (round 3, §1).
 //
 // Operative and ID understand regulation paragraphs and Supplement I's
 // comments; definition anchors (1024-31-day; plan step 9) extend them.

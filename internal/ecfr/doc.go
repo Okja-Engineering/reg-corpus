@@ -112,12 +112,13 @@
 // and 1024.31 are refused (exit 1, "goldens are plan step 9's"), with
 // nothing written. A source that fails the stored-state check, whose raw
 // XML doesn't parse (the parser's line and column) or holds a line break
-// or an empty line text.md can't show, is another section's, or doesn't
-// cite a version_fr_citations, that holds an overrides.yaml, or a name
-// like a source file's or a directory's on the way in another case, exits
-// 1 with nothing written for it; no section, an unknown one or a flag
-// exits 2, as does a write that fails part-way, after printing the files
-// it wrote, its error naming the file it was writing.
+// or an empty line text.md can't show, is another kind's or section's,
+// interprets another, or doesn't cite a version_fr_citations, that holds
+// an overrides.yaml, or a name like a source file's or a directory's on
+// the way in another case, exits 1 with nothing written for it; no
+// section, an unknown one or a flag exits 2, as does a write that fails
+// part-way, after printing the files it wrote, its error naming the file
+// it was writing.
 //
 // Built (plan step 6; ADR 0014): `regcorpus fetch --verify` (verify.go,
 // R1) and `regcorpus fetch --latest` (newer.go, R1b), flags of fetch that
@@ -128,12 +129,12 @@
 //     under the source's lock (l0.Update), before any other request, it
 //     checks the stored source as parse and text do (anchors.Check, round 2
 //     of PR #11, §2): it refuses an overrides.yaml, raw XML that doesn't
-//     build or is another section's, a version_fr_citations its <CITA>
-//     doesn't cite, and stored files that aren't what parse derives,
-//     comparing tree.json and text.md (l0.State.Stale) and sha256_text,
-//     naming each that differs and regcorpus parse (worklist round 1, §1);
-//     its output is byte for byte what it was but where those new checks
-//     refuse. Then eCFR:
+//     build (another kind's among it), is another section's or interprets
+//     another, a version_fr_citations its <CITA> doesn't cite, and stored
+//     files that aren't what parse derives, comparing tree.json and
+//     text.md (l0.State.Stale) and sha256_text, naming each that differs
+//     and regcorpus parse (worklist round 1, §1); its output is byte for
+//     byte what it was but where those new checks refuse. Then eCFR:
 //     its latest version, read from the version list (standOf, by Latest,
 //     the one reading plain fetch shares), must be source_version_date
 //     (newer, older or a removal is a *Finding, exit 1, its advice by
@@ -215,7 +216,10 @@
 // (Source.isSlice): it alone picks govinfo's URL and reader and every other
 // choice between a slice and a section (PR #13's round 1, §8, N5b), while
 // what eCFR is asked for and what its XML must be, the query key
-// (Source.query) and the root element (Source.root), follow Kind.
+// (Source.query) and the root element (Source.root), follow Kind. What a
+// stored raw file is read as follows Interprets, through the one check
+// (anchors, parse.ParseOn); a test checks, for every source, that it reads
+// exactly Source.root's (PR #13's round 3, §1).
 //   - fetch stores the whole appendix as eCFR serves it, as for a section;
 //     with no section named it fetches supplement-i/41 too. meta set sets
 //     its version fields as for a section (the owner's F3: the stored

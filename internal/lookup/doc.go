@@ -22,10 +22,12 @@
 //     regcorpus parse and fetch --verify make too (round 2 of PR #11, §2):
 //     l0.Read and l0.State.Stored (meta.yaml names the source; raw/ holds
 //     exactly the raw file, with sha256_raw's bytes), no overrides.yaml,
-//     anchors.Build of the raw XML, the raw XML the source's section, its
-//     citation note citing each of version_fr_citations, and
-//     anchors.Derived.Stale (tree.json, text.md and sha256_text are
-//     Build's); then it finds the node in the derived tree. Its
+//     anchors.BuildOn of the raw XML as the source's kind alone, the raw
+//     XML the source's section and interpreting what the source does (PR
+//     #13's round 3, §1), its citation note citing each of
+//     version_fr_citations, and anchors.Derived.Stale (tree.json, text.md
+//     and sha256_text are Build's); then it finds the node in the derived
+//     tree. Its
 //     errors are typed (ErrNotRoot, ErrNoSource, ErrNotBuilt, ErrNoAnchor;
 //     errors.Is), a stored file's refusal an *l0.Conflict, so C6's quote
 //     matching (plan step 13), inventory --init (14), show (15) and verify
@@ -75,8 +77,8 @@
 //     predate the comments line), on an Apple M5 Pro at a load average of
 //     about 3.5 to 5, two runs each, at round 1's green f726c02:
 //     in-process (textMain over 2,000 calls after 20 warm-up calls), 15.2
-//     and 15.7 ms for the paragraph 1024-41-b-2-i, and 15.2
-//     and 15.3 ms for the comment 1024-41-b-2-i-interp-1; a whole process
+//     and 15.7 ms for the paragraph 1024-41-b-2-i, and 15.2 and 15.3 ms
+//     for the comment 1024-41-b-2-i-interp-1; a whole process
 //     (RUSAGE_CHILDREN over 300 runs of the built binary after 5 warm-up
 //     runs), 20.1 and 20.1 ms for the paragraph and 20.1 and 19.4 ms for
 //     the comment. Before round 1 (cf85e05), when the comments line checked

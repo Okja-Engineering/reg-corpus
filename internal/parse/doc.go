@@ -30,7 +30,8 @@
 // here because fetch may import parse but parse must not import internal/ecfr,
 // which holds the network client, and a package of its own isn't needed for
 // one function. The root element is left to the caller: fetch checks it is the
-// section asked for, Parse that it is a <DIV8 TYPE="SECTION"> with an N.
+// source's, Parse that it is a <DIV8 TYPE="SECTION"> with an N (ParseOn, given
+// a section to interpret, a <DIV9 TYPE="APPENDIX">, below).
 //
 // Parse reads in three passes and reports one failure, from the first pass
 // that fails: the XML's form, WellFormed's and then the rules above, each the
@@ -148,10 +149,12 @@
 //   - Form: Supplement I is a <DIV9 TYPE="APPENDIX"> with an N, holding one
 //     HEAD, then <P>s, heading elements (HD1, HD2, HD3) and XREFs (eCFR's
 //     links to an amendment) in any order, then at most one CITA, with the
-//     same rules as a section's for what may be in a P and where; it is
-//     read only with on, and without on an appendix fails as Malformed. The
-//     whole appendix is checked for form, and nothing else outside the
-//     slice (the chief of staff's F2).
+//     same rules as a section's for what may be in a P and where. The
+//     caller says which kind is read, never the XML: without on only a
+//     section's root is, and with on only the appendix's, so the other
+//     kind's root fails as Malformed (PR #13's round 3, §1). The whole
+//     appendix is checked for form, and nothing else outside the slice
+//     (the chief of staff's F2).
 //   - The slice (parse.go, slice): exactly one heading element opens the
 //     comments on on's section (OpensComments: "§" or "Section", one
 //     White_Space character, the section, then a dash or a space), and
