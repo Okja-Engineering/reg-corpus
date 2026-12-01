@@ -214,6 +214,31 @@ func TestLatestNotesAnIssueDateOnce(t *testing.T) {
 	}
 }
 
+// TestLatestNotesEachIssueDate: when the list gives the stored date two
+// issue dates after retrieved_at's day, --latest prints one note for each,
+// also when the first is listed again after the second.
+func TestLatestNotesEachIssueDate(t *testing.T) {
+	for _, issued := range [][]string{
+		{"2026-11-23", "2026-11-24"},
+		{"2026-11-23", "2026-11-24", "2026-11-23"},
+	} {
+		t.Run(strings.Join(issued, ","), func(t *testing.T) {
+			f, c := newFake(t)
+			root := storedAll(t) // 1024.41's meta.yaml: retrieved_at 2026-11-22
+			var entries string
+			for _, d := range issued {
+				entries += `,{"date":"2025-07-15","issue_date":"` + d + `","identifier":"1024.41","removed":false}`
+			}
+			f.set(versionsURI("1024.41"), reply{body: strings.Replace(versions41, `],"meta"`, entries+`],"meta"`, 1)})
+			code, stdout, stderr := latestAt(t, root, c, "1024.41")
+			if code != 0 || stderr != "" || strings.Count(stdout, "\n") != 3 ||
+				strings.Count(stdout, " with issue_date 2026-11-23, ") != 1 || strings.Count(stdout, " with issue_date 2026-11-24, ") != 1 {
+				t.Errorf("exit %d, stdout %q, stderr %q; want exit 0, no stderr, 3 lines and each date noted once", code, stdout, stderr)
+			}
+		})
+	}
+}
+
 // TestFetchAndLatestReadEcfrsLatestAlike: plain fetch and --latest read
 // eCFR's latest from the version list by one rule: its newest date, and
 // whether an entry at that date removed the section, in whatever order the
