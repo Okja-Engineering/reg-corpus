@@ -199,6 +199,9 @@ func TestReadCommentsSlicesAsParseDoes(t *testing.T) {
 			`an HD outside the comments on 1024.41, "Section 1024.41, continued", names 1024.41`},
 		{"an HD bare § 1024.41 before it", intro, intro + "\n" + `<HD SOURCE="HD2">§ 1024.41</HD>` + comment, 0,
 			`an HD outside the comments on 1024.41, "§ 1024.41", names 1024.41`},
+		// Round 7, S2: as the APPENDIX's last block too (its CITA isn't one).
+		{"an HD § 1024.41(k)(5) as the last block", "<CITA>", `<HD SOURCE="HD2">§ 1024.41(k)(5) continued</HD>` + "\n<CITA>", 0,
+			`an HD outside the comments on 1024.41, "§ 1024.41(k)(5) continued", names 1024.41`},
 		// A longer number, and a <P>, are not refused.
 		{"an HD § 1024.410 after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD2">§ 1024.410(a) continued</HD>` + comment, 123, ""},
 		{"an HD § 1024.41a after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD3">§ 1024.41a</HD>` + comment, 123, ""},

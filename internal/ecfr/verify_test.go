@@ -463,9 +463,13 @@ func TestVerifyEverySourceExitsOneUntilStepNine(t *testing.T) {
 	if want := verifyLines(t, c, "stored", "wrote", `"2026-11-25"`); code != 1 || stdout != want {
 		t.Errorf("exit %d, stdout\n%s\nwant 1 and\n%s", code, stdout, want)
 	}
-	for _, id := range []string{"1024.30", "1024.31"} {
-		if !strings.Contains(stderr, "regcorpus fetch: "+id+": tree and sha256_text are plan step 9's") {
-			t.Errorf("stderr %q lacks %s's refusal", stderr, id)
+	for _, refusal := range []string{
+		"supplement-i/41: " + metaPath("supplement-i/41") + " does not exist: run regcorpus fetch first",
+		"1024.30: tree and sha256_text are plan step 9's",
+		"1024.31: tree and sha256_text are plan step 9's",
+	} {
+		if !strings.Contains(stderr, "regcorpus fetch: "+refusal) {
+			t.Errorf("stderr %q lacks the refusal %q", stderr, refusal)
 		}
 	}
 }
@@ -575,9 +579,11 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		"each with the same sha256 of its normalized own text, worked out for a Supplement I comment heading, which tree.json gives none) and the stored sha256_text",
 		"to the next that opens the comments on another section of part 1024 or on an appendix, or to the appendix's end (regcorpus parse -h)",
 		`Its form is a section granule's, but that its FDSYS may hold a TITLE, and that in place of the SECTION it has an APPENDIX: an EAR ("Pt. 1024, Supp. I"), then headings (HD), <P>s and any page breaks, in any order, then one citation note. Its VOL must be 8`,
-		"doesn't change the exit code, whatever else --latest finds: --verify compares its text",
 		"when eCFR's latest version is newer, removed nothing and is dated no later than the date eCFR is up to date as of, it is fetched and built as regcorpus parse builds the stored one, and its comments on 1024.41 decide (R1b; the owner's F11 call): fetched XML that doesn't build, or comments whose sha256_text, which is printed, isn't the stored one, exit 1; comments that hash to the stored one make that version information, each of its lines marked so",
 		"A newer latest version that removed nothing and is dated after the date eCFR is up to date as of is never asked for: it exits 1, its comments unchecked. A request that fails, or a response that isn't UTF-8, isn't well-formed XML or has another root, exits 2",
+		// Round 7, T4: the issue_dates --latest prints, whatever else it
+		// finds (round 6, 1b).
+		"An entry for the stored date whose issue_date is on or after retrieved_at's day, a possible reissue, or isn't a date (but not \"\" or null), is printed as information and doesn't change the exit code, whatever else --latest finds: --verify compares its text",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("fetch -h lacks %q", want)

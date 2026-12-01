@@ -237,11 +237,12 @@ func TestLatestDecidesSupplementIByItsSlice(t *testing.T) {
 
 // TestLatestPrintsTheReissueNoteWhateverTheSliceDecides (PR #13's round 6,
 // 1b): when eCFR's entry for the stored date has an issue_date on or after
-// retrieved_at's day, or one that isn't a date, --latest prints its note
-// after its other lines, as it does for a section: whether a newer version's
-// slice hashes to the stored sha256_text, differs or doesn't build, or
-// that version is dated after the date eCFR is up to date as of, its
-// request fails, its XML isn't well-formed, or it removed the appendix.
+// retrieved_at's day, or one that isn't a date (but not "" or null),
+// --latest prints its note after its other lines, as it does for a
+// section: whether a newer version's slice hashes to the stored
+// sha256_text, differs or doesn't build, or that version is dated after
+// the date eCFR is up to date as of, its request fails, its XML isn't
+// well-formed, or it removed the appendix.
 // The exit code and the other lines are as without the note. A section's
 // are as before plan step 8.
 func TestLatestPrintsTheReissueNoteWhateverTheSliceDecides(t *testing.T) {

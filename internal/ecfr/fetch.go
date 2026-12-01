@@ -134,12 +134,12 @@ evidence, which nothing reads back.
 above, and eCFR's version list, and prints the stored source_version_date,
 eCFR's latest date, the list's own ("(removed)" when that version removed
 the section), and every date after the stored one. An entry for the
-stored date whose issue_date is on or after retrieved_at's day, a
-possible reissue, or isn't a date, is printed as information and doesn't
-change the exit code, whatever else --latest finds: --verify compares its
-text. For supplement-i/41, whose stored files are checked as --verify's
-step 1 checks them, when eCFR's latest version is newer, removed nothing
-and is dated no later than the date eCFR is up to date as of, it is
+stored date whose issue_date is on or after retrieved_at's day, a possible
+reissue, or isn't a date (but not "" or null), is printed as information
+and doesn't change the exit code, whatever else --latest finds: --verify
+compares its text. For supplement-i/41, whose stored files are checked as
+--verify's step 1 checks them, when eCFR's latest version is newer, removed
+nothing and is dated no later than the date eCFR is up to date as of, it is
 fetched and built as regcorpus parse builds the stored one, and its
 comments on 1024.41 decide (R1b; the owner's F11 call): fetched XML that
 doesn't build, or comments whose sha256_text, which is printed, isn't the

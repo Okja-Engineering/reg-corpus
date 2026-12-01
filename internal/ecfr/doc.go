@@ -178,11 +178,11 @@
 //     (the list ends before it), or one that removed the source, is one too, by the chief of staff's rulings
 //     (F8; worklist round 1, §5). An entry for the stored date whose
 //     issue_date (Version.IssueDate, read only here) is on or after
-//     retrieved_at's day, a possible reissue, or isn't a YYYY-MM-DD date, is
-//     printed as information only, a date as a date and anything else
-//     quoted, whatever else --latest finds once it has read the list
-//     (reissueNotes; PR #13's round 6, 1b). R1b's Supplement I clause is
-//     built in plan step 8 (below).
+//     retrieved_at's day, a possible reissue, or isn't a YYYY-MM-DD date
+//     (but not "" or null), is printed as information only, a date as a
+//     date and anything else quoted, whatever else --latest finds once it
+//     has read the list (reissueNotes; PR #13's round 6, 1b). R1b's
+//     Supplement I clause is built in plan step 8 (below).
 //   - No upstream byte reaches the output unescaped. The guarantee is the
 //     sink (internal/sink; worklist round 3, §1): every line fetch writes,
 //     to stdout or stderr, a say line or an error, goes through the Writer

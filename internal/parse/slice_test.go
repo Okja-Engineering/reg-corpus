@@ -7,7 +7,8 @@
 // opening heading (TestClosingLayoutIsALiteralLF). The location a
 // failing fixture expects is where its marker starts in the fixture's XML,
 // found here, not by the parser. TestASectionHeadHasNoClosingLayout changes
-// the stored 1024.41 instead, and TestEndsComments reads heading texts.
+// the stored 1024.41 instead, and TestEndsComments and TestNamesSection
+// read heading texts.
 package parse_test
 
 import (
@@ -131,6 +132,9 @@ var sliceFixtures = []struct {
 		parse.Malformed, "", "<HD1>Section 1024.41, continued", `a heading element outside the comments on 1024.41, "Section 1024.41, continued", names 1024.41`},
 	{"an HD2 bare § 1024.41 before the slice", intro, intro + "<HD2>§ 1024.41\n</HD2>\n<P>2. Another comment.</P>\n",
 		parse.Malformed, "", "<HD2>§ 1024.41\n", `a heading element outside the comments on 1024.41, "§ 1024.41", names 1024.41`},
+	// Round 7, S2: as the appendix's last block too (its CITA isn't one).
+	{"an HD2 § 1024.41(k)(5) continued as the last block", `<CITA TYPE="N">`, "<HD2>§ 1024.41(k)(5) continued\n</HD2>\n" + `<CITA TYPE="N">`,
+		parse.Malformed, "", "<HD2>§ 1024.41(k)(5)", `a heading element outside the comments on 1024.41, "§ 1024.41(k)(5) continued", names 1024.41`},
 	// A second heading opens the comments on 1024.41 (CM19).
 	{"a second opening heading", appendixMS, appendixMS + "<HD2>§ 1024.41—Loss Mitigation Procedures, again\n</HD2>\n",
 		parse.Malformed, "", "<HD2>§ 1024.41—Loss Mitigation Procedures, again", "a second heading opens the comments on 1024.41"},
@@ -306,6 +310,44 @@ func TestEndsComments(t *testing.T) {
 	} {
 		if got := parse.EndsComments(tc.text, "1024.41"); got != tc.want {
 			t.Errorf("EndsComments(%q, 1024.41) = %v, want %v", tc.text, got, tc.want)
+		}
+	}
+}
+
+// TestNamesSection (round 7, S1): a heading element's text names 1024.41
+// when it starts with "§" or "Section", one White_Space character and
+// 1024.41, with no letter or digit, ASCII or not, right after it. With a
+// dash or a space there, it opens the comments too (OpensComments).
+func TestNamesSection(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want bool
+	}{
+		{"§ 1024.41", true},
+		{"§ 1024.41(k)(5) continued", true},
+		{"Section 1024.41, continued", true},
+		{"§ 1024.41.", true},
+		{"Section 1024.41: continued", true},
+		{"§ 1024.41; continued", true},
+		{"Section 1024.41/1024.42", true},
+		{"§ 1024.41\xc2\xa0continued", true}, // a no-break space (U+00A0)
+		{"§ 1024.41—Loss Mitigation Procedures", true},
+		{"Section 1024.41 Loss mitigation procedures.", true},
+		{"§\xe2\x80\x891024.41(k)(5) continued", true}, // a thin space (U+2009) after "§"
+		{"§ 1024.410", false},
+		{"§ 1024.41a", false},
+		{"Section 1024.41A", false},
+		{"§ 1024.41\xc3\xa9", false},       // é (U+00E9), a letter
+		{"Section 1024.41\xd9\xa0", false}, // U+0660, a digit
+		{"§  1024.41(k)(5) continued", false},
+		{"Section  1024.41, continued", false},
+		{"§1024.41(k)(5) continued", false},
+		{"Section1024.41, continued", false},
+		{"§ 1024.42(a) continued", false},
+		{"Section 1026.41, continued", false},
+	} {
+		if got := parse.NamesSection(tc.text, "1024.41"); got != tc.want {
+			t.Errorf("NamesSection(%q, 1024.41) = %v, want %v", tc.text, got, tc.want)
 		}
 	}
 }

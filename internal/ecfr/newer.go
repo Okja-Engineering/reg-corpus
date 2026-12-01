@@ -22,11 +22,12 @@ import (
 // the owner's F7 (L1, report only); an older one, or one that removed the
 // section, the chief of staff's rulings (F8; worklist round 1, §5).
 // Whatever decides, an entry for the stored date issued on or after
-// retrieved_at's day, a possible reissue, or whose issue_date isn't a
-// date, is printed as information after the rest, for fetch --verify to
-// compare its text (reissueNotes; PR #13's round 6, 1b: on every path once
-// the version list is read and not empty); its issue_date is printed as a
-// date only once read as one, and quoted otherwise (worklist round 2, §3).
+// retrieved_at's day, a possible reissue, or whose issue_date isn't a date
+// (but not "" or null), is printed as information after the rest, for
+// fetch --verify to compare its text (reissueNotes; PR #13's round 6, 1b:
+// on every path once the version list is read and not empty); its
+// issue_date is printed as a date only once read as one, and quoted
+// otherwise (worklist round 2, §3).
 //
 // A slice of Supplement I is the one source --latest fetches XML for (R1b;
 // the owner's F11 call, "Only a changed slice"; plan step 8, ADR 0016):
@@ -107,8 +108,8 @@ func (f fetcher) decide(ctx context.Context, s Source, asOf Date, sd standing, s
 
 // reissueNotes is a line for each issue_date, once, that vs, s's version
 // list, gives the stored date (m's source_version_date) and that is on or
-// after retrieved_at's day, or isn't a date: information, which never
-// changes the exit code.
+// after retrieved_at's day, or isn't a date (but not "" or null):
+// information, which never changes the exit code.
 func reissueNotes(s Source, vs []Version, m *meta.Meta) []string {
 	var notes, noted []string
 	for _, v := range vs {

@@ -110,13 +110,13 @@
 //     label, or one after a comment heading's label, that "("; for
 //     Unlabeled, the paragraph's first character, or its <P> tag if
 //     it is empty; for a misplaced heading, its first italic character, and
-//     for a second <I> right after a heading, or one that holds an italic
-//     comment number's heading, its start tag; for a comment
-//     heading that isn't one <I> holding its <P>, its first character
-//     outside an <I>, or if there is none its second <I>'s start tag; for an
-//     italic comment number otherwise without its heading, when no other
-//     label follows it (follow), the character after its ".", or its <P> tag
-//     if there is none; for a slice with no <P>, the
+//     for a second <I> right after a heading, its start tag, but for the
+//     heading of an italic comment number that no other label follows
+//     (follow), where italicHeading's comment (label.go) says, pos being
+//     the character after the number's ".", or the <P> tag if there is
+//     none; for a comment heading that isn't one <I> holding its <P>, its
+//     first character outside an <I>, or if there is none its second <I>'s
+//     start tag; for a slice with no <P>, the
 //     start tag of the heading that opens it; for any other Malformed,
 //     the start of what is wrong: the element or token (an element's start
 //     tag for an attribute it may not carry, an empty <I>'s start tag), the
@@ -232,9 +232,10 @@
 //   - Comments and sub-items (commentAt): decision 12's lead rule with
 //     "1." (Comment) and "i." (SubItem) as the tokens, each followed by a
 //     space or the <P>'s end (the chief of staff's F9): a <P> that is no
-//     comment heading starts with one, else it fails as Unlabeled (one that
-//     starts with a misshapen one, such as "01.", fails as Unplaceable); an
-//     italic comment number counts only at the start of its <P>, opening
+//     comment heading starts with one, else it fails as Unlabeled, or as
+//     Unplaceable if it starts with a label that commentAt recognizes and
+//     then refuses, such as "01." (its comment says which); an italic
+//     comment number counts only at the start of its <P>, opening
 //     its <I>, whose rest is its heading (italicHeading), unless a sub-item
 //     follows it past one space, when it has none ("<I>1.</I> i. Text.";
 //     follow; round 6, A-F2); a sub-item may follow a comment's heading, or
