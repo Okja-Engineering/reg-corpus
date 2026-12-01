@@ -68,10 +68,12 @@ of L0 lives only under `sources/**/raw/`. A test fixture under `internal/*/testd
 - `regcorpus fetch --latest` exits 0 (R1b; spec decision 14). Exit 0 means eCFR's
   latest version of each stored section is its stored one; a newer, an older or a
   removed latest version exits 1. A reissue of a stored date is printed as
-  information only. For Supplement I, a newer version is fetched and its
-  41() slice decides: one whose hash differs from the stored one, or that doesn't build,
-  exits 1, and the same slice is information only; one dated after the date eCFR is up
-  to date as of is not fetched and exits 1 (ADR 0016).
+  information only. For Supplement I, a newer latest version that removed nothing,
+  dated no later than the date eCFR is up to date as of, is fetched and its 41() slice
+  decides: fetched XML that doesn't build, or a slice with another `sha256_text` than
+  the stored one, exits 1, and a slice with the stored one is information only; one
+  that removed nothing and is dated after that date is not fetched and exits 1
+  (ADR 0016).
 
 ## Who may run it
 - A person or an agent, on the owner's machine (the cloud workspace cannot reach
