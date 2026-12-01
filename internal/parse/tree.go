@@ -3,40 +3,98 @@ package parse
 import "fmt"
 
 // Tree is one parsed CFR section: the section's DIV8, with its HEAD and CITA
-// kept as character data and its labeled paragraphs as nodes.
+// kept as character data and its labeled paragraphs as nodes. Or the slice
+// of Supplement I that holds the official comments on one section (plan
+// step 8, ADR 0016): the appendix's DIV9, sliced from the heading that
+// opens that section's comments to the next that opens the comments on
+// another section of its part or on an appendix, or to the appendix's end
+// (EndsComments; PR #13's rounds 1 and 2, §1), its comment headings,
+// comments and sub-items as nodes, and no citation note (the appendix's
+// one note is outside the slice).
 type Tree struct {
-	Section  string  `json:"section"`            // the DIV8's N attribute, e.g. "1024.41"
-	Heading  string  `json:"heading"`            // the HEAD's character data
-	Citation string  `json:"citation,omitempty"` // the CITA's character data, verbatim
-	Children []*Node `json:"children"`           // top-level (letter) nodes, in document order
+	Section string `json:"section"` // the root's N attribute, e.g. "1024.41", or "Supplement I to Part 1024"
+	// Interprets is, for a slice of Supplement I, the section whose
+	// comments it holds, e.g. "1024.41"; empty for a section.
+	Interprets string  `json:"interprets,omitempty"`
+	Heading    string  `json:"heading"`            // the HEAD's character data, or the slice's opening heading's, its closing layout deleted
+	Citation   string  `json:"citation,omitempty"` // the CITA's character data, verbatim
+	Children   []*Node `json:"children"`           // top-level nodes (letters, or comment headings), in document order
+	// HeadingFrom is, for a slice of Supplement I as ParseOn read it, the
+	// heading element Heading is from and its line, counted as a parse
+	// error counts one: "<HD2> at line 352". It is not in tree.json, so a tree
+	// read back from it has none, nor does a section, whose Heading is its
+	// HEAD's (PR #13's round 1, §5).
+	HeadingFrom string `json:"-"`
 }
 
-// Node is one labeled unit of a section at any depth.
+// AnchorSection is the section t's anchor IDs are under: the section it
+// interprets, for a slice of Supplement I, else its own.
+func (t *Tree) AnchorSection() string {
+	if t.Interprets != "" {
+		return t.Interprets
+	}
+	return t.Section
+}
+
+// Interp is the path segment that marks a Supplement I comment: a
+// comment's path is its heading's path, Interp and its number (spec
+// "Definitions": 1024-41-b-2-i-interp-1).
+const Interp = "interp"
+
+// Node is one labeled unit of a section at any depth, or, in a slice of
+// Supplement I, a comment heading (Kind Heading), a comment or a sub-item.
 type Node struct {
-	Path     []string `json:"path"`              // label values from the top level down, e.g. ["b", "2", "i", "B"]
-	Kind     Kind     `json:"kind"`              // the level kind of the last label
-	Para     int      `json:"para"`              // the <P> its own text is in, counted from 1 in document order
-	Heading  string   `json:"heading,omitempty"` // the italic heading right after the label, if any
-	Text     string   `json:"text"`              // own text: label and heading included, children excluded, verbatim
-	SHA256   string   `json:"sha256"`            // sha256 of the normalized own text; empty until internal/anchors fills it (plan step 5)
-	Children []*Node  `json:"children,omitempty"`
+	// Path is the anchor ID's segments after the section: label values
+	// from the top level down, e.g. ["b", "2", "i", "B"]; for a comment
+	// heading, the path of the paragraph it resolves to, which is not an
+	// anchor of the slice (the owner's F5); for a comment, its heading's
+	// path, Interp and its number, and for a sub-item that and its roman
+	// numeral: ["b", "2", "i", "interp", "1", "i"].
+	Path    []string `json:"path"`
+	Kind    Kind     `json:"kind"`              // the level kind of the last label; Heading for a comment heading
+	Para    int      `json:"para"`              // the <P> its own text is in, counted from 1 in document order, among the section's or the slice's
+	Heading string   `json:"heading,omitempty"` // the italic heading right after the label, if any
+	Text    string   `json:"text"`              // own text: label and heading included, children excluded, verbatim; a comment heading's, its whole <P>
+	// SHA256 is the sha256 of the normalized own text; empty until
+	// internal/anchors fills it (plan step 5), and for a comment heading,
+	// which has none of its own (the owner's F5).
+	SHA256   string  `json:"sha256,omitempty"`
+	Children []*Node `json:"children,omitempty"`
 }
 
 // Kind is a label's level kind. Depth follows from it: a letter is always
 // at the top level, a number under a letter, and so on down to the italic
-// number.
+// number. In a slice of Supplement I a comment heading is at the top
+// level, a comment ("1.") under it and a sub-item ("i.") under that.
 type Kind int
 
-// The level kinds, in depth order.
+// The level kinds, in depth order: the regulation's, then Supplement I's.
 const (
 	Letter  Kind = iota // (a)
 	Number              // (1)
 	Roman               // (i), lowercase roman
 	Capital             // (A)
 	Italic              // (1) with the number in <I>
+	Heading             // a comment heading, "41(b)(2)(i) Requirements." or "Paragraph 41(c)(3)(i).": not an anchor
+	Comment             // 1.
+	SubItem             // i., lowercase roman
 )
 
-var kindNames = [...]string{"letter", "number", "roman", "capital", "italic"}
+var kindNames = [...]string{"letter", "number", "roman", "capital", "italic", "heading", "comment", "subitem"}
+
+// Label is how a label of kind k with value v reads in the text: "(" v ")"
+// for the regulation's kinds, v "." for a comment or a sub-item, and ""
+// for a comment heading, whose label ("41(b)(2)(i)", in its text and in
+// errors) is not one value's.
+func (k Kind) Label(v string) string {
+	switch k {
+	case Comment, SubItem:
+		return v + "."
+	case Heading:
+		return ""
+	}
+	return "(" + v + ")"
+}
 
 func (k Kind) String() string {
 	if k < 0 || int(k) >= len(kindNames) {

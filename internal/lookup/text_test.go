@@ -35,16 +35,26 @@ const (
 	metaPath   = dir41 + "/meta.yaml"
 	treePath   = dir41 + "/tree.json"
 	textPath   = dir41 + "/text.md"
+	dirSupp    = sourcesDir + "/supplement-i/41"
 )
 
 var src41 = l0.Source{Dir: dir41, CFR: "12 CFR 1024.41", Tier: meta.TierLaw, Role: meta.RoleInventoried, Section: "1024.41", Name: "1024.41"}
 
+// srcSupp is Supplement I's comments on 1024.41 as the source table stores
+// them (plan step 8, ADR 0016).
+var srcSupp = l0.Source{
+	Dir: dirSupp, CFR: "12 CFR Part 1024, Supplement I, Section 1024.41", Tier: meta.TierRegulatorInterpretation,
+	Role: meta.RoleInventoried, Section: "Supplement I to Part 1024", Name: "supplement-i/41", Interprets: &src41,
+}
+
 // corpus is a source table as internal/ecfr passes one: 1024.41 built,
-// Supplement I's comments on it plan step 8's, and 1024.30 and 1024.31 a
-// later plan step's.
+// Supplement I's comments on it a later plan step's, so 1024.41 alone is
+// read and a paragraph prints no comments line, and 1024.30 and 1024.31 a
+// later plan step's. withComments (comments_test.go) has the comments
+// built.
 func corpus(root string) lookup.Corpus {
 	return lookup.Corpus{Root: root, Dir: sourcesDir, Sources: []lookup.Source{
-		{Name: "1024.41", Stored: src41, Comments: "plan step 8"},
+		{Name: "1024.41", Stored: src41, Comments: &lookup.Source{Name: "supplement-i/41", Stored: srcSupp, Pending: "a later plan step"}},
 		{Name: "1024.30", Stored: l0.Source{Dir: sourcesDir + "/1024.30", CFR: "12 CFR 1024.30", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.30", Name: "1024.30"},
 			Pending: "plan step 9"},
 		{Name: "1024.31", Stored: l0.Source{Dir: sourcesDir + "/1024.31", CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.31", Name: "1024.31"},
@@ -405,9 +415,9 @@ func TestTextRefuses(t *testing.T) {
 			say: []string{`no anchor "1024-30-a-interp-1" in 1024.30`}, not: []string{"plan step"}},
 		{name: "an interp segment under 1024-31", args: []string{"1024-31-interp-1"}, code: 1,
 			say: []string{`no anchor "1024-31-interp-1" in 1024.31`}, not: []string{"plan step"}},
-		// Not built yet (exit 1), naming the plan step.
+		// Not built yet (exit 1), saying whose they are (Pending).
 		{name: "a later step's source", args: []string{"1024-31-day"}, code: 1, say: []string{"anchors for 1024.31 are plan step 9's"}},
-		{name: "a comment anchor", args: []string{"1024-41-b-2-i-interp-1"}, code: 1, say: []string{"Supplement I comment anchors are plan step 8's"}},
+		{name: "a comment anchor", args: []string{"1024-41-b-2-i-interp-1"}, code: 1, say: []string{"Supplement I comment anchors are a later plan step's"}},
 		// meta.yaml refuses (exit 1).
 		{name: "no meta.yaml", args: []string{"1024-41-a"}, code: 1,
 			root: func(t *testing.T) string { root := stored(t); remove(t, root, metaPath); return root },
@@ -617,11 +627,12 @@ func TestAnchorErrorsAreTyped(t *testing.T) {
 	}
 }
 
-// TestTextPrintsTheAnchor: on the committed files, text prints the anchor
-// ID, its own text, an empty line, its sha256, its children's IDs and its
-// source's meta.yaml path and lines, as stored; each line in one Write.
-// --json prints one line in one Write, a JSON object with the keys anchor,
-// text, sha256, children, meta_path and meta, in that order.
+// TestTextPrintsTheAnchor: on the committed files, with the comments on
+// 1024.41 pending (corpus), so with no comments line or key, text prints
+// the anchor ID, its own text, an empty line, its sha256, its children's
+// IDs and its source's meta.yaml path and lines, as stored; each line in
+// one Write. --json prints one line in one Write, a JSON object with the
+// keys anchor, text, sha256, children, meta_path and meta, in that order.
 func TestTextPrintsTheAnchor(t *testing.T) {
 	root := stored(t)
 	tr := committedTree(t)
@@ -743,7 +754,11 @@ func TestTextHelp(t *testing.T) {
 		}
 		flat := strings.Join(strings.Fields(stdout), " ")
 		for _, want := range []string{"1024-41-b-2-i-B", "Exit 0", "Exit 1", "Exit 2", "--json", "children", "sha256", "meta.yaml",
-			"raw XML", "tree.json", "text.md", "--json=false", "the last one given wins", "a symlink or a file"} {
+			"raw XML", "tree.json", "text.md", "--json=false", "the last one given wins", "a symlink or a file",
+			// PR #13's round 6, B-R7: the summary names a paragraph's comment IDs.
+			"with its sha256, its children's anchor IDs, for a paragraph of 1024.41 the IDs of the official comments on it, and its source's meta.yaml",
+			// Round 6, B-A13: where a comment's anchor is looked for.
+			"no such anchor in the source the ID names or, for a comment's, in supplement-i/41 (an unknown label"} {
 			if !strings.Contains(flat, want) {
 				t.Errorf("%s: usage lacks %q", h, want)
 			}

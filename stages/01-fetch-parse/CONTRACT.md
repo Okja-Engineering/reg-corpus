@@ -11,13 +11,13 @@ This stage records what the source says. It never decides what the source means.
   (plan, upstream calls). These hosts are blocked from the cloud workspace, so
   fetches run on the owner's machine.
 - The govinfo CFR 2026 annual edition, to set `verified_on` (R1): each section's granule
-  XML, through govinfo's link service, kept in the git-ignored `.cache/govinfo/` (spec
-  decision 14).
+  XML, through govinfo's link service, and Supplement I's, by its path (ADR 0016), kept
+  in the git-ignored `.cache/govinfo/` (spec decision 14).
 - The Federal Register, for `version_effective_date` and the amending document (R1).
   For 1024.41, 1024.30 and 1024.31, `version_fr_citations` records the amendment page
   as the stored raw XML's citation note (`<CITA>`) cites it (spec decision 11), and
-  `regcorpus meta set` sets both fields for these three. Supplement I's two fields are
-  open until plan step 8.
+  `regcorpus meta set` sets both fields for these three, and for Supplement I, whose
+  two fields describe the stored appendix version (ADR 0016).
 - `overrides.yaml` per source, if a source defect needs one (R1a). Each entry
   has a location, a replacement and a reason, and is reviewed.
 
@@ -26,10 +26,11 @@ Per source directory: `sources/ecfr/title-12/1024.41/`,
 `sources/ecfr/title-12/supplement-i/41/`, `sources/ecfr/title-12/1024.30/`,
 `sources/ecfr/title-12/1024.31/`:
 - `raw/<date>.xml`: the fetched XML, untouched (Supplement I: the whole appendix).
-- `tree.json`: the parsed tree; each node carries the `sha256` of its normalized own text
-  (spec decision 13).
-- `text.md`: generated from `tree.json`: the section as it reads, verbatim, with no
-  markup but the "# " that starts its heading line.
+- `tree.json`: the parsed tree; each anchor's node carries the `sha256` of its normalized
+  own text (spec decision 13); a Supplement I comment heading, no anchor, has none
+  (ADR 0016).
+- `text.md`: generated from `tree.json`: the section, or Supplement I's 41() slice, as it
+  reads, verbatim, with no markup but the "# " that starts its heading line.
 - `meta.yaml`: the fields listed in R1 and the spec's L0 `meta.yaml` (tier, role,
   version dates, retrieval date, eCFR "up to date as of", `verified_on`,
   `sha256_raw`, `sha256_text`, `official: false`).
@@ -37,9 +38,9 @@ Per source directory: `sources/ecfr/title-12/1024.41/`,
 
 `regcorpus parse <section>` writes `tree.json` and `text.md` and sets `sha256_text`,
 offline, from the stored raw XML (plan step 5). It writes a source's files only once
-its parser goldens are in: today 1024.41's. It refuses 1024.30 and 1024.31 (exit 1,
-nothing written) until plan step 9. A new `sha256_text` sets `verified_on`, if present,
-to `null` (ADR 0015).
+its parser goldens are in: today 1024.41's and Supplement I's (`supplement-i/41`, ADR
+0016). It refuses 1024.30 and 1024.31 (exit 1, nothing written) until plan step 9. A
+new `sha256_text` sets `verified_on`, if present, to `null` (ADR 0015).
 
 Local exploratory downloads go in `.cache/` (git-ignored); the committed raw XML
 of L0 lives only under `sources/**/raw/`. A test fixture under `internal/*/testdata/`
@@ -48,12 +49,13 @@ of L0 lives only under `sources/**/raw/`. A test fixture under `internal/*/testd
 ## Check that ends it
 - `regcorpus fetch --verify` exits 0 (R1; spec decision 14). Exit 0 means eCFR's
   latest version is dated `source_version_date`, its tree (node paths in order, each
-  node's `sha256`) and `sha256_text` match a fresh fetch (`sha256_raw` is
+  node's `sha256`, a Supplement I comment heading's computed from its own text;
+  ADR 0016) and `sha256_text` match a fresh fetch (`sha256_raw` is
   informational), the govinfo 2026 edition's text, its layout deleted, hashes to
   `sha256_text`, `verified_on` is set, and there is no `overrides.yaml` (it prints
   "overrides: none"; one is refused until applying overrides is built, R1a). It covers
-  1024.41 today: 1024.30 and 1024.31 are refused, exit 1, until plan step 9, and
-  Supplement I is plan step 8's. Save the output.
+  1024.41 and Supplement I today: 1024.30 and 1024.31 are refused, exit 1, until
+  plan step 9 (ADR 0016). Save the output.
 - `make test` exits 0 with the parser goldens in it (R1a). Exit 0 then means
   every golden passes and the corrupted-sequence fixture is rejected. Each
   source has its own goldens: 1024.41 in plan step 4, Supplement I in plan
@@ -61,12 +63,17 @@ of L0 lives only under `sources/**/raw/`. A test fixture under `internal/*/testd
   step 9. Until a source's goldens exist, `make test` passing says nothing
   about R1a for that source: do not report R1a met for it; name its plan step.
   From plan step 5, exit 0 also means 1024.41's committed `tree.json`, `text.md`
-  and `sha256_text` are what `regcorpus parse` makes from its raw XML.
+  and `sha256_text` are what `regcorpus parse` makes from its raw XML; from plan step 8,
+  Supplement I's too.
 - `regcorpus fetch --latest` exits 0 (R1b; spec decision 14). Exit 0 means eCFR's
   latest version of each stored section is its stored one; a newer, an older or a
   removed latest version exits 1. A reissue of a stored date is printed as
-  information only. From plan step 8 it also means the fresh Supplement I 41()
-  slice hash equals the stored one.
+  information only. For Supplement I, a newer latest version that removed nothing,
+  dated no later than the date eCFR is up to date as of, is fetched and its 41() slice
+  decides: fetched XML that doesn't build, or a slice with another `sha256_text` than
+  the stored one, exits 1, and a slice with the stored one is information only; one
+  that removed nothing and is dated after that date is not fetched and exits 1
+  (ADR 0016).
 
 ## Who may run it
 - A person or an agent, on the owner's machine (the cloud workspace cannot reach

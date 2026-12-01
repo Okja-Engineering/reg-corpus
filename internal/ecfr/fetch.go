@@ -18,9 +18,12 @@ import (
 
 const usage = `usage: regcorpus fetch [--date YYYY-MM-DD | --verify | --latest] [section ...]
 
-Fetches each named section (default: all of 1024.41, 1024.30, 1024.31) from
-the eCFR versioner API, run from the corpus root (R1). Flags go before the
-sections; --date, --verify and --latest exclude each other.
+Fetches each named section (default: all of 1024.41, supplement-i/41,
+1024.30, 1024.31) from the eCFR versioner API, run from the corpus root
+(R1). supplement-i/41 is Supplement I to Part 1024, which eCFR versions and
+serves whole, as an appendix; the corpus keeps its comments on 1024.41
+(plan step 8, ADR 0016), and its directory is supplement-i/41. Flags go
+before the sections; --date, --verify and --latest exclude each other.
 
 Without a flag: stores eCFR's latest version, untouched, at
 sources/ecfr/title-12/<section>/raw/<date>.xml, and writes meta.yaml's
@@ -46,14 +49,18 @@ cache's failure.
 
 Every fetch, with any flag, refuses (exit 2) while eCFR reports an import
 in progress; without a flag or with --date, also any date after the one
-eCFR is up to date as of.
+eCFR is up to date as of. --latest asks for no such date either (below).
 
   --date YYYY-MM-DD   fetch that point in time into .cache/ecfr/title-12/
                       (git-ignored, exploratory); never into sources/
   --verify            compare each stored section with a fresh fetch and
                       the govinfo 2026 edition, and set verified_on (R1)
   --latest            check that eCFR's latest version of each stored
-                      section is the stored one (R1b); writes nothing
+                      section is the stored one, or for supplement-i/41
+                      a newer one that removed nothing, dated no later
+                      than the date eCFR is up to date as of, whose 41()
+                      slice hashes to the stored sha256_text (R1b);
+                      writes nothing
 
 --verify (plan step 6, ADR 0014) checks each section in three steps, and
 stops at the first that fails. 1024.30 and 1024.31 are refused first,
@@ -61,19 +68,23 @@ before the lock: their tree and sha256_text are plan step 9's.
   1. What is stored: the check above every writer of meta.yaml makes;
      no overrides.yaml (applying overrides isn't built yet, R1a; with
      none, it prints "overrides: none"); the raw XML builds as regcorpus
-     parse builds it, is the section's (its root's N), and its citation
-     note (<CITA>) cites each of version_fr_citations, as meta set checks
-     a citation; and tree.json, text.md and sha256_text are as regcorpus
-     parse derives them from it, derived again and compared (else run
-     regcorpus parse). regcorpus parse and text check a stored source the
-     same way. No request but titles.json is made before this passes.
+     parse builds it, as the source's kind (a section, or Supplement I's
+     appendix), is the source's section (its root's N) and interprets
+     what the source does, each as the source table says, and its
+     citation note (<CITA>) cites each of version_fr_citations, as meta
+     set checks a citation; and tree.json, text.md and sha256_text are as
+     regcorpus parse derives them from it, derived again and compared
+     (else run regcorpus parse). regcorpus parse and text check a stored
+     source the same way. No request but titles.json is made before this
+     passes.
   2. eCFR: its latest version, read from its version list, must be the
      stored source_version_date (newer: run --latest; older: eCFR's list
      ends before the stored version); that version, fetched fresh and
      built as regcorpus parse builds it, must have tree.json's nodes (the
      same paths, in the same order, each with the same sha256 of its
-     normalized own text) and the stored sha256_text, else what differs is
-     named: nodes, or the heading or a node's paragraph. The
+     normalized own text, worked out for a Supplement I comment heading,
+     which tree.json gives none) and the stored sha256_text, else what
+     differs is named: nodes, or the heading or a node's paragraph. The
      normalized text is the version: bytes that differ but normalize
      alike pass, and both sha256_raw values, with the nodes whose raw
      text differs, are printed as information only.
@@ -94,6 +105,20 @@ before the lock: their tree and sha256_text are plan step 9's.
      version's, one for one (what step 1 derived, not the fresh fetch),
      and joined and normalized as sha256_text's are, must hash to the
      stored sha256_text.
+supplement-i/41 is checked in the same three steps, as its comments on
+1024.41: in steps 1 and 2 its comment headings resolve against 1024.41's
+stored tree, checked as text checks it, and its tree and sha256_text are
+the slice from the heading that opens the comments on 1024.41 to the next
+that opens the comments on another section of part 1024 or on an
+appendix, or to the appendix's end (regcorpus parse -h); step 3 reads
+Supplement I's granule, asked by its name, since govinfo's link service
+has none for an appendix:
+/content/pkg/CFR-2026-title12-vol8/xml/CFR-2026-title12-vol8-part1024-
+appI.xml. Its form is a section granule's, but that its FDSYS may hold a
+TITLE, and that in place of the SECTION it has an APPENDIX: an EAR ("Pt.
+1024, Supp. I"), then headings (HD), <P>s and any page breaks, in any
+order, then one citation note. Its VOL must be 8; its comments on
+1024.41, sliced alike, are the heading and paragraphs compared.
 It holds the source's lock from the stored-state check through the write
 of verified_on, and writes only verified_on in meta.yaml (through
 internal/l0), keeping every other field. On a match it sets the run's UTC
@@ -109,36 +134,52 @@ evidence, which nothing reads back.
 above, and eCFR's version list, and prints the stored source_version_date,
 eCFR's latest date, the list's own ("(removed)" when that version removed
 the section), and every date after the stored one. An entry for the
-stored date whose issue_date is on or after retrieved_at's day, a
-possible reissue, or isn't a date, is printed as information and doesn't
-change the exit code: --verify compares its text. R1b's Supplement I
-clause, a fresh 41() slice's hash, is plan step 8's, which stores
-Supplement I.
+stored date whose issue_date is on or after retrieved_at's day, a possible
+reissue, or isn't a date (but not "" or null), is printed as information
+and doesn't change the exit code, whatever else --latest finds: --verify
+compares its text. For supplement-i/41, whose stored files are checked as
+--verify's step 1 checks them, when eCFR's latest version is newer, removed
+nothing and is dated no later than the date eCFR is up to date as of, it is
+fetched and built as regcorpus parse builds the stored one, and its
+comments on 1024.41 decide (R1b; the owner's F11 call): fetched XML that
+doesn't build, or comments whose sha256_text, which is printed, isn't the
+stored one, exit 1; comments that hash to the stored one make that
+version information, each of its lines marked so. Only sha256_text is
+compared: comments with the same text in another tree pass here and fail
+--verify. A newer latest version that removed nothing and is dated after
+the date eCFR is up to date as of is never asked for: it exits 1, its
+comments unchecked. A request that fails, or a response that isn't UTF-8,
+isn't well-formed XML or has another root, exits 2.
 
 Exit 0: ok; with --verify, matched, verified_on set or kept; with --latest,
-eCFR's latest version is the stored one. Exit 1: under sources/, a
-conflict with a stored file, a symlink or a file in place of a directory,
-or a name that differs only in case from meta.yaml, tree.json, text.md or
-overrides.yaml, from a directory on the way, or from the file it stores
-(under .cache/ each is exit 2, below). With --verify, also a refusal or a
-finding, with nothing written: 1024.30 and 1024.31, refused before the
-lock (plan step 9's); step 1 refuses; eCFR's latest version is not the
-stored one (newer, older, or it removed the section); the fresh fetch
-doesn't build; or its tree or sha256_text differs. And a govinfo
-mismatch, which writes verified_on: null and exits 1. With --latest,
-also eCFR's latest version is newer than the stored one, older (eCFR no
-longer lists the stored version as latest), or removed the section;
---latest writes nothing. Exit 2: a usage error, no
-sources/ecfr/title-12/ (not the corpus root), a network, eCFR or govinfo
-error (an HTTP error, eCFR mid-import, a response that isn't the section's
-XML, a granule of another section or edition, or one --verify doesn't
-read), a local file that can't be read or written, a cache file under
-.cache/ that can't be kept (--date's, or --verify's granule, after
-verified_on is written: a disposable cache, which may be deleted), or, for
---verify, a platform without the lock (darwin and linux have it); --verify
-then writes nothing under sources/. Each section is fetched whatever
-another's outcome; when they fail differently the larger code wins (2
-over 1), and each failure is printed.
+eCFR's latest version is the stored one, or for supplement-i/41 a newer
+one that removed nothing, dated no later than the date eCFR is up to
+date as of, whose comments on 1024.41 hash to the stored sha256_text.
+Exit 1: under sources/, a conflict with a stored file, a symlink or a
+file in place of a directory, or a name that differs only in case from
+meta.yaml, tree.json, text.md or overrides.yaml, from a directory on the
+way, or from the file it stores (under .cache/ each is exit 2, below).
+With --verify, also a refusal or a finding, with nothing written: 1024.30
+and 1024.31, refused before the lock (plan step 9's); step 1 refuses;
+eCFR's latest version is not the stored one (newer, older, or it removed the
+section); the fresh fetch doesn't build; or its tree or sha256_text
+differs. And a govinfo mismatch, which writes verified_on: null and exits 1.
+With --latest, also: for supplement-i/41, --verify's step 1 refuses;
+eCFR's latest version is newer than the stored one (for supplement-i/41,
+when it removed nothing, only if it is dated after the date eCFR is up to
+date as of, its fetched XML doesn't build, or its comments on 1024.41
+have another sha256_text), older (eCFR no longer lists the stored version
+as latest), or removed the section; --latest writes nothing. Exit 2: a
+usage error, no sources/ecfr/title-12/ (not the corpus root), a network,
+eCFR or govinfo error (an HTTP error, eCFR mid-import, a response that
+isn't the section's XML, a granule of another section or edition, or one
+--verify doesn't read), a local file that can't be read or written, a
+cache file under .cache/ that can't be kept (--date's, or --verify's
+granule, after verified_on is written: a disposable cache, which may be
+deleted), or, for --verify, a platform without the lock (darwin and linux
+have it); --verify then writes nothing under sources/. Each section is
+fetched whatever another's outcome; when they fail differently the larger
+code wins (2 over 1), and each failure is printed.
 `
 
 // fetcher runs `regcorpus fetch` in a corpus root.
@@ -226,7 +267,7 @@ func (f fetcher) main(args []string, stdout, stderr io.Writer) int {
 	case *verify:
 		each = f.verify
 	case *newer:
-		each = f.newer
+		each = func(ctx context.Context, s Source) ([]string, error) { return f.newer(ctx, s, asOf) }
 	}
 	code := 0
 	for _, s := range srcs {

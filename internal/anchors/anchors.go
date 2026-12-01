@@ -10,11 +10,40 @@ import (
 )
 
 // ID is the anchor ID of the node at path in section (spec "Definitions"):
-// the section with each "." made "-", then each label value after a "-".
-// ID("1024.41", ["b", "2", "i", "B"]) is "1024-41-b-2-i-B"; an italic
-// label is its number, so (c)(2)(v)(A)(1) is "1024-41-c-2-v-A-1".
+// the section with each "." made "-", then each part of path after a "-":
+// the label values, and for a Supplement I comment "interp" before its
+// number. ID("1024.41", ["b", "2", "i", "B"]) is "1024-41-b-2-i-B"; an
+// italic label is its number, so (c)(2)(v)(A)(1) is "1024-41-c-2-v-A-1".
 func ID(section string, path []string) string {
 	return strings.Join(append([]string{strings.ReplaceAll(section, ".", "-")}, path...), "-")
+}
+
+// Name is how a message names n, a node of t: its anchor ID, under the
+// section t's anchors are under (parse.Tree.AnchorSection), so a comment of
+// Supplement I is 1024-41-b-2-i-interp-1; a comment heading, no anchor of
+// its own (the owner's F5), is "the heading on" the ID of the paragraph it
+// names.
+func Name(t *parse.Tree, n *parse.Node) string {
+	id := ID(t.AnchorSection(), n.Path)
+	if n.Kind == parse.Heading {
+		return "the heading on " + id
+	}
+	return id
+}
+
+// headingName is how a message names t's Heading: a section's HEAD
+// ("1024.41 HEAD"), or the heading element that opens a slice of
+// Supplement I and, as the parser read it, its line ("<HD2> at line 352",
+// parse.Tree.HeadingFrom; PR #13's round 1, §5).
+func headingName(t *parse.Tree) string {
+	if t.Interprets == "" {
+		return t.Section + " HEAD"
+	}
+	name := "the heading that opens the comments on " + t.Interprets
+	if t.HeadingFrom != "" {
+		name = t.HeadingFrom + " (" + name + ")"
+	}
+	return name
 }
 
 // Operative reports whether n is an operative anchor (spec "Definitions";
@@ -30,13 +59,14 @@ func ID(section string, path []string) string {
 // heading's own, so one "-" after it is still the separator: with the
 // heading "Head ", "(a) Head —" and "(a) Head  —" are both heading-only,
 // while with the heading "Head", "(a) Head —" leaves "-". So two
-// nodes with the same path, the same heading and the same normalized own
-// text get the same verdict. Nothing else is taken away: two dashes after a
+// nodes with the same kind, the same path, the same heading and the same
+// normalized own text get the same verdict. Nothing else is taken away: two dashes after a
 // heading leave one, a space after a label with no heading is text, and
 // text that NFC joins with the heading's last character (a combining mark)
-// is text. An error means n's own text does not start with its label, and
-// one space and its heading if it has one, as every node the parser makes
-// does, or is not valid UTF-8.
+// is text. An error means n is a comment heading, which is no anchor, or
+// n's own text does not start with its label, and one space and its
+// heading if it has one, as every other node the parser makes does, or is
+// not valid UTF-8.
 func Operative(n *parse.Node) (bool, error) {
 	l, err := lead(n)
 	if err != nil {
@@ -66,13 +96,18 @@ func Operative(n *parse.Node) (bool, error) {
 }
 
 // lead is the start of n's own text, verbatim, that the operative test
-// takes away before the separator: its label and, if n has a heading, one
-// space and the heading. An error means n's own text doesn't start so.
+// takes away before the separator: its label ("(b)", or a Supplement I
+// comment's "1." or sub-item's "i.": parse.Kind.Label) and, if n has a
+// heading, one space and the heading. An error means n's own text doesn't
+// start so, or n is a comment heading, which is no anchor (the owner's F5).
 func lead(n *parse.Node) (string, error) {
 	if len(n.Path) == 0 {
 		return "", fmt.Errorf("anchors: a node with no label path, own text %q", n.Text)
 	}
-	label := "(" + n.Path[len(n.Path)-1] + ")"
+	if n.Kind == parse.Heading {
+		return "", fmt.Errorf("anchors: node %s is a comment heading, not an anchor: it is neither operative nor not", strings.Join(n.Path, "-"))
+	}
+	label := n.Kind.Label(n.Path[len(n.Path)-1])
 	if !strings.HasPrefix(n.Text, label) {
 		return "", fmt.Errorf("anchors: node %s: own text %q does not start with its label %s", strings.Join(n.Path, "-"), n.Text, label)
 	}
@@ -85,10 +120,12 @@ func lead(n *parse.Node) (string, error) {
 	return label + " " + n.Heading, nil
 }
 
-// Document is one parsed section's anchors in document order: the order
-// its nodes are read in, each before its children, which Join, text.md and
-// sha256_text all follow. Two anchors are consecutive in the document when
-// no anchor comes between them in that order (spec "Multi-anchor cite").
+// Document is one tree's nodes in document order, a section's or a slice's
+// of Supplement I, its comment headings among them: the order they are
+// read in, each before its children, which Join, text.md and sha256_text
+// all follow. Two nodes are consecutive in the document when no node comes
+// between them in that order (spec "Multi-anchor cite"), so two comments
+// with a comment heading between them are not.
 // Nodes are its tree's, by identity: a node of another tree, even one with
 // the same path, is not in it.
 type Document struct {
@@ -133,7 +170,8 @@ var (
 // cite"): this is the one place that says which anchors are consecutive.
 // An empty cite, a nil anchor, one not in d, and one given twice are
 // refused, with ErrEmptyCite, ErrNilAnchor, ErrForeignAnchor or
-// ErrRepeatedAnchor.
+// ErrRepeatedAnchor. A node's kind is not checked: a comment heading, no
+// anchor, is taken as any node is.
 func (d *Document) Runs(cite []*parse.Node) ([][]*parse.Node, error) {
 	if len(cite) == 0 {
 		return nil, ErrEmptyCite

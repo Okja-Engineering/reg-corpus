@@ -94,6 +94,57 @@ func TestUsageGivesEveryCommandsExitCodes(t *testing.T) {
 	}
 }
 
+// TestUsagesListTheSourceTable (PR #13's round 4, item 2): the lists of
+// sources in help's, fetch's, meta's and parse's usages are the source
+// table's, in its order (internal/ecfr's, which is unexported; an unknown
+// section's error gives it). A command whose -h takes <section> or [section
+// before its first full stop must be one of those four.
+func TestUsagesListTheSourceTable(t *testing.T) {
+	output := func(args ...string) string {
+		in, out, errf := files(t)
+		run(args, in, out, errf)
+		return strings.Join(strings.Fields(read(t, out)+" "+read(t, errf)), " ")
+	}
+	between := func(s, start, end string) (string, bool) {
+		_, rest, ok := strings.Cut(s, start)
+		list, _, found := strings.Cut(rest, end)
+		return list, ok && found
+	}
+	known, ok := between(output("meta", "set", "nosuch", "version_effective_date", "2026-01-01"), "(known: ", ")")
+	if !ok || !strings.Contains(known, ", ") {
+		t.Fatalf("an unknown section's error lists the sources as %q", known)
+	}
+	lists := []struct{ cmd, start, end string }{
+		{"help", "eCFR's latest raw XML for ", " under sources/"},
+		{"fetch", "Fetches each named section (default: all of ", ")"},
+		{"meta", "<section> is ", ". meta.yaml is"},
+		{"parse", "<section> is ", "; name at least one"},
+	}
+	listed := map[string]bool{}
+	for _, l := range lists {
+		listed[l.cmd] = true
+		args := []string{l.cmd, "-h"}
+		if l.cmd == "help" {
+			args = args[:1]
+		}
+		list, ok := between(output(args...), l.start, l.end)
+		if !ok {
+			t.Errorf("%v has no list between %q and %q", args, l.start, l.end)
+			continue
+		}
+		list = strings.Replace(list, " (Supplement I, whole)", "", 1)
+		if got := strings.Replace(list, " or ", ", ", 1); got != known {
+			t.Errorf("%v lists %q, want the source table's %q", args, got, known)
+		}
+	}
+	for cmd := range commands {
+		line, _, _ := strings.Cut(output(cmd, "-h"), ".")
+		if (strings.Contains(line, "<section>") || strings.Contains(line, "[section")) && !listed[cmd] {
+			t.Errorf("%s -h takes a section but is not checked here", cmd)
+		}
+	}
+}
+
 func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 	in, out, errf := files(t)
 	run([]string{"help"}, in, out, errf)
@@ -102,7 +153,7 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 		"check --corpus [--root DIR] [--tree TREE-ISH]",
 		"fetch [--date YYYY-MM-DD | --verify | --latest] [section ...]",
 		"--verify: compare each stored section with a fresh fetch and the",
-		"--latest: exit 1 unless eCFR's latest version of each stored",
+		"--latest: exit 1 when eCFR's latest version of any stored",
 		"meta set <section> version_effective_date YYYY-MM-DD",
 		`meta set <section> version_fr_citations "<vol> FR <page>" ...`,
 		"parse <section> ...",
@@ -124,7 +175,12 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 	// with its line breaks as spaces.
 	flat := strings.Join(strings.Fields(u), " ")
 	for _, want := range []string{
-		"it is newer, older, or removed the section",
+		// PR #13's round 1, §7 (F2): what --latest does for
+		// supplement-i/41, the doesn't-build exit and the date bound too;
+		// round 6, C-R2: a newer removal exits 1 as a section's does, and a
+		// request that fails is no information.
+		"section is newer or older than the stored one, or removed the section (R1b);",
+		"for supplement-i/41, a newer latest version that removed nothing exits 1 when it is dated after the date eCFR is up to date as of; else it is fetched, and exits 1 when its fetched XML doesn't build or its 41() slice has another sha256_text than the stored one, and is information when that slice has the stored one; writing nothing",
 		"a finding of fetch --verify or --latest",
 		"the one exit 1 that writes is fetch --verify's govinfo mismatch, which writes verified_on: null",
 		"2 anything that stops the command (usage, network, eCFR, govinfo,",
@@ -273,11 +329,13 @@ func storedSource(t *testing.T, edit func(string) string) func(*testing.T) strin
 
 // derivedSource returns a maker of corpus roots, each a storedSource(t,
 // edit) root beside what regcorpus parse derives from its raw XML: its
-// tree.json and text.md, and sha256_text in its meta.yaml, so text prints
+// tree.json and text.md, and sha256_text in its meta.yaml, and
+// supplement-i/41's committed files (committedComments), so text prints
 // its anchors.
 func derivedSource(t *testing.T, edit func(string) string) func(*testing.T) string {
 	t.Helper()
 	stored := storedSource(t, edit)
+	comments := committedComments(t)
 	return func(t *testing.T) string {
 		t.Helper()
 		root := stored(t)
@@ -311,8 +369,41 @@ func derivedSource(t *testing.T, edit func(string) string) func(*testing.T) stri
 				t.Fatal(err)
 			}
 		}
+		for name, b := range comments {
+			p := filepath.Join(root, filepath.FromSlash("sources/ecfr/title-12/supplement-i/41"), name)
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, b, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 		return root
 	}
+}
+
+// committedComments is supplement-i/41's committed files, Supplement I's
+// comments on 1024.41 (plan step 8, ADR 0016), by name in its directory:
+// a paragraph of 1024.41 prints the IDs of the comments on it, read from
+// them, so text reads and checks them too. Their headings resolve against
+// 1024.41 as an edit leaves it, which keeps its paths.
+func committedComments(t *testing.T) map[string][]byte {
+	t.Helper()
+	dir, err := filepath.Abs(filepath.FromSlash("../../sources/ecfr/title-12/supplement-i/41"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raws, err := filepath.Glob(filepath.Join(dir, "raw", "*.xml"))
+	if err != nil || len(raws) != 1 {
+		t.Fatalf("supplement-i/41's raw XML: %q, %v; want one file", raws, err)
+	}
+	out := map[string][]byte{}
+	for _, name := range []string{"meta.yaml", "tree.json", "text.md", filepath.Join("raw", filepath.Base(raws[0]))} {
+		if out[name], err = os.ReadFile(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return out
 }
 
 // TestEveryCommandWritesThroughTheSink: for every command run dispatches,

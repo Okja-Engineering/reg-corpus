@@ -1,8 +1,8 @@
 // Package anchors turns a parsed tree into anchors and a source's derived L0
 // files: it normalizes text, names anchors, decides which are operative,
-// joins own texts for a multi-anchor cite, and builds tree.json (each node
-// with the sha256 of its normalized own text), text.md and sha256_text from
-// a source's raw XML. It never reads what the text means.
+// joins own texts for a multi-anchor cite, and builds tree.json (each
+// anchor with the sha256 of its normalized own text), text.md and
+// sha256_text from a source's raw XML. It never reads what the text means.
 //
 // Requirements: R1 (hashes and metadata), R1a (text.md generated from
 // tree.json), spec "Definitions" (anchor, own text, operative anchor,
@@ -25,11 +25,13 @@
 //     own text normalized as one string, past the normalized label, space
 //     and heading, so an em or en dash, a no-break space or a run of
 //     White_Space is that one separator, and a heading's own trailing
-//     White_Space is the heading's one space. Same path, same heading and
-//     same normalized own text give the same verdict. 75 of 1024.41's 91
+//     White_Space is the heading's one space. Same kind, same path, same
+//     heading and same normalized own text give the same verdict. 75 of 1024.41's 91
 //     nodes are operative.
 //   - Document: a tree's nodes in document order, each before its children,
-//     the one notion of document order and of anchors consecutive in it.
+//     this package's one notion of document order and of nodes consecutive
+//     in it (internal/parse lists a section's paths in the same order, to
+//     place a slice's headings).
 //     Runs splits a cite into runs of consecutive anchors; Join gives one
 //     string per run, own texts with nothing between two in one <P> and one
 //     space between <P>s (the owner's F2 call), raw, so a quote is matched
@@ -37,7 +39,8 @@
 //     a join between anchors that aren't consecutive. Both refuse an empty
 //     cite, a nil anchor, one not in the document and one given twice, each
 //     with its named error.
-//   - Build (build.go): parse.Parse, then each node's sha256 is Hash of its
+//   - Build (build.go): parse.ParseOn with no section to interpret, which
+//     is parse.Parse, then each node's sha256 is Hash of its
 //     whole own text, its heading's separator included (the owner's F1 call);
 //     tree.json is the tree's JSON form (EncodeTree: two-space indent, no
 //     HTML escaping, a trailing LF); text.md is the section as it reads
@@ -55,16 +58,28 @@
 //     identity and raw file (l0's Stored: meta.yaml names the source, raw/
 //     holds exactly the raw file it describes, with sha256_raw's bytes);
 //     (2) no overrides.yaml, since applying overrides isn't built (R1a);
-//     (3) the raw XML builds (Build: the parser's location, or where
+//     (3) the raw XML builds as the source's kind (BuildOn: the parser's
+//     location, another kind's root among what it refuses, or where
 //     text.md would break a line or show an empty one); (4) it is the
-//     source's section (l0.Source.Section, the root's N); (5) its citation
-//     note cites each of version_fr_citations (Cited, cited.go, the check
-//     meta set makes, ADR 0011); then (6) tree.json, text.md and
-//     sha256_text are what it derives (Derived.Stale). Steps 2 to 5 are one
+//     source's section (l0.Source.Section, the root's N) and interprets
+//     what the source does (l0.Source.Interprets' Section, or nothing);
+//     (5) its citation note cites each of version_fr_citations (Cited,
+//     cited.go, the check meta set makes, ADR 0011); then (6) tree.json,
+//     text.md and sha256_text are what it derives (Derived.Stale). So what
+//     the source table says a source is, its root's element, TYPE and N
+//     and the section it interprets, is checked on the stored raw XML here
+//     and in the parser, never taken from it (PR #13's round 3, §1). l0's
+//     Stored, step 1, parses no XML, so a command that makes it and not
+//     steps 2 to 4 (meta set, which makes step 5's check of the citations
+//     it sets, and fetch --latest on a section) checks none of this; plain
+//     fetch makes it too, then compares the stored bytes with the XML eCFR
+//     serves, whose root it has checked. Steps 2 to 5 are one
 //     unexported derivation. Its write half is Write; its check half is
 //     Check (fetch --verify, inside l0.Update, which makes step 1) and
 //     CheckStored (step 1 by l0.Read and Stored, then Check: `regcorpus
-//     text`, internal/lookup, plan step 7, ADR 0015).
+//     text`, internal/lookup, plan step 7, ADR 0015; fetch --latest on a
+//     slice of Supplement I; and the derivation itself, of the section a
+//     slice interprets: plan step 8, below).
 //   - Write (write.go): `regcorpus parse` (internal/ecfr, parsecmd.go) calls
 //     it with a source from the source table. Through l0.Update, under the
 //     source's lock and after the stored-state check (ADR 0010), it derives
@@ -77,31 +92,63 @@
 //     nothing written) what Update refuses and what steps 2 to 5 refuse,
 //     and returns the meta.yaml Update left.
 //   - Derived.Stale (write.go) is the one comparison of a source's stored
-//     L0 with what Build derived from its raw XML: tree.json and text.md
+//     L0 with what BuildOn derived from its raw XML: tree.json and text.md
 //     (l0.State.Stale) and meta.yaml's sha256_text, naming each that
 //     differs: step 6 of Check, through which fetch --verify (plan step 6,
-//     ADR 0014) refuses to vouch, and `regcorpus text` to print, while it
+//     ADR 0014) refuses to vouch, `regcorpus text` to print, fetch --latest
+//     to compare a slice of Supplement I, and the derivation of a slice to
+//     resolve its headings against the section it interprets, while it
 //     names any.
 //
-// Operative and ID understand regulation paragraphs only, whose own text
-// starts with a parenthesized label. Supplement I's comment numbering
-// ("1.", "i."; plan step 8) and definition anchors (1024-31-day; plan step
-// 9) extend them.
+// Built (plan step 8; ADR 0016): Supplement I's official comments on
+// 1024.41 as anchors.
+//   - BuildOn(raw, on) is Build for a slice of Supplement I (Build is
+//     BuildOn(raw, nil)): parse.ParseOn against on, 1024.41's tree, then
+//     each comment's and sub-item's sha256 as a node's; a comment heading,
+//     no anchor (the owner's F5), has none. text.md is "# " and the heading
+//     that opens the comments, then each <P>'s text (headings and comments)
+//     after a blank line, with no citation note; sha256_text is Hash of
+//     that heading, one space and the slice joined as one run (the owner's
+//     F4). Derived.On is the tree its headings resolved against. When
+//     text.md refuses the heading it starts with, the error names where
+//     that came from: 1024.41's "1024.41 HEAD", or, in a tree the parser
+//     made, the slice's opening heading element and its line ("<HD2> at
+//     line 352", parse.Tree.HeadingFrom), the line counted as parse's
+//     errors count it (PR #13's round 1, §5). It names a comment heading
+//     it refuses as Name does, below.
+//   - ID names a comment by its path: 1024-41-b-2-i-interp-1, a sub-item
+//     1024-41-b-interp-1-ii (parse.Tree.AnchorSection, the section the
+//     slice interprets). Name (anchors.go) is how a message names a node:
+//     its ID, or for a heading "the heading on" the ID of the paragraph it
+//     names. Operative reads a comment's label as "1." and a sub-item's as
+//     "i." (parse.Kind.Label), and refuses a heading; three comments are
+//     their number and heading only, so not operative.
+//   - The one check of a stored source (check.go): for a slice
+//     (l0.Source.Interprets), step 3 builds the raw XML against the section
+//     it interprets as CheckStored vouches for that section (the chief of
+//     staff's F8), so a refusal of 1024.41 is a refusal of the slice,
+//     naming both. CheckStoredOn is that check given the section's, when
+//     the caller has just made it (regcorpus text's comments line), so one
+//     call checks 1024.41 once (round 1, §9). Given another section's
+//     check, or one with no tree, it refuses, by step 3 or step 4 (round 3,
+//     §1).
+//
+// Operative and ID understand regulation paragraphs and Supplement I's
+// comments; definition anchors (1024-31-day; plan step 9) extend them.
 //
 // This package imports internal/parse, internal/l0, internal/meta and
 // x/text, never internal/ecfr, so `fetch --verify` (internal/ecfr, plan
 // step 6, ADR 0014) checks the stored source with Check, refusing
-// stored files that aren't Build's (as `regcorpus text` does, from
+// stored files that aren't BuildOn's (as `regcorpus text` does, from
 // internal/lookup, which has no network code), rebuilds a fresh fetch with
-// Build and compares its nodes with the stored tree's, compares govinfo's
+// BuildOn and compares its nodes with the stored tree's, compares govinfo's
 // paragraphs with Document.Paragraphs one by one, and hashes govinfo's
 // heading and paragraphs as sha256_text is (JoinSection, the one join
 // SectionText uses too).
 //
 // Not built here: applying overrides (the first source that needs one);
-// Supplement I's comment anchors (plan step 8); 1024.30's and 1024.31's
-// derived files and 1024.31's definition anchors (plan step 9); C6's quote
-// matching, within one run of a cite's Join, and its hash checks (plan step
-// 13); the conditional-lead-in test (plan step 13); inventory --init (plan
-// step 14).
+// 1024.30's and 1024.31's derived files and 1024.31's definition anchors
+// (plan step 9); C6's quote matching, within one run of a cite's Join, and
+// its hash checks (plan step 13); the conditional-lead-in test (plan step
+// 13); inventory --init (plan step 14).
 package anchors

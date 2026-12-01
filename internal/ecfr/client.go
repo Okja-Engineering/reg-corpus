@@ -68,19 +68,25 @@ func NewClient() *Client {
 	return &Client{BaseURL: DefaultBaseURL, Govinfo: govinfo.DefaultBaseURL}
 }
 
-// Granule returns section's granule XML in govinfo's annual edition of
-// title 12 for govinfo.EditionYear, and the URL it came from: it asks
+// Granule returns s's granule XML in govinfo's annual edition of title 12
+// for govinfo.EditionYear, and the URL it came from: for a section, it asks
 // govinfo's link service (govinfo.LinkPath), whose redirect get follows on
-// govinfo's own origin, and returns the body as served, after get's checks
-// (status, size cap, gzip). govinfo.Read checks what it is. A client with
-// no Govinfo asks nothing and errs.
-func (c *Client) Granule(ctx context.Context, section string) (from string, body []byte, err error) {
+// govinfo's own origin; for a slice of Supplement I (Source.isSlice, the
+// test fetch --verify picks its reader by), which the link service has no
+// form for, it asks for the granule by its package and name
+// (govinfo.SupplementIPath; the chief of staff's F12, plan step 8). It
+// returns the body as served, after get's checks (status, size cap, gzip).
+// govinfo.Read, or ReadComments, checks what it is. A client with no
+// Govinfo asks nothing and errs.
+func (c *Client) Granule(ctx context.Context, s Source) (from string, body []byte, err error) {
 	if c.Govinfo == "" {
 		return "", nil, errors.New("no govinfo base URL: the client asks govinfo nothing")
 	}
-	p, err := govinfo.LinkPath(title, section, govinfo.EditionYear)
-	if err != nil {
-		return "", nil, err
+	p := govinfo.SupplementIPath(title, part, govinfo.EditionYear)
+	if !s.isSlice() {
+		if p, err = govinfo.LinkPath(title, s.Identifier, govinfo.EditionYear); err != nil {
+			return "", nil, err
+		}
 	}
 	body, at, err := c.getFrom(ctx, c.Govinfo+p)
 	if err != nil {
@@ -375,7 +381,7 @@ func firstInvalid(b []byte) int {
 // well-formedness check is parse.WellFormed, the one Parse also runs first, so
 // fetch and Parse refuse the same malformed XML; see its doc for what it
 // checks beyond encoding/xml's strict parse. The root element is fetch's to
-// check: it is the section asked for.
+// check: it is the source asked for.
 func document(b []byte, want rootElement) error {
 	return parse.WellFormed(b, func(t xml.StartElement) error {
 		if got := rootOf(t); got != want {

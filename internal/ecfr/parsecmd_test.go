@@ -113,6 +113,37 @@ func TestParseFailureExitsOneAndWritesNothing(t *testing.T) {
 	}
 }
 
+// TestParseWritesNothingForANamingHeadingOutsideTheSlice (PR #13's round 6,
+// 1a): with a heading element that names 1024.41 before or after
+// the slice, and a comment under it, parse supplement-i/41 exits 1, names
+// the raw file, its line and the heading, and changes no file.
+func TestParseWritesNothingForANamingHeadingOutsideTheSlice(t *testing.T) {
+	raw := string(repoFile(t, rawPath("supplement-i/41")))
+	for _, tc := range []struct{ name, at, heading, where string }{
+		{"after", "<HD1>Appendix MS to Part 1024—Mortgage Servicing Model Forms and Clauses\n</HD1>\n", "§ 1024.41(k)(5) continued", "line 479, column 1"},
+		{"before", "<HD2>Introduction\n</HD2>\n", "Section 1024.41, continued", "line 7, column 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if strings.Count(raw, tc.at) != 1 {
+				t.Fatalf("%q is not in the stored XML exactly once", tc.at)
+			}
+			root := corpusRoot(t)
+			stored41(t, root, nil)
+			storedSourceBody(t, root, "supplement-i/41", []byte(strings.Replace(raw, tc.at, tc.at+"<HD2>"+tc.heading+"\n</HD2>\n<P>2. Another comment.</P>\n", 1)))
+			before := tree(t, root)
+			code, stdout, stderr := parseAt(t, root, "supplement-i/41")
+			want := "regcorpus parse: supplement-i/41: " + rawPath("supplement-i/41") + ": parse: " + tc.where +
+				": malformed: a heading element outside the comments on 1024.41, \"" + tc.heading + "\", names 1024.41"
+			if code != 1 || stdout != "" || !strings.HasPrefix(stderr, want) {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 1, nothing printed, and\n%s", code, stdout, stderr, want)
+			}
+			if !equalTrees(before, tree(t, root)) {
+				t.Errorf("files changed")
+			}
+		})
+	}
+}
+
 // TestParseRefusesASourceWithoutGoldens: 1024.30 and 1024.31, whose parser
 // goldens are plan step 9's, are refused (exit 1) with nothing written for
 // them, even where their raw XML parses (1024.30's does); a section named
@@ -206,7 +237,7 @@ func TestParseUsage(t *testing.T) {
 		// usage is written apart, a line at a time).
 		{"a flag", root, []string{"--all"}, 2, "", "regcorpus parse: \"--all\": parse takes no flags\nusage: regcorpus parse"},
 		{"a flag after a section", root, []string{"1024.41", "-n"}, 2, "", `regcorpus parse: "-n": parse takes no flags`},
-		{"unknown section", root, []string{"1024.99"}, 2, "", `regcorpus parse: unknown section "1024.99" (known: 1024.41, 1024.30, 1024.31)`},
+		{"unknown section", root, []string{"1024.99"}, 2, "", `regcorpus parse: unknown section "1024.99" (known: 1024.41, supplement-i/41, 1024.30, 1024.31)`},
 		{"not the corpus root", t.TempDir(), []string{"1024.41"}, 2, "", "regcorpus parse: "},
 		{"no meta.yaml", root, []string{"1024.41"}, 1, "", "regcorpus parse: 1024.41: " + metaPath("1024.41") + " does not exist"},
 		{"no goldens", root, []string{"1024.30"}, 1, "", "regcorpus parse: 1024.30: goldens are plan step 9's"},
@@ -223,17 +254,42 @@ func TestParseUsage(t *testing.T) {
 
 // TestParseUsageGivesExitCodes: -h names every exit code (AGENTS.md: each
 // command's -h gives them), which sources parse writes, what a failure
-// part-way leaves, that exit 1 writes nothing for that section, and what
-// text.md can't hold: a line break but one LF ending the citation note, and
-// a part that would show as an empty line.
+// part-way leaves, that exit 1 writes nothing for that section, a comment's
+// ID, which of tree.json's nodes have a sha256, what text.md and
+// sha256_text cover for each kind of source, what a comment heading must
+// name and lacks, which line breaks closing a heading are layout, what ends
+// the slice, which heading elements inside it fail, and which blocks outside
+// it do (round 5's addendum; round 6, 1a) and which comments there are
+// neither read nor refused, that supplement-i/41's check includes
+// 1024.41's, and what text.md can't hold: a line break but one LF ending the
+// citation note, and a part that would show as an empty line, only in what
+// goes in it.
 func TestParseUsageGivesExitCodes(t *testing.T) {
 	_, stdout, _ := parseAt(t, corpusRoot(t), "-h")
 	usage := strings.Join(strings.Fields(stdout), " ")
 	for _, want := range []string{
-		"Exit 0:", "Exit 1:", "Exit 2:", "offline", "overrides.yaml", "1024.41, 1024.30 or 1024.31",
-		"today 1024.41's", "plan step 9's", "a re-run writes the rest", "nothing written for that section",
+		"Exit 0:", "Exit 1:", "Exit 2:", "offline", "overrides.yaml", "1024.41, supplement-i/41, 1024.30 or 1024.31",
+		"today 1024.41's and supplement-i/41's", "plan step 9's", "a re-run writes the rest", "nothing written for that section",
+		"1024-41-b-2-i-interp-1", "must name one paragraph of 1024.41's stored tree", "no ID or sha256 of its own",
+		"any other heading element, one naming 1024.41 among them, are refused",
+		"each anchor's node with the sha256 of its normalized own text (a Supplement I comment heading, no anchor, has none)",
 		`no markup but the "# " that starts its heading line`,
 		"anywhere but one LF ending it", "shows as an empty line",
+		// Round 6, 1a: exactly what is refused outside the slice, and the
+		// limit; C-A6: which section ends it.
+		`to the next one that opens the comments on another section of part 1024 ("§ 1024.42—…", "Section 1024.38—…") or on an appendix ("Appendix MS …"), or to the appendix's end`,
+		`Outside it, before or after, parse also refuses any other heading element that starts by naming 1024.41 ("§" or "Section", one White_Space character and 1024.41, with no letter or digit right after it), such as "§ 1024.41(k)(5) continued" or a second one that opens the comments on 1024.41, and a <P>, heading element or XREF in the form of a 41() comment heading, starting "41(" or "Paragraph 41(".`,
+		"A comment on 1024.41 outside the slice, under no form parse refuses, is neither read nor refused.",
+		// Round 6, C-R5: what text.md and sha256_text hold for a slice.
+		"the section, or supplement-i/41's slice, as it reads, generated from the tree: its heading (a section's HEAD, or the heading that opens the slice), each paragraph and a section's citation note, verbatim",
+		"(the sha256 of that heading and the paragraphs, normalized as one string, a section's citation note left out)",
+		// Round 6, C-A4 and A-F5: which closing LF and spaces are layout.
+		"the last LF and up to 12 spaces after it are layout, not text, when nothing but spaces follows that LF, the LF and each of those spaces are written as themselves, and no CR, so written, comes right before the LF; a CR is never layout, and a section's HEAD has no layout",
+		// Round 6, C-R4: 1024.41 is checked for the slice; C-A5: what
+		// text.md can't show, only what goes in it.
+		"there is no overrides.yaml, for supplement-i/41 the stored 1024.41 passes the check text makes of it, the raw XML parses as the kind the source table says",
+		"the check above fails, for supplement-i/41 its check of 1024.41 among it (no meta.yaml: run regcorpus fetch first)",
+		"or holds a heading, a paragraph or a citation note to go in text.md (for supplement-i/41, only the slice's heading and paragraphs) that text.md can't show as it reads",
 	} {
 		if !strings.Contains(usage, want) {
 			t.Errorf("usage lacks %q:\n%s", want, stdout)

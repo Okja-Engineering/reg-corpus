@@ -83,14 +83,19 @@ commands:
   check --corpus [--root DIR] [--tree TREE-ISH]
         run the per-commit corpus check (C6)
   fetch [--date YYYY-MM-DD | --verify | --latest] [section ...]
-        store eCFR's latest raw XML for 1024.41, 1024.30, 1024.31 under
-        sources/ (R1), or with --date a point-in-time copy under .cache/,
-        from the corpus root;
+        store eCFR's latest raw XML for 1024.41, supplement-i/41 (Supplement
+        I, whole), 1024.30, 1024.31 under sources/ (R1), or with --date a
+        point-in-time copy under .cache/, from the corpus root;
         --verify: compare each stored section with a fresh fetch and the
         govinfo 2026 edition, and set verified_on in its meta.yaml (R1);
-        --latest: exit 1 unless eCFR's latest version of each stored
-        section is the stored one: it is newer, older, or removed the
-        section (R1b), writing nothing
+        --latest: exit 1 when eCFR's latest version of any stored
+        section is newer or older than the stored one, or removed the
+        section (R1b); for supplement-i/41, a newer latest version that
+        removed nothing exits 1 when it is dated after the date eCFR is
+        up to date as of; else it is fetched, and exits 1 when its
+        fetched XML doesn't build or its 41() slice has another
+        sha256_text than the stored one, and is information when that
+        slice has the stored one; writing nothing
   meta set <section> version_effective_date YYYY-MM-DD
   meta set <section> version_fr_citations "<vol> FR <page>" ...
         set one of these two fields in a stored source's meta.yaml (R1),
@@ -101,8 +106,9 @@ commands:
         sha256_text sets verified_on, if present, to null
   text [--json] <anchor>
         print one anchor's own text, verbatim, its sha256, its children's
-        anchor IDs and its source's meta.yaml, offline, from the corpus
-        root (R8); <anchor> is an exact ID, e.g. 1024-41-b-2-i-B
+        anchor IDs, a paragraph's comment IDs and its source's meta.yaml,
+        offline, from the corpus root (R8); <anchor> is an exact ID, e.g.
+        1024-41-b-2-i-B, or a comment's, 1024-41-b-2-i-interp-1
   verify <ID>
         move a staged record into registry/ (a person, in a terminal; R2a);
         not implemented yet (plan step 19)

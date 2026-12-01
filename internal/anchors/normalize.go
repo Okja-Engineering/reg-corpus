@@ -77,8 +77,8 @@ func invalidAt(s string) int {
 }
 
 // Hash is the sha256 of text's normalized form (Normalize), its UTF-8 bytes,
-// as 64 lowercase hex digits: a node's sha256 in tree.json is Hash of its
-// own text, and sha256_text is Hash of SectionText. Text that isn't valid
+// as 64 lowercase hex digits: an anchor's sha256 in tree.json is Hash of
+// its own text, and sha256_text is Hash of SectionText. Text that isn't valid
 // UTF-8 is an error, as Normalize gives.
 func Hash(text string) (string, error) {
 	s, err := Normalize(text)

@@ -11,33 +11,46 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/parse"
 )
 
-// Derived is what Build makes from a source's raw XML: its derived L0
+// Derived is what BuildOn makes from a source's raw XML: its derived L0
 // files, and the value of meta.yaml's sha256_text.
 type Derived struct {
-	Tree       *parse.Tree // the parsed tree, each node's SHA256 set
+	Tree       *parse.Tree // the parsed tree, each anchor's SHA256 set
 	TreeJSON   []byte      // tree.json: EncodeTree(Tree)
 	TextMD     []byte      // text.md: TextMD(Tree)
 	SHA256Text meta.SHA256 // sha256_text: SHA256Text(Tree)
+	// On is, for a slice of Supplement I, the section's tree its comment
+	// headings resolved against (BuildOn); nil for a section.
+	On *parse.Tree
 }
 
-// Build parses raw (internal/parse), sets each node's sha256 to Hash of its
-// own text, separator and all (ADR 0013, the owner's F1 call: the hash
-// covers every character), and renders tree.json, text.md and sha256_text
-// from the tree. It does no I/O, so every error is about raw: a parse
-// failure is the parser's *parse.Error, with its location, and text that
-// text.md can't hold as it reads is TextMD's error, naming where it is. The
-// same bytes give the same output.
-func Build(raw []byte) (*Derived, error) {
-	t, err := parse.Parse(raw)
+// Build is BuildOn with no section to interpret: a section's raw XML.
+func Build(raw []byte) (*Derived, error) { return BuildOn(raw, nil) }
+
+// BuildOn parses raw (internal/parse, ParseOn: with on nil a section, else
+// Supplement I sliced to the comments on on's section, its headings
+// resolved against on; raw of the other kind fails), sets each anchor's
+// sha256 to Hash of its own text, separator and all (ADR 0013, the owner's
+// F1 call: the hash covers every character), a comment heading having none
+// (the owner's F5), and renders tree.json, text.md and sha256_text from
+// the tree. It does no I/O, so every error is about raw, or about raw read
+// against on: a parse failure
+// is the parser's *parse.Error, with its location, and text that text.md
+// can't hold as it reads is TextMD's error, naming where it is. The same
+// bytes and on give the same output.
+func BuildOn(raw []byte, on *parse.Tree) (*Derived, error) {
+	t, err := parse.ParseOn(raw, on)
 	if err != nil {
 		return nil, err
 	}
 	for _, n := range walk(t.Children) {
+		if n.Kind == parse.Heading {
+			continue
+		}
 		if n.SHA256, err = Hash(n.Text); err != nil {
 			return nil, err
 		}
 	}
-	d := &Derived{Tree: t}
+	d := &Derived{Tree: t, On: on}
 	if d.TreeJSON, err = EncodeTree(t); err != nil {
 		return nil, err
 	}
@@ -69,28 +82,34 @@ func EncodeTree(t *parse.Tree) ([]byte, error) {
 // the line and paragraph separators (U+2028, U+2029).
 const lineBreaks = "\r\n\u0085\u2028\u2029"
 
-// TextMD is text.md for t (ADR 0013, F5: T1), the section as it reads: "# "
-// and the section's HEAD, then each <P>'s text (its nodes' own texts joined
-// as Join joins them, with nothing between), then the CITA, if any, each
-// after a blank line. Every text is verbatim: no anchor IDs, no markup but
+// TextMD is text.md for t (ADR 0013, F5: T1), the section or the slice of
+// Supplement I as it reads: "# " and t's Heading (a section's HEAD, or the
+// heading that opens a slice), then each <P>'s text (its nodes' own texts,
+// a comment heading's too, joined as Join joins them, with nothing
+// between), then the CITA, if any (a slice has none), each after a blank
+// line. Each of t's texts is written as t holds it (a slice's heading has
+// lost its closing layout in the tree): no anchor IDs, no markup but
 // the "# " that starts the heading line, no normalization. The file is
 // UTF-8 with LF line ends, and ends with exactly one LF: the CITA's own, or
 // one added when its text has none. A tree with no CITA (an empty one
 // reads alike) shows none.
 //
 // So that each text stays one line of its own, as it reads, TextMD refuses
-// rather than rewrites (an error naming where) a HEAD, a node's own text,
-// or a CITA past its one ending LF, that holds a line break (CR, LF,
+// rather than rewrites (an error naming where: a slice's heading by what
+// it opens and, in a tree the parser made, by the element it is from and
+// its line, headingName) a HEAD or a slice's
+// heading, a node's own text, or a CITA past its one ending LF, that
+// holds a line break (CR, LF,
 // U+0085, U+2028 or U+2029) or holds nothing but White_Space, which would
 // show as an empty line. Its tree may be one read back from tree.json, not
 // only one the parser made.
 func TextMD(t *parse.Tree) ([]byte, error) {
 	doc := NewDocument(t)
-	if err := shown(t.Section+" HEAD", t.Heading); err != nil {
+	if err := shown(headingName(t), t.Heading); err != nil {
 		return nil, err
 	}
 	for _, n := range doc.nodes {
-		if err := shown(ID(t.Section, n.Path), n.Text); err != nil {
+		if err := shown(Name(t, n), n.Text); err != nil {
 			return nil, err
 		}
 	}
@@ -127,18 +146,21 @@ func shown(where, text string) error {
 }
 
 // SectionText is the text sha256_text hashes (ADR 0013, the owner's F3
-// call: S1): the section's HEAD, one space, then every node's own text,
-// the whole document joined as one run of a cite joins (Join: nothing
-// inside a <P>, one space between <P>s). The CITA is left out, so the hash
-// changes only when the rule's words do. It is raw; SHA256Text normalizes
-// it as one string (N6), the HEAD and the space after it included. It is
-// JoinSection of the HEAD and the document's Paragraphs.
+// call: S1; for a slice of Supplement I, the owner's F4, ADR 0016): the
+// section's HEAD, or the heading that opens the slice, one space, then
+// every node's own text, comment headings' too, the whole document joined
+// as one run of a cite joins (Join: nothing inside a <P>, one space
+// between <P>s). The CITA is left out, so a change to the CITA alone never
+// changes the hash. It is raw; SHA256Text normalizes it as
+// one string (N6), the heading and the space after it included. It is
+// JoinSection of t's Heading and the document's Paragraphs.
 func SectionText(t *parse.Tree) string {
 	return JoinSection(t.Heading, NewDocument(t).Paragraphs())
 }
 
-// JoinSection is what sha256_text hashes, given a section's heading and
-// its paragraphs' texts, each raw: the heading, one space, then the
+// JoinSection is what sha256_text hashes, given the heading of a section or
+// a slice of Supplement I and its paragraphs' texts, each raw: the
+// heading, one space, then the
 // paragraphs with one space between them, normalized after, as one string
 // (N6). It is the one definition of that text, for eCFR's tree
 // (SectionText) and for the official edition fetch --verify compares with

@@ -15,37 +15,81 @@
 //     checks the corpus root first (l0.CorpusRoot), then names the source
 //     whose section ID (anchors.ID of its name, 1024-41) the ID is or
 //     starts with and a "-"; a section's own ID is no anchor, and an
-//     "interp" segment is plan step 8's under 1024.41 and no anchor under a
-//     section Supplement I's slice has no comments on (Source.Comments);
+//     "interp" segment names a comment, read from the section's comments
+//     source (since plan step 8, below), and is no anchor under a section
+//     Supplement I's slice has no comments on (Source.Comments nil);
 //     then it checks the source through anchors.CheckStored, the one check
-//     regcorpus parse and fetch --verify make too (round 2 of PR #11, §2):
+//     regcorpus parse (its derivation), fetch --verify and, on a slice of
+//     Supplement I, fetch --latest make too (round 2 of PR #11, §2):
 //     l0.Read and l0.State.Stored (meta.yaml names the source; raw/ holds
 //     exactly the raw file, with sha256_raw's bytes), no overrides.yaml,
-//     anchors.Build of the raw XML, the raw XML the source's section, its
-//     citation note citing each of version_fr_citations, and
-//     anchors.Derived.Stale (tree.json, text.md and sha256_text are
-//     Build's); then it finds the node in the derived tree. Its
+//     anchors.BuildOn of the raw XML as the source's kind alone, the raw
+//     XML the source's section and interpreting what the source does (PR
+//     #13's round 3, §1), its citation note citing each of
+//     version_fr_citations, and anchors.Derived.Stale (tree.json, text.md
+//     and sha256_text are BuildOn's); then it finds the node in the derived
+//     tree. Its
 //     errors are typed (ErrNotRoot, ErrNoSource, ErrNotBuilt, ErrNoAnchor;
 //     errors.Is), a stored file's refusal an *l0.Conflict, so C6's quote
 //     matching (plan step 13), inventory --init (14), show (15) and verify
-//     (19) can resolve anchors with the same meaning. A call takes about 4
-//     ms of CPU in-process for 1024.41 (getrusage; ADR 0015, Consequences),
-//     about two thirds of it anchors.Build and about a tenth the citation
-//     check; a whole process about 9 ms of CPU.
-//   - TextMain (text.go) prints the anchor's own text, verbatim, its
+//     (19) can resolve anchors with the same meaning. Its cost: below, at
+//     the end of plan step 8's bullets.
+//   - TextMain (text.go) prints the anchor ID, its own text, verbatim, its
 //     sha256, its children's anchor IDs (the owner's F1 call: never their
-//     text) and every line of its source's meta.yaml as meta.Marshal
-//     renders it, the stored bytes (F2); --json, one line through
-//     sink.JSON, a JSON object whose meta is meta.JSON. It renders
+//     text), since plan step 8 the IDs of the comments on a paragraph of
+//     1024.41 (below), and its source's meta.yaml, its path and every line
+//     as meta.Marshal renders it, the stored bytes (F2); --json, one line
+//     through sink.JSON, a JSON object whose meta is meta.JSON. It renders
 //     everything before printing, so stdout holds nothing on an error, and
 //     writes each line in one Write to the sink cmd/regcorpus gives it
 //     (internal/sink), which keeps a write's error for cmd/regcorpus to exit
 //     2 on. Exit codes: 0 printed; 1 no such anchor, one a later plan step
-//     builds (1024.30's and 1024.31's anchors, plan step 9; Supplement I's
-//     comment anchors on 1024.41, plan step 8), or a stored file that
-//     refuses; 2 usage, not the corpus root, an ID that names no source,
-//     or a file it can't read (the chief of staff's F4 and F5; round 1, §2
-//     and §5).
+//     builds (1024.30's and 1024.31's anchors, plan step 9), or a stored
+//     file that refuses; 2 usage, not the corpus root, an ID that names no
+//     source, or a file it can't read (the chief of staff's F4 and F5;
+//     round 1, §2 and §5).
+//
+// Built (plan step 8; ADR 0016): Supplement I's official comments on
+// 1024.41.
+//   - A comment's anchor ID is under the section it interprets
+//     (1024-41-b-2-i-interp-1, a sub-item 1024-41-b-interp-1-ii), so the ID
+//     names 1024.41, and Corpus.Anchor resolves it, exactly, in the source
+//     Source.Comments names (supplement-i/41), checked through
+//     anchors.CheckStored as any source is; that check checks
+//     supplement-i/41's own meta.yaml and raw file, and that it has no
+//     overrides.yaml, then 1024.41, which the comment headings resolve
+//     against (the chief of staff's F8), then builds supplement-i/41's raw
+//     XML against it. A comment heading is no anchor (the owner's F5).
+//   - A regulation anchor of a section whose comments the corpus keeps
+//     (Source.Comments set and not pending; today 1024.41) also gets the
+//     IDs of the comments directly on it, in document order (Anchor's
+//     Comments; the owner's F14): TextMain prints them as "comments:", or
+//     "none" when it has no official comments, and --json as "comments".
+//     A regulation anchor of any other section gets no comments line and
+//     no "comments" key, so "none" is never printed where the corpus keeps
+//     no comments (PR #13's round 1, §6, which amends the implementer's
+//     "every regulation anchor prints comments:"). While the comments
+//     source is pending (Source.Pending), its anchors exit 1 as a later
+//     plan step's and a regulation anchor has no comments line. So text on
+//     a paragraph 1024.41 holds reads and checks supplement-i/41 too, and
+//     refuses when it refuses; the comments line checks it against the
+//     check of 1024.41 the call has already made (anchors.CheckStoredOn),
+//     so a call checks 1024.41 once (round 1, §9).
+//   - What a call costs, in CPU time (getrusage, user plus system; PR #13's
+//     round 1, §9, replacing step 7's figures, 3.9 to 4.25 ms a call
+//     in-process and 7.9 and 8.0 ms a process run in ADR 0015, which
+//     predate the comments line), on an Apple M5 Pro at a load average of
+//     about 3.5 to 5, two runs each, at round 1's green f726c02:
+//     in-process (textMain over 2,000 calls after 20 warm-up calls), 15.2
+//     and 15.7 ms for the paragraph 1024-41-b-2-i, and 15.2 and 15.3 ms
+//     for the comment 1024-41-b-2-i-interp-1; a whole process
+//     (RUSAGE_CHILDREN over 300 runs of the built binary after 5 warm-up
+//     runs), 20.1 and 20.1 ms for the paragraph and 20.1 and 19.4 ms for
+//     the comment. Before round 1 (cf85e05), when the comments line checked
+//     1024.41 a second time, the paragraph took 18.9 and 18.6 ms
+//     in-process and 22.1 and 23.0 ms a process. Most of a call is the
+//     stored-source checks: a paragraph's 1024.41 and supplement-i/41
+//     builds, a comment's supplement-i/41 build on its check of 1024.41.
 //
 // The source table is internal/ecfr's (sources.go), whose TextMain passes
 // it in as a Corpus (the chief of staff's F7). This package never imports
@@ -56,7 +100,6 @@
 //
 // Not built here: show and its --staging (plan step 15), topics, with
 // exact, case-insensitive term matching and no fuzzy search (plan step
-// 20), Supplement I's comment anchors (plan step 8), 1024.30's and
-// 1024.31's anchors (plan step 9), reading an embedded snapshot (plan step
-// 25).
+// 20), 1024.30's and 1024.31's anchors (plan step 9), reading an embedded
+// snapshot (plan step 25).
 package lookup

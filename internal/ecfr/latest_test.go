@@ -1,10 +1,13 @@
-// Tests for `regcorpus fetch --latest` (R1b; plan step 6, ADR 0014),
-// offline against the fake eCFR: it exits 0 when eCFR lists no version of a
-// stored section dated after its source_version_date, 1 when it does or
-// when the latest version removed it (F7: L1, report only), 2 on usage,
-// network or eCFR errors; it reads the version lists only and writes
-// nothing; a reissue of the stored date since it was fetched is printed as
-// information (F1: A).
+// Tests for `regcorpus fetch --latest` (R1b; plan step 6, ADR 0014) on
+// sections and, where eCFR lists no newer version, on supplement-i/41,
+// offline against the fake eCFR: for a section it exits 0 only when eCFR's
+// latest version is the stored one and didn't remove the section, 1 when
+// that version is newer (F7: L1, report only), older or a removal, 2 on
+// usage, network or eCFR errors, and asks for titles.json and its version
+// list only; it writes nothing; a possible reissue of the stored date
+// since it was fetched, by its issue_date, is printed as information (F1:
+// A). supplement_test.go tests supplement-i/41's newer versions, whose XML
+// --latest may fetch.
 package ecfr
 
 import (
@@ -18,12 +21,13 @@ func latestAt(t *testing.T, root string, c *Client, args ...string) (int, string
 	return fetchAt(t, root, c, "2026-11-25", append([]string{"--latest"}, args...)...)
 }
 
-// storedAll puts the three sections' committed raw XML and meta.yaml in a
-// new corpus root (1024.41's tree.json and text.md too).
+// storedAll puts every source's committed raw XML and meta.yaml in a new
+// corpus root (1024.41's and supplement-i/41's tree.json and text.md too).
 func storedAll(t *testing.T) string {
 	t.Helper()
 	root := corpusRoot(t)
 	stored41(t, root, nil)
+	storedSupp(t, root)
 	storedSource(t, root, "1024.30")
 	storedSource(t, root, "1024.31")
 	return root
@@ -35,6 +39,7 @@ func TestLatestFindsNoNewerVersionAndWritesNothing(t *testing.T) {
 	before := tree(t, root)
 	code, stdout, stderr := latestAt(t, root, c)
 	want := "1024.41: stored source_version_date 2025-07-15, eCFR's latest 2025-07-15: no newer version\n" +
+		"supplement-i/41: stored source_version_date 2025-07-15, eCFR's latest 2025-07-15: no newer version\n" +
 		"1024.30: stored source_version_date 2018-04-19, eCFR's latest 2018-04-19: no newer version\n" +
 		"1024.31: stored source_version_date 2025-07-15, eCFR's latest 2025-07-15: no newer version\n"
 	if code != 0 || stdout != want || stderr != "" {
@@ -189,6 +194,23 @@ func TestLatestNotesAMalformedIssueDate(t *testing.T) {
 		note := "1024.41: information: eCFR lists 2025-07-15 with issue_date \"" + strings.Trim(issued, `"`) + "\", not a YYYY-MM-DD date, so whether it was reissued since it was fetched is unknown; run regcorpus fetch --verify 1024.41\n"
 		if code != 0 || stderr != "" || !strings.Contains(stdout, note) {
 			t.Errorf("issue_date %s: exit %d, stdout %q, stderr %q; want 0 and the note %q", issued, code, stdout, stderr, note)
+		}
+	}
+}
+
+// TestLatestNotesAnIssueDateOnce (PR #13's round 7, S4): when two entries
+// for the stored date have the same issue_date, --latest prints one note
+// for it, whether it is after retrieved_at's day or isn't a date, and none
+// when it is "" or null.
+func TestLatestNotesAnIssueDateOnce(t *testing.T) {
+	for issued, notes := range map[string]int{`"2026-11-24"`: 1, `"2025-8-1"`: 1, `""`: 0, `null`: 0} {
+		f, c := newFake(t)
+		root := storedAll(t) // 1024.41's meta.yaml: retrieved_at 2026-11-22
+		entry := `,{"date":"2025-07-15","issue_date":` + issued + `,"identifier":"1024.41","removed":false}`
+		f.set(versionsURI("1024.41"), reply{body: strings.Replace(versions41, `],"meta"`, entry+entry+`],"meta"`, 1)})
+		code, stdout, stderr := latestAt(t, root, c, "1024.41")
+		if code != 0 || stderr != "" || strings.Count(stdout, "\n") != 1+notes || strings.Count(stdout, " with issue_date ") != notes {
+			t.Errorf("issue_date %s twice: exit %d, stdout %q, stderr %q; want 0 and one line and %d notes", issued, code, stdout, stderr, notes)
 		}
 	}
 }

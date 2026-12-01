@@ -22,8 +22,8 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/sink"
 )
 
-// corpusRoot returns a root holding the three section directories, each with
-// only its .gitkeep, as the scaffold left them.
+// corpusRoot returns a root holding every source's directory, each with
+// only a .gitkeep.
 func corpusRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -110,8 +110,8 @@ func sha(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// latest is each section's latest version date in the fake's lists.
-var latest = map[string]string{"1024.41": "2025-07-15", "1024.30": "2018-04-19", "1024.31": "2025-07-15"}
+// latest is each source's latest version date in the fake's lists.
+var latest = map[string]string{"1024.41": "2025-07-15", "supplement-i/41": "2025-07-15", "1024.30": "2018-04-19", "1024.31": "2025-07-15"}
 
 func rawPath(id string) string  { return "sources/ecfr/title-12/" + id + "/raw/" + latest[id] + ".xml" }
 func metaPath(id string) string { return "sources/ecfr/title-12/" + id + "/meta.yaml" }
@@ -123,7 +123,7 @@ func TestFetchStoresEachSectionsLatestRawXMLUntouched(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q; want 0 and empty", code, stderr)
 	}
-	for _, id := range []string{"1024.41", "1024.30", "1024.31"} {
+	for _, id := range names() {
 		want := xmlBody(id, latest[id])
 		if got := readFile(t, root, rawPath(id)); got != want {
 			t.Errorf("%s: stored %q, want the served bytes %q", rawPath(id), got, want)
@@ -168,6 +168,21 @@ sha256_raw: "` + sha(xmlBody(tc.id, latest[tc.id])) + `"
 			t.Errorf("%s:\n%s\nwant:\n%s", metaPath(tc.id), got, want)
 		}
 	}
+	// Supplement I's, as the source table names it (the chief of staff's
+	// F13; plan step 8, ADR 0016).
+	want := `cfr: "12 CFR Part 1024, Supplement I, Section 1024.41"
+tier: regulator_interpretation
+role: inventoried
+source: ecfr
+official: false
+source_version_date: "2025-07-15"
+retrieved_at: "2026-11-22"
+ecfr_up_to_date_as_of: "2026-11-19"
+sha256_raw: "` + sha(xmlBody("supplement-i/41", "2025-07-15")) + `"
+`
+	if got := readFile(t, root, metaPath("supplement-i/41")); got != want {
+		t.Errorf("%s:\n%s\nwant:\n%s", metaPath("supplement-i/41"), got, want)
+	}
 }
 
 // TestSecondRunIsANoOp: a later re-run against unchanged eCFR versions
@@ -185,7 +200,7 @@ func TestSecondRunIsANoOp(t *testing.T) {
 		t.Fatalf("second run: exit %d, stderr %q; want 0 and empty", code, stderr)
 	}
 	want := ""
-	for _, id := range []string{"1024.41", "1024.30", "1024.31"} {
+	for _, id := range names() {
 		want += id + " " + latest[id] + ": unchanged " + rawPath(id) + "\n"
 	}
 	if stdout != want {
@@ -355,7 +370,7 @@ func TestUsageAndRootErrors(t *testing.T) {
 	}{
 		{"help", corpusRoot(t), []string{"-h"}, 0, "usage: regcorpus fetch", ""},
 		{"unknown section", corpusRoot(t), []string{"1024.99"}, 2, "",
-			`regcorpus fetch: unknown section "1024.99" (known: 1024.41, 1024.30, 1024.31)`},
+			`regcorpus fetch: unknown section "1024.99" (known: 1024.41, supplement-i/41, 1024.30, 1024.31)`},
 		{"bad date", corpusRoot(t), []string{"--date", "2025-5-15"}, 2, "",
 			`regcorpus fetch: invalid value "2025-5-15" for flag -date: "2025-5-15" is not YYYY-MM-DD` + "\nusage: regcorpus fetch"},
 		{"empty date", corpusRoot(t), []string{"--date="}, 2, "",
@@ -977,7 +992,7 @@ func TestFetchTemporariesAndRawBytesAreSafeFromGit(t *testing.T) {
 	if raw == 0 || meta == 0 {
 		t.Fatalf("committed under sources/: %v; want raw XML and meta.yaml", paths)
 	}
-	paths = append(paths, // a later source and later steps' files
+	paths = append(paths, // another version's raw file, an overrides.yaml, and files already committed
 		"sources/ecfr/title-12/supplement-i/41/raw/2025-01-01.xml",
 		"sources/ecfr/title-12/supplement-i/41/meta.yaml",
 		"sources/ecfr/title-12/1024.41/tree.json",

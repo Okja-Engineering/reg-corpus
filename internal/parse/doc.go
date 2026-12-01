@@ -24,19 +24,23 @@
 // three refuse the same malformed XML and can't drift apart. What it refuses
 // fails as Malformed with its message: XML that is not well-formed, an XML
 // declaration that breaks its grammar, a duplicate attribute on any element
-// (the DIV8's too), text or a second element outside the root, and a
+// (the root's too), text or a second element outside the root, and a
 // declaration such as <!DOCTYPE>; such text, declaration or PI is named as
 // written, quoted. Parse's own rules above then apply. It lives
 // here because fetch may import parse but parse must not import internal/ecfr,
 // which holds the network client, and a package of its own isn't needed for
 // one function. The root element is left to the caller: fetch checks it is the
-// section asked for, Parse that it is a <DIV8 TYPE="SECTION"> with an N.
+// source's, Parse that it is a <DIV8 TYPE="SECTION"> with an N (ParseOn, given
+// a section to interpret, a <DIV9 TYPE="APPENDIX">, below).
 //
 // Parse reads in three passes and reports one failure, from the first pass
 // that fails: the XML's form, WellFormed's and then the rules above, each the
 // first fault the reader meets as it reads; then each paragraph's lead, the
 // paragraphs in order, and within a lead the failure that comes first in the
-// XML; then each label's place in document order.
+// XML; then each label's place in document order. In a slice of Supplement I
+// (plan step 8, below) some checks keep an order of their own, not always
+// the XML's, such as slice's, after the whole appendix is read, headingLead's
+// on a comment heading and italicHeading's on an italic comment number.
 //
 //   - Label position (ADR 0012, spec decision 12): a label counts only in a
 //     paragraph's lead: at the start of the <P>, right after a heading past
@@ -100,21 +104,39 @@
 //     not start with a label fails as Unlabeled.
 //   - Locations: an *Error holds a line and a column, in bytes, in the XML.
 //     A line ends at LF, at CRLF or at a lone CR, as XML reads line ends.
-//     For a label, they are its "("; for a "(" that starts no label, that
-//     "("; for Unlabeled, the paragraph's first character, or its <P> tag if
+//     For a label, they are its "(", or in a slice of Supplement I the
+//     first character of a comment's or sub-item's, or of a comment
+//     heading's ("41(", past any "Paragraph "); for a "(" that starts no
+//     label, or one after a comment heading's label, that "("; for
+//     Unlabeled, the paragraph's first character, or its <P> tag if
 //     it is empty; for a misplaced heading, its first italic character, and
-//     for a second <I> right after a heading, its start tag; for Malformed,
+//     for a second <I> right after a heading, its start tag, but for the
+//     heading of an italic comment number that no other label follows
+//     (follow), where italicHeading's comment (label.go) says, pos being
+//     the character after the number's ".", or the <P> tag if there is
+//     none; for a comment heading that isn't one <I> holding its <P>, its
+//     first character outside an <I>, or if there is none its second <I>'s
+//     start tag; for a slice with no <P>, the
+//     start tag of the heading that opens it; for any other Malformed,
 //     the start of what is wrong: the element or token (an element's start
 //     tag for an attribute it may not carry, an empty <I>'s start tag), the
 //     character reference to a surrogate, the first byte of stray text that
-//     is not whitespace (outside the section, as written: the "&" of a
-//     character reference), the <DIV8> tag for a missing N, HEAD or P, the
-//     end of the file for no root element, and for XML that is not
-//     well-formed, the start of the token the decoder was reading (e.g. the
-//     text that holds a bad entity), or the end of a truncated file.
-//   - Deterministic: the same bytes give the same tree.
+//     is not whitespace (outside the root, as written: the "&" of a
+//     character reference), the root's start tag (<DIV8>, or an appendix's
+//     <DIV9>) for a missing N or HEAD, a section with no P, or an appendix
+//     with no heading that opens the comments, the end of the file for no
+//     root element, and for XML that is not well-formed, the start of the
+//     token the decoder was reading (e.g. the text that holds a bad
+//     entity), or the end of a truncated file. Only the messages that
+//     element (parse.go) lists call the root "the section element" or "the
+//     appendix element", by the kind read (PR #13's round 4, N5, and round
+//     5, S1): the others, such as the one that refuses a namespaced root,
+//     don't.
+//   - Deterministic: the same bytes, read on the same section or on none
+//     (ParseOn, below), give the same tree.
 //
-// The tree (tree.go): a Tree is the section, holding the DIV8's N attribute,
+// The tree (tree.go), for a section (plan step 8, below, says how a
+// slice's differs): a Tree is the section, holding the DIV8's N attribute,
 // the HEAD's and the CITA's character data (they are not paragraphs and have
 // no label path) and the top-level nodes. A Node holds its label path (label
 // values from the top level down, e.g. ["b", "2", "i", "B"]), its level kind,
@@ -136,17 +158,103 @@
 // the text, not the XML's layout.
 //
 // The tree's JSON form is the json tags on Tree and Node, kinds by name
-// ("letter", "number", "roman", "capital", "italic"). This package owns it.
-// Each node's sha256, of its normalized own text, is empty in what Parse
-// returns; internal/anchors sets it and writes the form to tree.json.
+// ("letter", "number", "roman", "capital", "italic", "heading", "comment",
+// "subitem"). This package owns it. Each node's sha256, of its normalized
+// own text, is empty in what Parse returns, and an empty sha256 is left
+// out of the JSON, as is an empty "interprets"; internal/anchors sets each
+// anchor's and writes the form to tree.json.
+//
+// Built (plan step 8; ADR 0016): ParseOn(data, on), of which Parse is
+// ParseOn(data, nil), the one parser for a section and for Supplement I's
+// official comments on on's section (1024.41).
+//   - Form: Supplement I is a <DIV9 TYPE="APPENDIX"> with an N, holding one
+//     HEAD, then <P>s, heading elements (HD1, HD2, HD3) and XREFs (eCFR's
+//     links to an amendment) in any order, then at most one CITA, with the
+//     same rules as a section's for what may be in a P and where. The
+//     caller says which kind is read, never the XML: without on only a
+//     section's root is, and with on only the appendix's, so the other
+//     kind's root fails as Malformed (PR #13's round 3, §1). The whole
+//     appendix is checked for form (the chief of staff's F2); outside the
+//     slice, all else that is refused is any other heading element that
+//     names on's section, a second opening heading among them, and a block
+//     in a comment heading's form (below).
+//   - The slice (parse.go, slice): exactly one heading element opens the
+//     comments on on's section (OpensComments: "§" or "Section", one
+//     White_Space character, the section, then a dash or a space), and
+//     they run to the next heading element that opens the comments on
+//     another section or an appendix (EndsComments: another section of the
+//     part, "1024.", in OpensComments' shape, read by the one commentsOn,
+//     or "Appendix", a White_Space run and a name) or to the appendix's end.
+//     Each of these fails as Malformed, with its location: a heading
+//     element inside the slice that opens no other comments, one naming
+//     on's section among them ("§ 1024.41(k)(5) continued"); an XREF inside
+//     it; a second opening heading, or none; a slice with no <P>; and
+//     outside the slice, before it or after it, any other heading element
+//     that names on's section (NamesSection: the shape that opens its
+//     comments, but for what comes after the section, which is anything but
+//     a letter or a digit, or nothing; round 6, 1a), and a <P>, heading
+//     element or XREF whose text has a comment heading's form
+//     (CommentHeading, the one test headingLead makes too; PR #13's round 1,
+//     §1, which amends the chief of staff's F2: "to the next HD of any
+//     level"; round 2, §1 and §2). So a heading that would come right after
+//     the slice's <P>s and opens neither ("Subpart D—…", "Supplement II")
+//     refuses the source until a ruling (round 2, §4). But a comment on
+//     on's section outside the slice, under no form refused ("§
+//     41(k)(5).", say), is neither read nor refused (round 6).
+//     internal/govinfo's ReadComments slices by the same four
+//     predicates. The tree's Section is the appendix's N, its
+//     Interprets on's section, its Heading the opening heading's text, its
+//     HeadingFrom that element and its line (for a message; not in
+//     tree.json), and it has no Citation: the appendix's one note is
+//     outside the slice.
+//   - Closing layout (closingLayout): the last LF in one of Supplement I's
+//     heading elements and up to LayoutIndent (12) spaces after it are
+//     deleted, when nothing but spaces follows the LF, and it and each of
+//     those spaces is written as itself, as govinfo's layout is (the
+//     owner's Q7 call, asked of these elements alone). Any more spaces are
+//     text, and so is a character reference to either, and a CR written
+//     before the LF or alone, which text.md refuses in the slice's heading.
+//     A section's HEAD has no closing layout: one that holds a line break
+//     refuses the source, as before plan step 8 (round 1, §2).
+//   - Comment headings (label.go, headingLead and placeHeading): a <P> of
+//     the slice that starts "41(" or "Paragraph 41(" is a heading, one <I>
+//     holding the whole <P>; its labels name one node of on (41(b)(2)(i)
+//     names b-2-i), past which a title may follow with a space or none; any
+//     later "(" fails as Unplaceable, so a range or second paragraph
+//     written with one does. Nothing else in the title is parsed, so one
+//     written with no "(" is part of it ("41(g)(1)–3" names g-1; round 6).
+//     It must name a node of on (else Unplaceable) after the last
+//     heading's in on's document order (Repeated, OutOfOrder); any node may
+//     have none (the chief of staff's F7, F8). A heading is a top-level
+//     node of kind Heading with the path of the node it names and its
+//     whole <P> as own text: no anchor of its own (the owner's F5). In a
+//     slice, Para counts the slice's <P>s.
+//   - Comments and sub-items (commentAt): decision 12's lead rule with
+//     "1." (Comment) and "i." (SubItem) as the tokens, each followed by a
+//     space or the <P>'s end (the chief of staff's F9): a <P> that is no
+//     comment heading starts with one, else it fails as Unlabeled, or as
+//     Unplaceable if it starts with a label that commentAt recognizes and
+//     then refuses, such as "01." (its comment says which); an italic
+//     comment number counts only at the start of its <P>, opening
+//     its <I>, whose rest is its heading (italicHeading), unless a sub-item
+//     follows it past one space, when it has none ("<I>1.</I> i. Text.";
+//     follow; round 6, A-F2); a sub-item may follow a comment's heading, or
+//     its number and the one space after it ("4. i. Although"; round 1,
+//     §3), in one <P>. Comments count from 1 under each heading, sub-items
+//     from i under each comment, by one (else Skipped, Repeated, OutOfOrder or
+//     Unplaceable, as a label of the regulation's fails); a comment or
+//     sub-item before any heading fails as Unplaceable. A comment's path
+//     is its heading's path, Interp ("interp") and its number; a sub-item's that and its numeral.
+//   - The levels (levels): one scheme at a time, the regulation's five, or
+//     under each of Supplement I's comment headings comment and sub-item;
+//     Kind.Label gives how a label reads ("(b)", "1.", "i.").
 //
 // Not built here:
 //   - Writing tree.json, text.md and per-node hashes into sources/,
 //     normalizing text and anchor IDs from label paths (1024-41-b-2-i-B):
 //     internal/anchors (plan step 5) and `regcorpus parse`.
-//   - Overrides: 1024.41 parses with no override, so none are applied yet.
-//     The first source that needs a reviewed overrides.yaml entry builds its
-//     application, before parsing (R1a).
-//   - Supplement I comment headings and numbering: plan step 8.
+//   - Overrides: 1024.41 and Supplement I parse with no override, so none
+//     are applied yet. The first source that needs a reviewed
+//     overrides.yaml entry builds its application, before parsing (R1a).
 //   - 1024.30 and 1024.31, and definition anchors by term: plan step 9.
 package parse

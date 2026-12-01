@@ -9,21 +9,27 @@ import (
 	"unicode/utf8"
 )
 
-// lead is one label of a paragraph's lead, with its heading and own text.
+// lead is one label of a paragraph's lead, with its heading and own text;
+// or, in a slice of Supplement I, a comment heading: a whole <P> naming
+// one paragraph of the section the comments interpret.
 type lead struct {
 	label   label
-	para    int  // the <P> it is in, from 1
+	para    int  // the <P> it is in, from 1, among a section's or a slice's
 	chained bool // it follows another label of the same lead
 	heading string
-	text    string // own text: from its label up to the next lead label or the end of the <P>
+	text    string   // own text: from its label up to the next lead label or the end of the <P>; a comment heading's, the whole <P>
+	head    bool     // a comment heading; label is its label as written, e.g. "41(b)(2)(i)"
+	path    []string // the paragraph a comment heading names, e.g. ["b", "2", "i"]
 }
 
-// label is a label as the text shows it, "(" token ")", with its readings.
+// label is a label as the text shows it, with its readings: "(" token ")",
+// or in a slice of Supplement I a comment's "1.", a sub-item's "i." or a
+// comment heading's "41(b)(2)(i)".
 type label struct {
 	text       string    // e.g. "(C)", markup dropped
 	start, end int       // its bytes in the paragraph's text
-	offset     int       // the XML byte offset of its "("
-	readings   []reading // one; for (i), (v) and (x) two, the letter then the roman
+	offset     int       // the XML byte offset of its first character
+	readings   []reading // one; for (i), (v) and (x) two, the letter then the roman; for a comment heading's, none
 }
 
 // reading is a label read as one kind at one value: (C) is (Capital, 3).
@@ -34,11 +40,21 @@ type reading struct {
 
 // leads finds the labels of a paragraph's lead (ADR 0012): the label at its
 // start, then whatever follow decides comes after each label and heading.
+// In a slice of Supplement I a paragraph is a comment heading, told by its
+// text (headingLead), or a lead whose labels are a comment's "1." and a
+// sub-item's "i." (commentAt; the chief of staff's F9).
 func (p *parser) leads(pa *para, n int) ([]lead, error) {
-	l, ok, err := p.labelAt(pa, 0)
+	if p.appendix() {
+		if ld, ok, err := p.headingLead(pa, n); ok || err != nil {
+			return []lead{ld}, err
+		}
+	}
+	l, ok, err := p.tokenAt(pa, 0)
 	switch {
 	case err != nil:
 		return nil, err
+	case !ok && p.appendix():
+		return nil, p.fail(pa.offset(0), Unlabeled, "", "the paragraph does not start with a comment heading, a comment number (\"1.\") or a sub-item number (\"i.\")")
 	case !ok && strings.HasPrefix(pa.text, "("):
 		return nil, p.broken(pa, 0)
 	case !ok:
@@ -47,13 +63,13 @@ func (p *parser) leads(pa *para, n int) ([]lead, error) {
 	var out []lead
 	for {
 		ld := lead{label: l, para: n, chained: len(out) > 0}
-		f, err := p.follow(pa, l.end, l.text, afterLabel)
+		f, err := p.follow(pa, l.end, l, afterLabel)
 		if err != nil {
 			return nil, err
 		}
 		if f.heading {
 			ld.heading = pa.text[f.start:f.end]
-			if f, err = p.follow(pa, f.end, l.text, afterHeading); err != nil {
+			if f, err = p.follow(pa, f.end, l, afterHeading); err != nil {
 				return nil, err
 			}
 		}
@@ -92,10 +108,11 @@ const (
 	afterDash
 )
 
-// follow decides what comes at pos, right after the lead label prev, or
-// after prev's heading. It is the one place where the lead goes on, ends,
+// follow decides what comes at pos, right after the lead label label, or
+// after its heading. It is the one place where the lead goes on, ends,
 // or almost goes on and fails. A run is the text up to the first letter or
-// digit, italic or not; paren decides every "(" in every run. The cases:
+// digit, italic or not; in a section, paren decides every "(" in every
+// run. The cases:
 //  1. A chained label: right after the label, or past exactly one "—" or
 //     one space after its heading. A bad label shape there fails.
 //  2. Any other "(" in the run from pos fails (paren). After a label, that
@@ -108,20 +125,46 @@ const (
 //     "(a) 2(1)" holds the running text "2(1)".
 //
 // Where cases 2 and 3 find more than one failure, follow reports the one
-// that comes first in the XML.
-func (p *parser) follow(pa *para, pos int, prev string, w after) (next, error) {
-	s := pa.text
+// that comes first in the XML (an italic comment number's, below, are
+// italicHeading's, in its own order).
+//
+// In a slice of Supplement I the labels are a comment's "1." and a
+// sub-item's "i." (commentAt), which start with a letter or a digit, so no
+// run holds one, and paren is not called: neither case 2 nor case 3's
+// check after a dash arises, and a "(" there is text. Such a label is
+// followed by a space or ends its <P>, so case 1's "right after the label"
+// is past one space: "4. i." chains a sub-item to its comment, as "1.
+// <I>Heading.</I> i." does after a heading (decision 12, read as written;
+// PR #13's round 1, §3). A comment number may be inside
+// its heading's <I>, as in "<I>2. Servicer discretion.</I>" (the chief of
+// staff's F9): then its heading is the rest of that one <I> element, past
+// one space (italicHeading). But follow looks for case 1's label first, so
+// an italic comment number may have a sub-item after it and no heading, as
+// in "<I>1.</I> i. Text." and "<I>1. </I>i. Text." (the chief of staff's
+// reading of round 1, §3, in round 6); with neither, "<I>1.</I> Text."
+// fails.
+func (p *parser) follow(pa *para, pos int, label label, w after) (next, error) {
+	s, prev := pa.text, label.text
 	run := pos + len(nonWord(s[pos:]))
 	seps := []string{""}
-	if w == afterHeading {
+	switch {
+	case w == afterHeading:
 		seps = []string{"—", " "}
+	case p.appendix(): // a space follows a comment's or sub-item's label, or it ends its <P> (commentAt)
+		seps = []string{" "}
 	}
 	for _, sep := range seps {
-		if l, ok, err := p.labelAt(pa, pos+len(sep)); ok && strings.HasPrefix(s[pos:], sep) {
+		if l, ok, err := p.tokenAt(pa, pos+len(sep)); ok && strings.HasPrefix(s[pos:], sep) {
 			return next{chain: true, label: l}, err
 		}
 	}
-	err := p.paren(pa, pos, run, w, prev)
+	if w == afterLabel && pa.italic[label.start] { // an italic comment number
+		return p.italicHeading(pa, label, pos)
+	}
+	var err error
+	if !p.appendix() {
+		err = p.paren(pa, pos, run, w, prev)
+	}
 	if w == afterHeading {
 		return next{}, err
 	}
@@ -150,7 +193,7 @@ func (p *parser) follow(pa *para, pos int, prev string, w after) (next, error) {
 	}
 	errs = append(errs, p.oneElement(pa, h, end))
 	for i, r := range s[h:end] {
-		if c := h + i + utf8.RuneLen(r); isDash(r) {
+		if c := h + i + utf8.RuneLen(r); isDash(r) && !p.appendix() {
 			if err := p.paren(pa, c, c+len(nonWord(s[c:end])), afterDash, prev); err != nil {
 				errs = append(errs, err)
 				break
@@ -163,10 +206,142 @@ func (p *parser) follow(pa *para, pos int, prev string, w after) (next, error) {
 	return next{heading: true, start: h, end: end}, nil
 }
 
+// italicHeading reads the heading of an italic comment number, label,
+// whose <I> opens the paragraph (commentAt), when no label follows it
+// (follow): exactly one space, italic, at pos, then the heading, italic
+// and not starting with a space, the rest of that <I> element. Without
+// that space and the heading's italic first character, it fails as
+// Malformed at pos; else a second <I> in the italic text, whether it holds
+// the heading or comes right after it, fails at its start tag
+// (oneElement).
+func (p *parser) italicHeading(pa *para, label label, pos int) (next, error) {
+	s, h := pa.text, pos+1
+	if pos >= len(s) || s[pos] != ' ' || !pa.italic[pos] || h >= len(s) || !pa.italic[h] || s[h] == ' ' {
+		return next{}, p.fail(pa.offset(min(pos, len(s))), Malformed, "", "an italic comment number "+label.text+" is followed by one space and its heading, in the same <I>")
+	}
+	end := h
+	for end < len(s) && pa.italic[end] {
+		end++
+	}
+	if err := p.oneElement(pa, label.start, end); err != nil {
+		return next{}, err
+	}
+	return next{heading: true, start: h, end: end}, nil
+}
+
+// tokenAt reads a lead's label at index i of a paragraph's text: a
+// regulation's "(x)" (labelAt), or in a slice of Supplement I a comment's
+// "1." or a sub-item's "i." (commentAt).
+func (p *parser) tokenAt(pa *para, i int) (label, bool, error) {
+	if p.appendix() {
+		return p.commentAt(pa, i)
+	}
+	return p.labelAt(pa, i)
+}
+
+// commentAt reads a comment's or a sub-item's label at index i of a
+// paragraph's text (the chief of staff's F6 and F9): ASCII digits or
+// lowercase letters, then ".", then a space or the paragraph's end. Digits
+// are a comment's number; a lowercase roman numeral written the standard
+// way is a sub-item's. ok reports that shape with one of the two; anything
+// else with the shape ("ab.", "a1.", or digits too large for an int) is no
+// label. A label is one run of text, all italic or none of it, in one <I>
+// element; an italic label is a comment number, only at the paragraph's
+// start, opening its <I> (follow reads the sub-item or italicHeading the
+// heading after it); and a comment number has no leading zero. A label
+// that breaks one of these fails as Unplaceable.
+func (p *parser) commentAt(pa *para, i int) (l label, ok bool, err error) {
+	s := pa.text
+	j := i
+	for j < len(s) && (s[j] >= '0' && s[j] <= '9' || s[j] >= 'a' && s[j] <= 'z') {
+		j++
+	}
+	if j == i || j >= len(s) || s[j] != '.' || j+1 < len(s) && s[j+1] != ' ' {
+		return label{}, false, nil
+	}
+	tok := s[i:j]
+	n, numErr := strconv.Atoi(tok)
+	r, isRoman := roman(tok)
+	if numErr != nil && !isRoman {
+		return label{}, false, nil
+	}
+	l = label{text: s[i : j+1], start: i, end: j + 1, offset: pa.offset(i)}
+	italic := pa.italic[i]
+	var why string
+	switch {
+	case slices.Contains(pa.italic[i:j+1], !italic):
+		why = "part of the label is italic"
+	case pa.opened(i, j+1) != nil:
+		why = "the label is in more than one <I> element"
+	case italic && (i != 0 || len(pa.opens) == 0 || pa.opens[0].at != 0):
+		why = "an italic comment number is read only at the start of a paragraph, opening its <I>"
+	case italic && isRoman:
+		why = "a sub-item number is not italic"
+	case numErr == nil && tok[0] == '0':
+		why = "a comment number with a leading zero"
+	case numErr == nil:
+		l.readings = []reading{{Comment, n}}
+	default:
+		l.readings = []reading{{SubItem, r}}
+	}
+	if why != "" {
+		return l, true, p.fail(l.offset, Unplaceable, l.text, why)
+	}
+	return l, true, nil
+}
+
+// headingLead reads a paragraph of a slice of Supplement I that is a
+// comment heading, told by its text (CommentHeading: it starts "41(" or
+// "Paragraph 41(", 41 being the number in its part of the section the
+// comments interpret). ok reports that. A heading
+// is one <I> element holding the whole <P>, else it fails as Malformed.
+// Its label is that number and one or more labels "(x)" (ASCII letters or
+// digits), which name the paragraph it resolves to (place); a title may
+// follow, past a space or none ("41(b)(2)Review of…"). Any "(" after its
+// label, in a second label, a range or second paragraph written with one,
+// or a parenthesis, fails as Unplaceable there, as does a "(" in the label
+// that starts no label. Nothing else after the label is parsed: it is the
+// title, so a range or second paragraph written with no "(" is part of it
+// ("41(g)(1)–3" names g-1; PR #13's round 6, A-A3).
+func (p *parser) headingLead(pa *para, n int) (lead, bool, error) {
+	_, num, _ := strings.Cut(p.on.Section, ".")
+	s := pa.text
+	start, ok := CommentHeading(s, p.on.Section)
+	if !ok {
+		return lead{}, false, nil
+	}
+	if i := slices.Index(pa.italic, false); i >= 0 {
+		return lead{}, true, p.fail(pa.offset(i), Malformed, "", "a comment heading is one <I> element holding the whole paragraph")
+	}
+	if len(pa.opens) > 1 {
+		return lead{}, true, p.fail(pa.opens[1].offset, Malformed, "", "a comment heading is one <I> element holding the whole paragraph")
+	}
+	var path []string
+	pos := start + len(num)
+	for pos < len(s) && s[pos] == '(' {
+		j := pos + 1
+		for j < len(s) && isAlnum(s[j]) {
+			j++
+		}
+		if j == pos+1 || j >= len(s) || s[j] != ')' {
+			return lead{}, true, p.broken(pa, pos)
+		}
+		path = append(path, s[pos+1:j])
+		pos = j + 1
+	}
+	l := label{text: s[start:pos], start: start, end: pos, offset: pa.offset(start)}
+	if q := strings.IndexByte(s[pos:], '('); q >= 0 {
+		return lead{}, true, p.fail(pa.offset(pos+q), Unplaceable, l.text, "a comment heading names one paragraph: a second label, a range or a parenthesis after its label is not read")
+	}
+	return lead{label: l, para: n, text: s, head: true, path: path}, true, nil
+}
+
 // oneElement fails at the first <I> start tag inside the italic text from
-// h to end other than the heading's own, at h: a second <I> right after the
-// heading. No <I> is empty (readPara), so none starts before the heading
-// past its label, and none at end.
+// h to end other than the one at h, which is the heading's own, or an
+// italic comment number's (italicHeading): a second <I> right after the
+// heading, or one that holds an italic comment number's heading. No <I> is
+// empty (readPara), so none starts between a label and a heading outside
+// its <I>, and none at end.
 func (p *parser) oneElement(pa *para, h, end int) error {
 	if o := pa.opened(h, end); o != nil {
 		return p.fail(o.offset, Malformed, "", "a heading is one <I> element; here a second <I> follows it")
@@ -203,9 +378,10 @@ func earliest(errs []error) error {
 	return first
 }
 
-// paren is the one rule for a "(" in a run, the text s[a:b] after a lead
-// label, a heading or a dash inside a heading, up to the first letter or
-// digit (ADR 0012). The first "(" in it fails as Unplaceable: as a "(" that
+// paren is the one rule for a "(" in a section's run, the text s[a:b] after
+// a lead label, a heading or a dash inside a heading, up to the first
+// letter or digit (ADR 0012); follow doesn't call it for a slice of
+// Supplement I. The first "(" in it fails as Unplaceable: as a "(" that
 // starts no label, or as a label past the wrong separator, in the italic
 // text where a heading goes, or after the dash.
 func (p *parser) paren(pa *para, a, b int, w after, prev string) error {
@@ -231,8 +407,9 @@ func (p *parser) paren(pa *para, a, b int, w after, prev string) error {
 	return p.fail(l.offset, Unplaceable, l.text, why)
 }
 
-// isDash reports a dash inside a heading: any Unicode dash punctuation (Pd)
-// or the minus sign U+2212.
+// isDash reports a dash, inside a heading (follow) or after the section a
+// heading element of Supplement I names (commentsOn): any Unicode dash
+// punctuation (Pd) or the minus sign U+2212.
 func isDash(r rune) bool {
 	return unicode.Is(unicode.Pd, r) || r == '\u2212'
 }
@@ -359,7 +536,8 @@ func roman(tok string) (int, bool) {
 	return n, n > 0 && rest == "" && toRoman(n) == tok
 }
 
-// labelText writes a value as a label of a kind, e.g. (Capital, 2) is "(B)".
+// labelText writes a value as a label of a kind, e.g. (Capital, 2) is "(B)",
+// (Comment, 2) is "2." and (SubItem, 3) is "iii.".
 func labelText(k Kind, v int) string {
 	switch k {
 	case Letter:
@@ -368,21 +546,58 @@ func labelText(k Kind, v int) string {
 		return "(" + toRoman(v) + ")"
 	case Capital:
 		return "(" + string(rune('A'+v-1)) + ")"
+	case Comment:
+		return strconv.Itoa(v) + "."
+	case SubItem:
+		return toRoman(v) + "."
 	default:
 		return "(" + strconv.Itoa(v) + ")"
 	}
 }
 
-// levels is the open levels: levels[k] is the value of the last label of
-// Kind k. Depth comes from the kind: a label of Kind k is a child of the
-// open level k-1 and a sibling of the open level k, which closes the levels
-// below it. The open levels are the tree's last node at each depth.
-type levels []int
+// value is a label's value as its path holds it: "b", "2", "iii", "B".
+func value(k Kind, v int) string {
+	return strings.TrimSuffix(strings.Trim(labelText(k, v), "()"), ".")
+}
 
+// The numbering schemes, each a list of kinds by depth: a section's
+// labels, and the comments under one comment heading of Supplement I
+// (comments "1.", then sub-items "i."; spec R1a, the chief of staff's F6).
+var (
+	regulation = []Kind{Letter, Number, Roman, Capital, Italic}
+	commentary = []Kind{Comment, SubItem}
+)
+
+// levels is the open levels of one numbering scheme: at[d] is the value of
+// the last label at depth d, whose kind is scheme[d]. A label of the kind
+// at depth d is a child of the open level d-1 and a sibling of the open
+// level d, which closes the levels below it. The open levels are the
+// tree's last node at each depth, below under: nothing for a section, the
+// comment heading the comments are under for Supplement I ("41(b)(2)(i)").
+type levels struct {
+	scheme []Kind
+	at     []int
+	under  string
+}
+
+// depth is k's depth in v's scheme, -1 if it has none there.
+func (v levels) depth(k Kind) int { return slices.Index(v.scheme, k) }
+
+// path writes the open levels as they are cited: "(b)(2)(i)" for a
+// section, "41(b)(2)(ii)-2.iii" for comments, as Supplement I cites a
+// sub-item ("comment 41(b)(1)-4.iii").
 func (v levels) path() string {
 	var b strings.Builder
-	for k, val := range v {
-		b.WriteString(labelText(Kind(k), val))
+	b.WriteString(v.under)
+	for d, val := range v.at {
+		switch v.scheme[d] {
+		case Comment:
+			b.WriteString("-" + strconv.Itoa(val))
+		case SubItem:
+			b.WriteString("." + toRoman(val))
+		default:
+			b.WriteString(labelText(v.scheme[d], val))
+		}
 	}
 	return b.String()
 }
@@ -391,27 +606,29 @@ func (v levels) path() string {
 // if it can. A chained label, one after another in a lead, opens the level
 // below the label before it, which is the last open level.
 func (v levels) fit(r reading, chained bool) (Reason, string) {
-	k := int(r.kind)
+	k := v.depth(r.kind)
 	switch {
-	case k > len(v):
+	case k < 0:
+		return Unplaceable, fmt.Sprintf("%s labels are not read here", r.kind)
+	case k > len(v.at):
 		open := "no level is open"
-		if len(v) > 0 {
+		if len(v.at) > 0 {
 			open = "the open levels are " + v.path()
 		}
-		return Unplaceable, fmt.Sprintf("%s labels sit under %s labels; %s", r.kind, Kind(k-1), open)
-	case chained && k < len(v):
+		return Unplaceable, fmt.Sprintf("%s labels sit under %s labels; %s", r.kind, v.scheme[k-1], open)
+	case chained && k < len(v.at):
 		return Unplaceable, "in a paragraph's lead it follows " + v.path() + ", so it opens the level below it"
-	case k == len(v):
+	case k == len(v.at):
 		if r.value == 1 {
 			return "", ""
 		}
 		under := "at the top level"
-		if k > 0 {
+		if k > 0 || v.under != "" {
 			under = "under " + v.path()
 		}
 		return Skipped, fmt.Sprintf("the first %s label %s is %s", r.kind, under, labelText(r.kind, 1))
 	}
-	last, at := v[k], v[:k+1].path()
+	last, at := v.at[k], levels{v.scheme, v.at[:k+1], v.under}.path()
 	switch {
 	case r.value == last+1:
 		return "", ""
@@ -430,12 +647,25 @@ func (v levels) fits(l lead, r reading) bool {
 
 // with is the open levels after a reading that fits is placed.
 func (v levels) with(r reading) levels {
-	return append(slices.Clone(v[:r.kind]), r.value)
+	return levels{v.scheme, append(slices.Clone(v.at[:v.depth(r.kind)]), r.value), v.under}
 }
 
-// place puts each lead's label in the tree, in document order.
+// place puts each lead's label in the tree, in document order. In a slice
+// of Supplement I a comment heading opens a new top-level node and new
+// levels of the commentary scheme under it (placeHeading), and a comment
+// before the first heading has none to go under: it fails as Unplaceable
+// (the spec gives it no ID; the chief of staff's F7).
 func (p *parser) place(leads []lead) error {
 	for i, ld := range leads {
+		if ld.head {
+			if err := p.placeHeading(ld); err != nil {
+				return err
+			}
+			continue
+		}
+		if p.appendix() && p.current == nil {
+			return p.fail(ld.label.offset, Unplaceable, ld.label.text, "a comment before the first comment heading of the comments on "+p.on.Section+" is on no paragraph")
+		}
 		r, err := p.choose(leads, i)
 		if err != nil {
 			return err
@@ -445,16 +675,46 @@ func (p *parser) place(leads []lead) error {
 		}
 		p.open = p.open.with(r)
 		n := &Node{Kind: r.kind, Para: ld.para, Heading: ld.heading, Text: ld.text}
-		for k, val := range p.open {
-			n.Path = append(n.Path, strings.Trim(labelText(Kind(k), val), "()"))
-		}
 		siblings := &p.tree.Children
-		for range len(p.open) - 1 {
+		if p.current != nil {
+			n.Path = append(slices.Clone(p.current.Path), Interp)
+			siblings = &p.current.Children
+		}
+		for d, val := range p.open.at {
+			n.Path = append(n.Path, value(p.open.scheme[d], val))
+		}
+		for range len(p.open.at) - 1 {
 			last := (*siblings)[len(*siblings)-1]
 			siblings = &last.Children
 		}
 		*siblings = append(*siblings, n)
 	}
+	return nil
+}
+
+// placeHeading places a comment heading (the chief of staff's F7 and F8):
+// it must name a node of the section the comments interpret, the tree
+// ParseOn was given, and come after the last heading in that tree's
+// document order; else it fails as Unplaceable (no such node), Repeated
+// (the last heading's) or OutOfOrder (one before it). Any node may have
+// no heading: a sibling, a subtree or an ancestor of one that has. It is
+// a top-level node of kind Heading, with the path of the node it names
+// and the comments under it as its children.
+func (p *parser) placeHeading(ld lead) error {
+	sec := p.on.Section
+	at, ok := p.order[strings.Join(ld.path, "-")]
+	switch {
+	case !ok:
+		return p.fail(ld.label.offset, Unplaceable, ld.label.text, "it names no paragraph of "+sec+"'s stored tree")
+	case at == p.last:
+		return p.fail(ld.label.offset, Repeated, ld.label.text, "it repeats the heading before it, on the same paragraph of "+sec)
+	case at < p.last:
+		return p.fail(ld.label.offset, OutOfOrder, ld.label.text, "it names a paragraph of "+sec+" before the one the heading before it names")
+	}
+	p.last = at
+	p.current = &Node{Path: ld.path, Kind: Heading, Para: ld.para, Text: ld.text}
+	p.tree.Children = append(p.tree.Children, p.current)
+	p.open = levels{scheme: commentary, under: ld.label.text}
 	return nil
 }
 

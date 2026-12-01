@@ -1,5 +1,7 @@
-// The tree's JSON form. internal/parse owns it; each node's sha256 is empty
-// until internal/anchors fills it (plan step 5), which writes tree.json.
+// The tree's JSON form. internal/parse owns it; each node's sha256 is empty,
+// and so absent, until internal/anchors fills it (plan step 5), which
+// writes tree.json; a comment heading of Supplement I has none (plan step
+// 8, ADR 0016: the owner's F5).
 package parse_test
 
 import (
@@ -23,11 +25,11 @@ func TestTreeJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	const want = `{"section":"0.1","heading":"§ 0.1 Head.","citation":"[Cite]\n","children":[` +
-		`{"path":["a"],"kind":"letter","para":1,"heading":"Head","text":"(a) Head—","sha256":"","children":[` +
-		`{"path":["a","1"],"kind":"number","para":1,"heading":"Head.","text":"(1) Head. ","sha256":"","children":[` +
-		`{"path":["a","1","i"],"kind":"roman","para":1,"text":"(i) Text (2).","sha256":"","children":[` +
-		`{"path":["a","1","i","A"],"kind":"capital","para":2,"text":"(A)","sha256":"","children":[` +
-		`{"path":["a","1","i","A","1"],"kind":"italic","para":2,"text":"(1) Text.","sha256":""}]}]}]}]}]}`
+		`{"path":["a"],"kind":"letter","para":1,"heading":"Head","text":"(a) Head—","children":[` +
+		`{"path":["a","1"],"kind":"number","para":1,"heading":"Head.","text":"(1) Head. ","children":[` +
+		`{"path":["a","1","i"],"kind":"roman","para":1,"text":"(i) Text (2).","children":[` +
+		`{"path":["a","1","i","A"],"kind":"capital","para":2,"text":"(A)","children":[` +
+		`{"path":["a","1","i","A","1"],"kind":"italic","para":2,"text":"(1) Text."}]}]}]}]}]}`
 	if string(got) != want {
 		t.Errorf("JSON =\n%s\nwant\n%s", got, want)
 	}
@@ -44,6 +46,7 @@ func TestTreeJSON(t *testing.T) {
 func TestKindText(t *testing.T) {
 	for k, name := range map[parse.Kind]string{
 		parse.Letter: "letter", parse.Number: "number", parse.Roman: "roman", parse.Capital: "capital", parse.Italic: "italic",
+		parse.Heading: "heading", parse.Comment: "comment", parse.SubItem: "subitem",
 	} {
 		if got := k.String(); got != name {
 			t.Errorf("Kind(%d).String() = %q, want %q", int(k), got, name)
@@ -53,7 +56,7 @@ func TestKindText(t *testing.T) {
 	if err := json.Unmarshal([]byte(`"bold"`), &k); err == nil {
 		t.Errorf("unmarshal of an unknown kind succeeded")
 	}
-	for _, k := range []parse.Kind{-1, 5} {
+	for _, k := range []parse.Kind{-1, 8} {
 		if _, err := json.Marshal(k); err == nil {
 			t.Errorf("marshal of Kind(%d) succeeded", int(k))
 		}
@@ -63,8 +66,9 @@ func TestKindText(t *testing.T) {
 	}
 }
 
-// TestTreeJSONOmits: a section with no CITA has no "citation", and a node
-// with no children has no "children".
+// TestTreeJSONOmits: a section with no CITA has no "citation", a node
+// with no children has no "children", a node with no sha256 no "sha256",
+// and a section, which interprets none, no "interprets".
 func TestTreeJSONOmits(t *testing.T) {
 	tree, err := parse.Parse(section("(a) text."))
 	if err != nil {
@@ -74,7 +78,7 @@ func TestTreeJSONOmits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = `{"section":"0.1","heading":"Head.","children":[{"path":["a"],"kind":"letter","para":1,"text":"(a) text.","sha256":""}]}`
+	const want = `{"section":"0.1","heading":"Head.","children":[{"path":["a"],"kind":"letter","para":1,"text":"(a) text."}]}`
 	if string(got) != want {
 		t.Errorf("JSON =\n%s\nwant\n%s", got, want)
 	}
