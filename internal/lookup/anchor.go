@@ -21,7 +21,7 @@ import (
 // the source of the Supplement I comments on it, if the corpus keeps any.
 type Source struct {
 	Name    string    // a section's, e.g. "1024.41", whose anchor IDs start with anchors.ID(Name, nil), "1024-41"; or, as a section's Comments, "supplement-i/41"
-	Stored  l0.Source // its directory, and who its meta.yaml must say it is
+	Stored  l0.Source // how internal/l0 and internal/anchors read and check it: its directory, and what its meta.yaml and raw XML must say it is
 	Pending string    // the plan step that builds its anchors (the table's Goldens), "" once they are built
 	// Comments is the source holding Supplement I's comments on its
 	// paragraphs (supplement-i/41 for 1024.41; plan step 8, ADR 0016), nil
@@ -65,7 +65,8 @@ type Anchor struct {
 // each meaning the same to every caller: the root isn't the corpus root
 // (ErrNotRoot, l0.ErrNotRoot); the ID names no source in the table
 // (ErrNoSource); its anchor is one a later plan step builds (ErrNotBuilt);
-// it names a source but no anchor in it (ErrNoAnchor). Each error that
+// it names a source but no anchor, in that source or, for a comment's ID,
+// in its Comments (ErrNoAnchor). Each error that
 // wraps one says which ID, or which root. A stored file that refuses is an
 // *l0.Conflict, and a file that can't be read an error as is.
 var (
@@ -203,8 +204,10 @@ func find(t *parse.Tree, id string) *parse.Node {
 // call has just made (anchors.CheckStoredOn: s is checked once a call; PR
 // #13's round 1, §9), so a paragraph prints nothing while they refuse.
 // Empty, not nil, when no heading names the paragraph, or the one that
-// does has no comments under it (41(b)(2)'s): text prints "comments:
-// none", which says only that the paragraph has no official comments.
+// does has no comments under it, as 8 of the 35 stored ones don't (those
+// on (b)(2), (c), (c)(2), (c)(3), (c)(4), (h), (k)(1) and (k)(2)): text
+// prints "comments: none", which says only that the stored slice has no
+// comments on the paragraph itself.
 // Sub-items are not listed: they are a comment's children. nil,
 // and text prints no comments line, where none can be listed: s has no
 // Comments, the corpus keeping none on its section, or they are a later

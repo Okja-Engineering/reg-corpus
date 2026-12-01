@@ -287,7 +287,7 @@ func TestReadRefusesWhatIsNotTheSectionsGranule(t *testing.T) {
 // TestReadRefusesWhatItDoesNotRead: a structure the reader doesn't read is
 // refused, never read past (ADR 0014; worklist round 1, §3 and §4): in the
 // root, only the FDSYS and then one SECTION; in the FDSYS, only the
-// elements a granule's FDSYS holds (CFRTITLE, CFRTITLETEXT, VOL, DATE,
+// elements a section granule's FDSYS holds (CFRTITLE, CFRTITLETEXT, VOL, DATE,
 // COVERONLY, ORIGINALDATE, ANCESTORS of PARENTs), naming title 12 and the
 // section's part; a DATE only there; an attribute only where govinfo's
 // granules have one; the DATE and the SECTNO each one run of plain

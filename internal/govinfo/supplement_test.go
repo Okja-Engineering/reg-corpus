@@ -140,10 +140,11 @@ func TestReadCommentsRefusesWhatIsNotSupplementI(t *testing.T) {
 }
 
 // TestReadCommentsSlicesAsParseDoes (PR #13's round 1, §1): govinfo's
-// slice ends where eCFR's does, at the next HD that opens another
-// section's or appendix's comments (parse.EndsComments), and fails closed
-// as parse does: an HD inside it that opens none, a heading naming
-// 1024.41 itself among them (round 2, §1), is refused, as are, outside it,
+// slice ends where eCFR's does, at the next HD that opens the comments on
+// another section of part 1024 or on an appendix (parse.EndsComments), and
+// these are refused as parse refuses them: an HD inside it that opens no
+// other comments, a heading naming 1024.41 itself among them (round 2,
+// §1), and, outside it,
 // a comment heading on 41() in a <P> or an HD (parse.CommentHeading; round
 // 2, §2) and an HD that names 1024.41 (parse.NamesSection; round 6, 1a).
 // An HD that names a longer number, and a <P> that names 1024.41, are not.
@@ -186,8 +187,8 @@ func TestReadCommentsSlicesAsParseDoes(t *testing.T) {
 			`a comment heading on 1024.41 outside its comments: "Paragraph 41(b)(1)."`},
 		// Round 6, 1a: an HD outside it that names 1024.41, after and
 		// before, as govinfo writes it (a thin space) and as eCFR does.
-		{"an HD § 1024.41(k)(5) after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD2">§` + string(rune(0x2009)) + `1024.41(k)(5) continued</HD>` + comment, 0,
-			`an HD outside the comments on 1024.41, "§ 1024.41(k)(5) continued", names 1024.41`},
+		{"an HD § 1024.41(k)(5) after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD2">§` + string(rune(0x2009)) + `1024.41(k)(5) continued</HD>` + comment, 0, // the error quotes it, escaped
+			`an HD outside the comments on 1024.41, "§\` + `u20091024.41(k)(5) continued", names 1024.41`},
 		{"an HD Section 1024.41, continued after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD3">Section 1024.41, continued</HD>` + comment, 0,
 			`an HD outside the comments on 1024.41, "Section 1024.41, continued", names 1024.41`},
 		{"an HD bare § 1024.41 after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD1">§ 1024.41</HD>` + comment, 0,
@@ -222,8 +223,9 @@ func TestReadCommentsSlicesAsParseDoes(t *testing.T) {
 }
 
 // TestAppendixGranuleErrorsNameAnAppendix (PR #13's round 1, §8, N5a): the
-// VOL and EAR refusals of Supplement I's granule call it an appendix
-// granule, never a section's.
+// refusals of another VOL and of another EAR in Supplement I's granule
+// call it an appendix granule, never a section's. (An EAR that isn't one
+// plain run of text is the grammar's refusal, which names the element.)
 func TestAppendixGranuleErrorsNameAnAppendix(t *testing.T) {
 	ok := string(read(t, granuleSupp))
 	for _, tc := range []struct{ old, new, say string }{

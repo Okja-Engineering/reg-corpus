@@ -22,46 +22,58 @@ sources/ecfr/title-12/<section>/ it writes:
   tree.json   the parsed tree (internal/parse), each anchor's node with
               the sha256 of its normalized own text (a Supplement I
               comment heading, no anchor, has none)
-  text.md     the section as it reads, generated from the tree: its HEAD,
-              each paragraph and its citation note, verbatim, with no
-              markup but the "# " that starts its heading line
-and sets sha256_text in meta.yaml (the sha256 of the HEAD and paragraphs,
-normalized as one string, the citation note left out) through internal/l0,
-under the source's lock, keeping every other field but verified_on: when
-sha256_text changes, verified_on, if meta.yaml has one, is set to null in
-the same write, since it vouched for the old text (only fetch --verify
-sets a date). A file that already holds what would be written is left as
-it is, so a re-run changes nothing. Each file it writes is printed
-("wrote"), and each it leaves ("unchanged"); meta.yaml's line gives its
-sha256_text and, when it has one, its verified_on.
+  text.md     the section, or supplement-i/41's slice, as it reads,
+              generated from the tree: its heading (a section's HEAD, or
+              the heading that opens the slice), each paragraph and a
+              section's citation note, verbatim, with no markup but the
+              "# " that starts its heading line
+and sets sha256_text in meta.yaml (the sha256 of that heading and the
+paragraphs, normalized as one string, a section's citation note left
+out) through internal/l0, under the source's lock, keeping every other
+field but verified_on: when sha256_text changes, verified_on, if meta.yaml
+has one, is set to null in the same write, since it vouched for the old
+text (only fetch --verify sets a date). A file that already holds what
+would be written is left as it is, so a re-run changes nothing. Each file
+it writes is printed ("wrote"), and each it leaves ("unchanged");
+meta.yaml's line gives its sha256_text and, when it has one, its
+verified_on.
 
 supplement-i/41 is Supplement I's official comments on 1024.41 (plan step
 8, ADR 0016). Its raw XML is the whole appendix, whose form is checked;
 parse keeps the slice from the heading element that opens the comments on
 1024.41 ("§ 1024.41—Loss Mitigation Procedures") to the next one that
-opens another section's or appendix's comments ("§ 1024.42—…", "Section
-1024.38—…", "Appendix MS …"), or the appendix's end. Inside it, an XREF
-and any other heading element, one naming 1024.41 among them, are
-refused; outside it, a <P>, heading element or XREF in the form of a
-41() comment heading is refused, so no comment is dropped. Each comment
-heading in it ("41(b)(2)(i) Requirements.", "Paragraph 41(b)(2)(i)(B).")
+opens the comments on another section of part 1024 ("§ 1024.42—…",
+"Section 1024.38—…") or on an appendix ("Appendix MS …"), or to the
+appendix's end. Inside it, an XREF and any other heading element, one
+naming 1024.41 among them, are refused. Outside it, before or after,
+parse also refuses any other heading element that starts by naming
+1024.41 ("§" or "Section", one White_Space character and 1024.41, with no
+letter or digit right after it), such as "§ 1024.41(k)(5) continued" or a
+second one that opens the comments on 1024.41, and a <P>, heading element
+or XREF in the form of a 41() comment heading, starting "41(" or
+"Paragraph 41(". A comment on 1024.41 outside the slice, under no form
+parse refuses, is neither read nor refused. Each comment heading in the
+slice ("41(b)(2)(i) Requirements.", "Paragraph 41(b)(2)(i)(B).")
 must name one paragraph of 1024.41's stored tree, checked as text checks
 it, each after the one before in its order. A heading is a node of
 tree.json with no ID or sha256 of its own (it counts in text.md and
 sha256_text); the comments under it are its children, each numbered "1."
 and anchored <paragraph>-interp-<n> (1024-41-b-2-i-interp-1), with
 sub-items "i." anchored <paragraph>-interp-<n>-<roman>. The slice's
-heading is the one that opens it, and it has no citation note. A LF
-written as itself and up to 12 spaces after it that close one of
-Supplement I's heading elements are layout, not text; a CR is not, and a
-section's HEAD has none.
+heading is the one that opens it, and it has no citation note. In one of
+Supplement I's heading elements, the last LF and up to 12 spaces after it
+are layout, not text, when nothing but spaces follows that LF, the LF and
+each of those spaces are written as themselves, and no CR, so written,
+comes right before the LF; a CR is never layout, and a section's HEAD has
+no layout.
 
 Before writing, parse checks what is stored, as fetch --verify and text
 check it (internal/anchors): meta.yaml is in the spec's schema and names
 the section as the source table does (cfr, tier, role, source, official),
 raw/ holds exactly raw/<source_version_date>.xml, a regular file with
-sha256_raw's bytes, there is no overrides.yaml, the raw XML parses as the
-kind the source table says (a section only from <DIV8 TYPE="SECTION">,
+sha256_raw's bytes, there is no overrides.yaml, for supplement-i/41 the
+stored 1024.41 passes the check text makes of it, the raw XML parses as
+the kind the source table says (a section only from <DIV8 TYPE="SECTION">,
 supplement-i/41 only from <DIV9 TYPE="APPENDIX">), it is the section's
 (its root's N) and interprets the section the table says (none but for
 supplement-i/41, whose comments interpret 1024.41), and its citation note
@@ -70,20 +82,21 @@ citation. It reads nothing from the network.
 
 Exit 0: written, or already so. Exit 1: refused, with nothing written for
 that section: its goldens aren't in (1024.30, 1024.31); the check above
-fails (no meta.yaml: run regcorpus fetch first); the raw XML doesn't
-parse, another kind's root among it (the message gives the parser's line
-and column), or holds a section
-heading, a paragraph or a citation note that text.md can't show as it
-reads, on one line of its own: one with a line break in it (in the
-citation note, anywhere but one LF ending it), or one that shows as an
-empty line (nothing but whitespace); the raw XML is another section's, or
-interprets another; a citation in version_fr_citations its citation note
-doesn't cite; the source directory holds an overrides.yaml (applying
-overrides isn't built yet, R1a); a symlink, a directory or another
-non-regular file is where tree.json, text.md, meta.yaml or the raw file
-goes, or where a directory on the way should be; or a name differs only
-in case from meta.yaml, tree.json, text.md or overrides.yaml, or from a
-directory on the way.
+fails, for supplement-i/41 its check of 1024.41 among it (no meta.yaml:
+run regcorpus fetch first); the raw XML doesn't parse, another kind's
+root among it (the message gives the parser's line and column), or holds
+a heading, a paragraph or a citation note to go in text.md (for
+supplement-i/41, only the slice's heading and paragraphs) that text.md
+can't show as it reads, on one line of its own: one with a line break in
+it (in the citation note, anywhere but one LF ending it), or one that
+shows as an empty line (nothing but whitespace); the raw XML is another
+section's, or interprets another; a citation in version_fr_citations its
+citation note doesn't cite; the source directory holds an overrides.yaml
+(applying overrides isn't built yet, R1a); a symlink, a directory or
+another non-regular file is where tree.json, text.md, meta.yaml or the
+raw file goes, or where a directory on the way should be; or a name
+differs only in case from meta.yaml, tree.json, text.md or
+overrides.yaml, or from a directory on the way.
 Exit 2: a usage error (no section, an unknown one, a flag), no
 sources/ecfr/title-12/ (not the corpus root), a file that can't be read or
 written, or a platform without the lock (darwin and linux have it). A

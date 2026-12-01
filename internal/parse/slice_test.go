@@ -2,8 +2,9 @@
 // (plan step 8, ADR 0016; PR #13's round 1, §1 to §4): fixtures made from
 // the stored appendix with one change each, which fail with their reason,
 // label and location (sliceFixtures), are read with the stored slice's
-// nodes (TestSliceEndsWhereOtherCommentsOpen), or change only what closes
-// the opening heading (TestClosingLayoutIsALiteralLF). The location a
+// nodes (TestSliceEndsWhereOtherCommentsOpen,
+// TestWhatIsNotRefusedOutsideTheSlice), or change only what closes the
+// opening heading (TestClosingLayoutIsALiteralLF). The location a
 // failing fixture expects is where its marker starts in the fixture's XML,
 // found here, not by the parser. TestASectionHeadHasNoClosingLayout changes
 // the stored 1024.41 instead, and TestEndsComments reads heading texts.
@@ -46,7 +47,9 @@ func fixture(t *testing.T, raw []byte, old, new string) []byte {
 	return bytes.Replace(raw, []byte(old), []byte(new), 1)
 }
 
-// sliceJSON is a tree as tree.json holds it, before anchors hashes it.
+// sliceJSON is a tree as compact JSON, to compare two trees: not
+// tree.json's bytes, which internal/anchors writes indented, HTML's
+// characters unescaped, and with each anchor's sha256.
 func sliceJSON(t *testing.T, tree *parse.Tree) string {
 	t.Helper()
 	b, err := json.Marshal(tree)
@@ -56,7 +59,8 @@ func sliceJSON(t *testing.T, tree *parse.Tree) string {
 	return string(b)
 }
 
-// Lines of the stored appendix the fixtures change.
+// Text of the stored appendix the fixtures change: whole elements, but for
+// comment1 and subItemII, which are the starts of theirs.
 const (
 	opener     = "<HD2>§ 1024.41—Loss Mitigation Procedures\n</HD2>"
 	appendixMS = "<HD1>Appendix MS to Part 1024—Mortgage Servicing Model Forms and Clauses\n</HD1>\n"
@@ -76,8 +80,9 @@ var sliceFixtures = []struct {
 	marker         string // where the error points, in the fixture
 	detail         string // part of the message
 }{
-	// §1: a heading element inside the slice that opens no other
-	// section's or appendix's comments fails; it never ends the slice.
+	// §1: a heading element inside the slice that opens the comments on no
+	// other section of part 1024 and on no appendix fails; it never ends
+	// the slice.
 	{"an HD3 inside the slice", headingG, "<HD3>41(g) Prohibition on foreclosure sale.\n</HD3>\n",
 		parse.Malformed, "", "<HD3>41(g)", "a heading element inside the comments on 1024.41"},
 	{"an HD2 Paragraph 41(g) inside the slice", headingG, "<HD2>Paragraph 41(g).\n</HD2>\n" + headingG,
@@ -105,7 +110,8 @@ var sliceFixtures = []struct {
 		parse.Malformed, "", "<HD3>41(l)", "outside the comments on 1024.41"},
 	{"an HD3 Paragraph 41() heading before the slice", intro, intro + "<HD3>Paragraph 41(b)(1).\n</HD3>\n",
 		parse.Malformed, "", "<HD3>Paragraph 41(b)(1)", "outside the comments on 1024.41"},
-	// §1: 41() commentary outside the slice is refused, not ignored.
+	// §1: a <P> in the form of a 41() comment heading is refused outside
+	// the slice, after it and before it.
 	{"a 41() heading after Appendix MS opens", appendixMS, appendixMS + "<P><I>41(l) Another paragraph.</I></P>\n",
 		parse.Malformed, "", "<P><I>41(l)", "outside the comments on 1024.41"},
 	{"a Paragraph 41() heading before the slice", intro, intro + "<P><I>Paragraph 41(b)(1).</I></P>\n",
@@ -183,12 +189,12 @@ func TestSliceFixturesFail(t *testing.T) {
 }
 
 // TestSliceEndsWhereOtherCommentsOpen: the slice ends at the next heading
-// element that opens another section's or another appendix's comments,
-// at any level: an HD1 "Appendix …" (the stored file), or here an HD2
-// "§ 1024.42…", an HD3 "Section 1024.42…" or an HD2 "Appendix …", each
-// with the stored slice. And an em dash
-// ends a comment's italic heading as a space does, so the sub-item right
-// after it counts (decision 12; CM16).
+// element that opens the comments on another section of part 1024 or on
+// an appendix, at any level: an HD1 "Appendix …" (the stored file), or
+// here an HD2 "§ 1024.42…", an HD3 "Section 1024.42…" or an HD2
+// "Appendix …", each with the stored slice. And an em dash ends a
+// comment's italic heading as a space does, so the sub-item right after
+// it counts (decision 12; CM16).
 func TestSliceEndsWhereOtherCommentsOpen(t *testing.T) {
 	raw := readSupp(t)
 	whole, err := parseSupp(t, raw)

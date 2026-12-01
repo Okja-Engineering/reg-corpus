@@ -88,12 +88,14 @@ commands:
         point-in-time copy under .cache/, from the corpus root;
         --verify: compare each stored section with a fresh fetch and the
         govinfo 2026 edition, and set verified_on in its meta.yaml (R1);
-        --latest: exit 1 when eCFR's latest version of each stored
+        --latest: exit 1 when eCFR's latest version of any stored
         section is newer or older than the stored one, or removed the
-        section (R1b); for supplement-i/41, a newer version exits 1 only
-        when its 41() slice has another sha256_text or doesn't build, or
-        is dated after the date eCFR is up to date as of, and is
-        information otherwise; writing nothing
+        section (R1b); for supplement-i/41, a newer latest version that
+        removed nothing exits 1 when it is dated after the date eCFR is
+        up to date as of; else it is fetched, and exits 1 when its
+        fetched XML doesn't build or its 41() slice has another
+        sha256_text than the stored one, and is information when that
+        slice has the stored one; writing nothing
   meta set <section> version_effective_date YYYY-MM-DD
   meta set <section> version_fr_citations "<vol> FR <page>" ...
         set one of these two fields in a stored source's meta.yaml (R1),

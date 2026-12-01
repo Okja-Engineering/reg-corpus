@@ -37,7 +37,10 @@
 // that fails: the XML's form, WellFormed's and then the rules above, each the
 // first fault the reader meets as it reads; then each paragraph's lead, the
 // paragraphs in order, and within a lead the failure that comes first in the
-// XML; then each label's place in document order.
+// XML; then each label's place in document order. In a slice of Supplement I
+// (plan step 8, below) some checks keep an order of their own, not always
+// the XML's, such as slice's, after the whole appendix is read, headingLead's
+// on a comment heading and italicHeading's on an italic comment number.
 //
 //   - Label position (ADR 0012, spec decision 12): a label counts only in a
 //     paragraph's lead: at the start of the <P>, right after a heading past
@@ -107,11 +110,13 @@
 //     label, or one after a comment heading's label, that "("; for
 //     Unlabeled, the paragraph's first character, or its <P> tag if
 //     it is empty; for a misplaced heading, its first italic character, and
-//     for a second <I> right after a heading, its start tag; for a comment
+//     for a second <I> right after a heading, or one that holds an italic
+//     comment number's heading, its start tag; for a comment
 //     heading that isn't one <I> holding its <P>, its first character
 //     outside an <I>, or if there is none its second <I>'s start tag; for an
-//     italic comment number without its heading, the character after its
-//     ".", or its <P> tag if there is none; for a slice with no <P>, the
+//     italic comment number otherwise without its heading, when no other
+//     label follows it (follow), the character after its ".", or its <P> tag
+//     if there is none; for a slice with no <P>, the
 //     start tag of the heading that opens it; for any other Malformed,
 //     the start of what is wrong: the element or token (an element's start
 //     tag for an attribute it may not carry, an empty <I>'s start tag), the
@@ -127,7 +132,8 @@
 //     appendix element", by the kind read (PR #13's round 4, N5, and round
 //     5, S1): the others, such as the one that refuses a namespaced root,
 //     don't.
-//   - Deterministic: the same bytes give the same tree.
+//   - Deterministic: the same bytes, read on the same section or on none
+//     (ParseOn, below), give the same tree.
 //
 // The tree (tree.go), for a section (plan step 8, below, says how a
 // slice's differs): a Tree is the section, holding the DIV8's N attribute,
@@ -169,46 +175,55 @@
 //     section's root is, and with on only the appendix's, so the other
 //     kind's root fails as Malformed (PR #13's round 3, §1). The whole
 //     appendix is checked for form (the chief of staff's F2); outside the
-//     slice, all else that is refused is a second opening heading and a
-//     block in a comment heading's form (below).
+//     slice, all else that is refused is any other heading element that
+//     names on's section, a second opening heading among them, and a block
+//     in a comment heading's form (below).
 //   - The slice (parse.go, slice): exactly one heading element opens the
 //     comments on on's section (OpensComments: "§" or "Section", one
 //     White_Space character, the section, then a dash or a space), and
-//     they run to the next heading element that opens another section's or
-//     appendix's comments (EndsComments: another section of the part,
-//     "1024.", in OpensComments' shape, read by the one commentsOn, or
-//     "Appendix", a White_Space run and a name) or to the appendix's end.
+//     they run to the next heading element that opens the comments on
+//     another section or an appendix (EndsComments: another section of the
+//     part, "1024.", in OpensComments' shape, read by the one commentsOn,
+//     or "Appendix", a White_Space run and a name) or to the appendix's end.
 //     Each of these fails as Malformed, with its location: a heading
 //     element inside the slice that opens no other comments, one naming
 //     on's section among them ("§ 1024.41(k)(5) continued"); an XREF inside
-//     it; a second opening heading, or none; a slice with no <P>; and a
-//     <P>, heading element or XREF outside the slice, before or after it,
-//     whose text has a comment heading's form (CommentHeading, the one test
-//     headingLead makes too). So every comment on on's section is read or
-//     refused, none dropped unread (PR #13's round 1, §1, which amends the
-//     chief of staff's F2: "to the next HD of any level"; round 2, §1 and
-//     §2), and a heading that would follow them and opens neither
-//     ("Subpart D—…", "Supplement II") refuses the source until a ruling
-//     (round 2, §4). internal/govinfo's ReadComments slices by the same
-//     two predicates. The tree's Section is the appendix's N, its
+//     it; a second opening heading, or none; a slice with no <P>; and
+//     outside the slice, before it or after it, any other heading element
+//     that names on's section (NamesSection: the shape that opens its
+//     comments, but for what comes after the section, which is anything but
+//     a letter or a digit, or nothing; round 6, 1a), and a <P>, heading
+//     element or XREF whose text has a comment heading's form
+//     (CommentHeading, the one test headingLead makes too; PR #13's round 1,
+//     §1, which amends the chief of staff's F2: "to the next HD of any
+//     level"; round 2, §1 and §2). So a heading that would come right after
+//     the slice's <P>s and opens neither ("Subpart D—…", "Supplement II")
+//     refuses the source until a ruling (round 2, §4). But a comment on
+//     on's section outside the slice, under no form refused ("§
+//     41(k)(5).", say), is neither read nor refused (round 6).
+//     internal/govinfo's ReadComments slices by the same four
+//     predicates. The tree's Section is the appendix's N, its
 //     Interprets on's section, its Heading the opening heading's text, its
 //     HeadingFrom that element and its line (for a message; not in
 //     tree.json), and it has no Citation: the appendix's one note is
 //     outside the slice.
-//   - Closing layout (closingLayout): the LF and up to LayoutIndent (12)
-//     spaces after it that close one of Supplement I's heading elements,
-//     each written as itself and nothing after them, are deleted, as
-//     govinfo's layout is (the owner's Q7 call, asked of these elements
-//     alone); a character reference to either is text, and so is a CR
-//     written before the LF or alone, which text.md then refuses. A
-//     section's HEAD has no closing layout: one that holds a line break
+//   - Closing layout (closingLayout): the last LF in one of Supplement I's
+//     heading elements and up to LayoutIndent (12) spaces after it are
+//     deleted, when nothing but spaces follows the LF, and it and each of
+//     those spaces is written as itself, as govinfo's layout is (the
+//     owner's Q7 call, asked of these elements alone). Any more spaces are
+//     text, and so is a character reference to either, and a CR written
+//     before the LF or alone, which text.md refuses in the slice's heading.
+//     A section's HEAD has no closing layout: one that holds a line break
 //     refuses the source, as before plan step 8 (round 1, §2).
 //   - Comment headings (label.go, headingLead and placeHeading): a <P> of
 //     the slice that starts "41(" or "Paragraph 41(" is a heading, one <I>
 //     holding the whole <P>; its labels name one node of on (41(b)(2)(i)
 //     names b-2-i), past which a title may follow with a space or none; any
-//     later "(" fails as Unplaceable, so a range or a second paragraph
-//     does. It must name a node of on (else Unplaceable) after the last
+//     later "(" fails as Unplaceable, so a range or second paragraph
+//     written with one does. Nothing else in the title is parsed, so one
+//     written with no "(" is part of it ("41(g)(1)–3" names g-1; round 6).
+//     It must name a node of on (else Unplaceable) after the last
 //     heading's in on's document order (Repeated, OutOfOrder); any node may
 //     have none (the chief of staff's F7, F8). A heading is a top-level
 //     node of kind Heading with the path of the node it names and its
@@ -216,13 +231,16 @@
 //     slice, Para counts the slice's <P>s.
 //   - Comments and sub-items (commentAt): decision 12's lead rule with
 //     "1." (Comment) and "i." (SubItem) as the tokens, each followed by a
-//     space or the <P>'s end (the chief of staff's F9): a <P> starts with
-//     one, else it fails as Unlabeled; an italic comment number counts only
-//     at the start of its <P>, opening its <I>, whose rest is its heading
-//     (italicHeading); a sub-item may follow a comment's heading, or its
-//     number and the one space after it ("4. i. Although"; round 1, §3), in
-//     one <P>. Comments count from 1 under each heading, sub-items from i
-//     under each comment, by one (else Skipped, Repeated, OutOfOrder or
+//     space or the <P>'s end (the chief of staff's F9): a <P> that is no
+//     comment heading starts with one, else it fails as Unlabeled (one that
+//     starts with a misshapen one, such as "01.", fails as Unplaceable); an
+//     italic comment number counts only at the start of its <P>, opening
+//     its <I>, whose rest is its heading (italicHeading), unless a sub-item
+//     follows it past one space, when it has none ("<I>1.</I> i. Text.";
+//     follow; round 6, A-F2); a sub-item may follow a comment's heading, or
+//     its number and the one space after it ("4. i. Although"; round 1,
+//     §3), in one <P>. Comments count from 1 under each heading, sub-items
+//     from i under each comment, by one (else Skipped, Repeated, OutOfOrder or
 //     Unplaceable, as a label of the regulation's fails); a comment or
 //     sub-item before any heading fails as Unplaceable. A comment's path
 //     is its heading's path, Interp ("interp") and its number; a sub-item's that and its numeral.

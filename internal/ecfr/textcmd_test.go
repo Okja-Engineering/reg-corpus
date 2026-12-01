@@ -4,8 +4,9 @@
 // one of 1024.41's anchors and of Supplement I's comment anchors on it
 // prints exactly its own text, hashing to its printed sha256, with nothing
 // more, a paragraph of 1024.41 the IDs of the comments on it, and the
-// printed texts, joined as decision 13 joins them, give each source's
-// sha256_text. internal/lookup's tests cover the refusals and the sink.
+// printed texts, with the headings from tree.json, joined as decision 13
+// joins them, give each source's sha256_text. internal/lookup's tests
+// cover the refusals and the sink.
 package ecfr
 
 import (
@@ -24,7 +25,8 @@ import (
 // repoRoot is the corpus root, from this package's directory.
 const repoRoot = "../.."
 
-// The committed files text reads, by slash path from the corpus root.
+// The committed meta.yaml files of the two sources text reads, by slash
+// path from the corpus root.
 const (
 	meta41Path   = "sources/ecfr/title-12/1024.41/meta.yaml"
 	metaSuppPath = "sources/ecfr/title-12/supplement-i/41/meta.yaml"
@@ -311,8 +313,8 @@ func TestTextRoundTripsSHA256Text(t *testing.T) {
 // 1024.31's anchors are plan step 9's (exit 1); a section's own ID, an
 // interp segment under 1024.30 or 1024.31, where the corpus keeps no
 // comments, and a comment number the slice doesn't hold are no anchor
-// (exit 1; round 1, §5); a string that names no source, the slice's own
-// name among them, exits 2.
+// (exit 1; round 1, §5); a string that names no source, an ID made from
+// the slice's own name (supplement-i-41) among them, exits 2.
 func TestTextRefusesWhatIsNotBuilt(t *testing.T) {
 	for _, tc := range []struct {
 		anchor string

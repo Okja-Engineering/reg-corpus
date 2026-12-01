@@ -450,8 +450,9 @@ func TestVerifyRefusalsWriteNothingAndAskNothing(t *testing.T) {
 }
 
 // TestVerifyEverySourceExitsOneUntilStepNine: with no section, --verify
-// covers every source: 1024.41 is verified and written, 1024.30 and
-// 1024.31 are refused, so it exits 1 (stage 01's end check, F10).
+// covers every source: 1024.41 is verified and written, supplement-i/41,
+// not stored here, is refused, and so are 1024.30 and 1024.31, so it exits
+// 1 (stage 01's end check, F10).
 func TestVerifyEverySourceExitsOneUntilStepNine(t *testing.T) {
 	_, c := verifyFake(t)
 	root := corpusRoot(t)
@@ -567,7 +568,10 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		"one or more <P>s, none of only White_Space",
 		// PR #13's round 6: how --verify compares a comment heading
 		// (C-A10), what ends the slice (C-A6), an appendix granule's form
-		// (C-R6), and what --latest does for supplement-i/41 (C-A2, C-A11).
+		// (C-R6), and what --latest does for supplement-i/41 (C-A2, C-A11),
+		// in full in its summary and Exit 0 too.
+		"check that eCFR's latest version of each stored section is the stored one, or for supplement-i/41 a newer one that removed nothing, dated no later than the date eCFR is up to date as of, whose 41() slice hashes to the stored sha256_text (R1b); writes nothing",
+		"with --latest, eCFR's latest version is the stored one, or for supplement-i/41 a newer one that removed nothing, dated no later than the date eCFR is up to date as of, whose comments on 1024.41 hash to the stored sha256_text. Exit 1:",
 		"each with the same sha256 of its normalized own text, worked out for a Supplement I comment heading, which tree.json gives none) and the stored sha256_text",
 		"to the next that opens the comments on another section of part 1024 or on an appendix, or to the appendix's end (regcorpus parse -h)",
 		`Its form is a section granule's, but that its FDSYS may hold a TITLE, and that in place of the SECTION it has an APPENDIX: an EAR ("Pt. 1024, Supp. I"), then headings (HD), <P>s and any page breaks, in any order, then one citation note. Its VOL must be 8`,

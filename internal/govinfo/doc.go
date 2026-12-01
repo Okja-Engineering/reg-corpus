@@ -56,27 +56,35 @@
 //   - ReadComments (plan step 8; ADR 0016: the owner's F1, "Everything,
 //     incl. govinfo"; the chief of staff's F12) reads govinfo's granule of
 //     Supplement I to Part 1024 through the same reader as Read, its form
-//     Read's but that the root holds an APPENDIX: an EAR ("Pt. 1024, Supp.
-//     I", else ErrOtherSection), then HDs (each with any SOURCE or none)
+//     Read's but that the root holds an APPENDIX: an EAR (one plain run of
+//     text, else ErrNotGranule; "Pt. 1024, Supp. I", else
+//     ErrOtherSection), then HDs (each with any SOURCE or none)
 //     and <P>s, which hold what a section's do, and page breaks, in any order, then one
 //     CITA, last; its FDSYS may hold a TITLE, which a section granule's may
 //     not (it refuses, as before plan step 8; PR #13's round 1, §8), and
-//     its VOL must be Volume, 8 (else ErrNotGranule). The errors for its
-//     VOL and its EAR call it an appendix granule. It slices the comments on a section as
+//     its VOL must be Volume, 8 (else ErrNotGranule). The errors for
+//     another VOL and for another EAR call it an appendix granule. It
+//     slices the comments on a section as
 //     regcorpus parse slices eCFR's, by parse's predicates: exactly one HD
 //     opens them (parse.OpensComments; govinfo writes "§", a thin space and
 //     "1024.41—"), else ErrOtherSection, and they run to the next HD that
-//     opens another section's or appendix's comments (parse.EndsComments)
-//     or the appendix's end, holding one or more <P>s; an HD inside them
-//     that opens none, one naming the section itself among them, and a <P>
-//     or an HD outside them, before or after, whose text has a comment
-//     heading's form (parse.CommentHeading), refuse (ErrNotGranule; round
-//     1, §1; round 2, §1 and §2). The heading is that HD's text, its layout
+//     opens the comments on another section of the part or on an appendix
+//     (parse.EndsComments), or to the appendix's end, holding one or more
+//     <P>s. An HD inside them that opens no other comments, one naming the
+//     section itself among them, refuses, and so do, outside them, before
+//     or after, an HD that names the section without opening its comments
+//     (parse.NamesSection; round 6, 1a), and a <P> or an HD whose text has
+//     a comment heading's form (parse.CommentHeading), each with
+//     ErrNotGranule (round 1, §1; round 2, §1 and §2). A comment on the
+//     section outside them, under no form refused, is neither read nor
+//     refused (round 6). The heading is the opening HD's text, its layout
 //     deleted, and the paragraphs the slice's; the CITA is left out. The
-//     2026 granule's 123 paragraphs equal supplement-i/41's stored ones and
-//     hash to its sha256_text. Volume is stated, not asked: the link
-//     service has no form for an appendix, and its redirect for 1024.41
-//     names CFR-2026-title12-vol8; SupplementIPath is govinfo's package and
+//     2026 granule's 123 paragraphs equal supplement-i/41's stored ones one
+//     for one once both are normalized, and its heading and paragraphs,
+//     joined and normalized as sha256_text's are, hash to supplement-i/41's
+//     sha256_text. Volume is stated, not asked: the link service has no
+//     form for an appendix, and its redirect for 1024.41 names
+//     CFR-2026-title12-vol8; SupplementIPath is govinfo's package and
 //     granule naming for that volume.
 //   - An independent oracle, internal/anchors/testdata/oracle.py (Python's
 //     standard library), decodes the committed granule of 1024.41 with its

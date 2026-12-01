@@ -13,8 +13,9 @@ import (
 const textUsage = `usage: regcorpus text [--json] <anchor>
 
 Prints one L0 anchor's own text, verbatim, with its sha256, its children's
-anchor IDs and its source's meta.yaml (R8; plan step 7, ADR 0015), offline,
-run from the corpus root. <anchor> is one anchor ID, matched exactly and
+anchor IDs, for a paragraph of 1024.41 the IDs of the official comments on
+it, and its source's meta.yaml (R8; plan step 7, ADR 0015), offline, run
+from the corpus root. <anchor> is one anchor ID, matched exactly and
 case-sensitively: the section with "." made "-", then the label path
 joined by "-", e.g. 1024-41-b-2-i-B, or 1024-41-c-2-v-A-1 for the italic
 level. No other form is read: not 1024.41(b)(2)(i)(B), not 1024-41-B for
@@ -81,22 +82,23 @@ supplement-i/41 too, so a paragraph of 1024.41 prints nothing while
 either refuses.
 
 Exit 0: printed. Exit 1, with nothing printed: no such anchor in the
-source the ID names (an unknown label, another case, a section's own ID
-such as 1024-41 or 1024-31, an "interp" segment under 1024.30 or 1024.31);
-the anchor is a later plan step's (above); or a stored file refuses: the
-check above fails (a stored file that isn't what parse derives says to run
-regcorpus parse; no meta.yaml, to run regcorpus fetch first), a symlink,
-a directory or another non-regular file is where meta.yaml, the raw file,
-tree.json or text.md goes, a symlink or a file is where a directory on the
-way should be, or a name differs only in case from meta.yaml, tree.json,
-text.md or overrides.yaml, or from a directory on the way. Exit 2: a usage
-error (no anchor, more than one, a flag but --json and -h), an argument
-that names no source (an anchor ID starts with its section's: 1024-41,
-1024-30 or 1024-31, which the message lists), no sources/ecfr/title-12/
-(not the corpus root), a file that can't be read, or a write to stdout
-that fails. A reader that closes the pipe before text writes ends the
-process by SIGPIPE, as with any Go program (141 in a shell), and a
-stdout closed with >&- is /dev/null to Go's runtime, so that run exits 0.
+source the ID names or, for a comment's, in supplement-i/41 (an unknown
+label, another case, a section's own ID such as 1024-41 or 1024-31, an
+"interp" segment under 1024.30 or 1024.31); the anchor is a later plan
+step's (above); or a stored file refuses: the check above fails (a stored
+file that isn't what parse derives says to run regcorpus parse; no
+meta.yaml, to run regcorpus fetch first), a symlink, a directory or
+another non-regular file is where meta.yaml, the raw file, tree.json or
+text.md goes, a symlink or a file is where a directory on the way should
+be, or a name differs only in case from meta.yaml, tree.json, text.md or
+overrides.yaml, or from a directory on the way. Exit 2: a usage error
+(no anchor, more than one, a flag but --json and -h), an argument that
+names no source (an anchor ID starts with its section's: 1024-41, 1024-30
+or 1024-31, which the message lists), no sources/ecfr/title-12/ (not the
+corpus root), a file that can't be read, or a write to stdout that
+fails. A reader that closes the pipe before text writes ends the process
+by SIGPIPE, as with any Go program (141 in a shell), and a stdout closed
+with >&- is /dev/null to Go's runtime, so that run exits 0.
 `
 
 // TextMain runs `regcorpus text [--json] <anchor>` in c with args

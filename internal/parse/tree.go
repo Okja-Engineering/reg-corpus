@@ -6,10 +6,11 @@ import "fmt"
 // kept as character data and its labeled paragraphs as nodes. Or the slice
 // of Supplement I that holds the official comments on one section (plan
 // step 8, ADR 0016): the appendix's DIV9, sliced from the heading that
-// opens that section's comments to the next that opens another section's
-// or appendix's comments, or the appendix's end (EndsComments; PR #13's
-// rounds 1 and 2, §1), its comment headings and comments as nodes, and no
-// citation note (the appendix's one note is outside the slice).
+// opens that section's comments to the next that opens the comments on
+// another section of its part or on an appendix, or to the appendix's end
+// (EndsComments; PR #13's rounds 1 and 2, §1), its comment headings,
+// comments and sub-items as nodes, and no citation note (the appendix's
+// one note is outside the slice).
 type Tree struct {
 	Section string `json:"section"` // the root's N attribute, e.g. "1024.41", or "Supplement I to Part 1024"
 	// Interprets is, for a slice of Supplement I, the section whose
@@ -83,7 +84,8 @@ var kindNames = [...]string{"letter", "number", "roman", "capital", "italic", "h
 
 // Label is how a label of kind k with value v reads in the text: "(" v ")"
 // for the regulation's kinds, v "." for a comment or a sub-item, and ""
-// for a comment heading, which has no label of its own.
+// for a comment heading, whose label ("41(b)(2)(i)", in its text and in
+// errors) is not one value's.
 func (k Kind) Label(v string) string {
 	switch k {
 	case Comment, SubItem:

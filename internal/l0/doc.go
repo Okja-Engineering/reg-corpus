@@ -42,7 +42,8 @@
 //     kind, a slice against the section it interprets, it is
 //     Source.Section's and interprets what the source does, it cites
 //     version_fr_citations, and the derived files are what it derives,
-//     State.Stale), taking no lock: writers replace whole files.
+//     State.Stale), taking no lock of the source it reads: writers replace
+//     whole files.
 //     CorpusRoot is the one check that a root is the corpus root (a real
 //     sources/ecfr/title-12/; without it ErrNotRoot), which internal/ecfr's
 //     commands and internal/lookup's share.
@@ -75,6 +76,6 @@
 // internal/lookup, which reads (ADR 0015). A slice of Supplement I's
 // Source carries, as Interprets, the stored section its comment headings
 // resolve against, which internal/anchors checks (plan step 8, ADR 0016);
-// this package never reads it. A refusal is a *Conflict (exit 1). It holds
-// no rule content.
+// this package never reads that field. A refusal is a *Conflict (exit 1).
+// It holds no rule content.
 package l0

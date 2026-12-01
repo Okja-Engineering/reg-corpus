@@ -37,7 +37,8 @@ const (
 // levels of four in. A line break and up to Indent spaces after it are
 // layout; a thirteenth space is text (ADR 0014, F3: C1). It is
 // parse.LayoutIndent, the one bound of layout, which also bounds the layout
-// that closes an eCFR heading element (plan step 8, ADR 0016).
+// that closes one of Supplement I's heading elements in eCFR's XML, an HD1,
+// HD2 or HD3 (plan step 8, ADR 0016).
 const Indent = parse.LayoutIndent
 
 // Volume is the volume of title 12's edition that holds part 1024, in
@@ -49,8 +50,10 @@ const Indent = parse.LayoutIndent
 const Volume = "8"
 
 // The granules Read and ReadComments refuse, each named in the error they
-// return, in words true of a section's granule and an appendix's alike
-// (PR #13's round 1, §8, N5a).
+// return, in words for a section's granule and an appendix's alike (PR
+// #13's round 1, §8, N5a). ErrOtherSection is also ReadComments' error for
+// a Supplement I in which no HD, or a second one, opens the section's
+// comments.
 var (
 	ErrNotGranule   = errors.New("not a govinfo CFR granule as this reads one")
 	ErrOtherSection = errors.New("a granule for another section or appendix")
@@ -160,9 +163,9 @@ func whiteSpaceReference(raw []byte) string {
 //   - the FDSYS holding CFRTITLE, CFRTITLETEXT, VOL, DATE, COVERONLY,
 //     ORIGINALDATE and ANCESTORS (and, for ReadComments alone, a TITLE
 //     before the ANCESTORS), in that order, each at most once,
-//     the ANCESTORS PARENTs: its CFRTITLE must be EditionTitle, the PARENTs
-//     must name one part, the section's ("PART 1024"), and its DATE must be
-//     date (else ErrOtherEdition);
+//     the ANCESTORS PARENTs: its CFRTITLE must be EditionTitle, exactly one
+//     PARENT must name a part, the section's ("PART 1024"), and its DATE
+//     must be date (else ErrOtherEdition);
 //   - the SECTION holding a SECTNO, a SUBJECT, then one or more <P>s and
 //     any page breaks (PRTPAGE), and last one citation note (CITA), as the
 //     granules of 1024.30, 1024.31 and 1024.41 do; its SECTNO, normalized,
@@ -205,21 +208,24 @@ func Read(granule []byte, section string, date meta.Date) (*Section, error) {
 // none) and <P>s, which hold what a section's do, and any page breaks
 // (PRTPAGE), in any order, then one CITA, last. Beyond the checks it
 // shares with Read (read), its VOL must be Volume (else ErrNotGranule),
-// and its EAR, one run of character data as written, "Pt. ", the
-// part, ", Supp. I" (else ErrOtherSection). The comments are sliced as
-// regcorpus parse slices eCFR's, by its predicates (the chief of staff's
-// F2, as PR #13's rounds 1 and 2, §1, amend it): exactly one HD opens them
-// (parse.OpensComments: govinfo writes "§", a thin space and "1024.41—"),
-// else ErrOtherSection, and they run to the next HD that opens another
-// section's or appendix's comments (parse.EndsComments) or the APPENDIX's
-// end, holding one or more <P>s; an HD inside them that opens none (one
-// naming section itself among them), and any block outside them, a <P>
-// or an HD, in the form of a comment heading on section
-// (parse.CommentHeading; round 2, §2), are refused (ErrNotGranule), so no
-// comment is dropped unread. The heading is the opening HD's text, and the
-// paragraphs are the slice's <P>s, each read as Read reads one; the CITA,
-// the appendix's one note, is left out, as the slice's tree leaves out
-// eCFR's.
+// and its EAR one run of character data as written (else ErrNotGranule),
+// "Pt. ", the part, ", Supp. I" (else ErrOtherSection). The comments are
+// sliced as regcorpus parse slices eCFR's, by its predicates (the chief of
+// staff's F2, as PR #13's rounds 1 and 2, §1, amend it): exactly one HD
+// opens them (parse.OpensComments: govinfo writes "§", a thin space and
+// "1024.41—"), else ErrOtherSection, and they run to the next HD that
+// opens the comments on another section of the part or on an appendix
+// (parse.EndsComments), or to the APPENDIX's end, holding one or more
+// <P>s. An HD inside them that opens no other comments (one naming section
+// itself among them) is refused, and so are, outside them, before or
+// after, an HD that names section without opening its comments
+// (parse.NamesSection; round 6, 1a), and any block, a <P> or an HD, in the
+// form of a comment heading on section (parse.CommentHeading; round 2,
+// §2), each with ErrNotGranule. A comment on section there, under no form
+// refused, is neither read nor refused. The heading is the opening HD's
+// text, and the paragraphs are the slice's <P>s, each read as Read reads
+// one; the CITA, the appendix's one note, is left out, as the slice's tree
+// leaves out eCFR's.
 func ReadComments(granule []byte, section string, date meta.Date) (*Section, error) {
 	r, err := read(granule, section, date, "APPENDIX")
 	if err != nil {
@@ -264,6 +270,8 @@ func ReadComments(granule []byte, section string, date meta.Date) (*Section, err
 			paras = append(paras, b.text)
 		case heading: // a <P> or an HD
 			return nil, fmt.Errorf("%w: a comment heading on %s outside its comments: %q", ErrNotGranule, section, b.text)
+		case i != opens && b.name == "HD" && parse.NamesSection(b.text, section):
+			return nil, fmt.Errorf("%w: an HD outside the comments on %s, %q, names %s but does not open them", ErrNotGranule, section, b.text, section)
 		}
 	}
 	return &Section{Date: date, Heading: r.blocks[opens].text, Paragraphs: paras}, nil
@@ -342,7 +350,7 @@ type element struct {
 	once    bool              // at most one in its parent
 	needs   []string          // the children it must hold; the root, its body too (end)
 	attrs   map[string]string // the attributes it may carry: one with a value must carry it, "" any value
-	body    string            // the root's body it is read with alone (reader.body), "" with either
+	body    string            // the only root's body (reader.body) this rule itself lets it be read with, "" when it sets no such limit
 }
 
 // schemaLocation is the root's attribute naming govinfo's schema, in the

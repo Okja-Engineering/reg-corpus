@@ -1,10 +1,12 @@
-// Tests for `regcorpus fetch --latest` (R1b; plan step 6, ADR 0014),
-// offline against the fake eCFR: it exits 0 when eCFR lists no version of a
-// stored section dated after its source_version_date, 1 when it does or
-// when the latest version removed it (F7: L1, report only), 2 on usage,
-// network or eCFR errors; it reads the version lists only and writes
-// nothing; a reissue of the stored date since it was fetched is printed as
-// information (F1: A).
+// Tests for `regcorpus fetch --latest` (R1b; plan step 6, ADR 0014) on
+// sections and, where eCFR lists no newer version, on supplement-i/41,
+// offline against the fake eCFR: for a section it exits 0 when eCFR lists
+// no version dated after its source_version_date, 1 when it does or when
+// the latest version removed it (F7: L1, report only), 2 on usage, network
+// or eCFR errors, and asks for titles.json and its version list only; it
+// writes nothing; a reissue of the stored date since it was fetched is
+// printed as information (F1: A). supplement_test.go tests
+// supplement-i/41's newer versions, whose XML --latest may fetch.
 package ecfr
 
 import (

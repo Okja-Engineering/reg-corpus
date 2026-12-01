@@ -20,7 +20,7 @@ type Written struct {
 // sha256_text", missing or another hash). None means the stored L0 is
 // what regcorpus parse writes from that raw XML. It is the one comparison
 // a reader of stored L0 makes before vouching for it, step 6 of Check
-// (Check's doc names the commands that make it). What l0.State.Stale
+// (Check's doc names what makes it). What l0.State.Stale
 // refuses (a symlink or a directory where a derived file goes, a
 // *l0.Conflict) or can't read is its error.
 func (d *Derived) Stale(root string, s l0.Source, st l0.State) ([]string, error) {

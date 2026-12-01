@@ -28,8 +28,9 @@ const (
 
 // suppText is the slice's sha256_text. govinfo's 2026 edition of
 // Supplement I, read by its own reader (internal/govinfo, ReadComments)
-// and sliced alike, hashes to the same value: an independent derivation of
-// the same text (plan step 8, phase 0: 123 of 123 paragraphs match).
+// and sliced by the same predicates, hashes to the same value: a second
+// reading of the same text, from govinfo's XML (plan step 8, phase 0: 123
+// of 123 paragraphs match once normalized).
 const suppText = "b106fe3191f4f2883af4edd2c748f7c81aeae79cef22b9315d9e6f5430246628"
 
 var srcSupp = l0.Source{
@@ -245,8 +246,9 @@ func TestASliceInterpretsTheSourcesSection(t *testing.T) {
 // one check refuses raw XML of another kind, of another section, or
 // interpreting another section before it reads the citation note. Each raw
 // file here cites 1 FR 1, not what meta.yaml records, and each control,
-// the source's own, is refused by that alone, so both would refuse the
-// others and which one does is the order.
+// the source's own, gets past those checks and is refused by the
+// citations, so both would refuse the others and which one does is the
+// order.
 func TestWhatASourceIsIsCheckedBeforeItsCitations(t *testing.T) {
 	const cita = `<CITA TYPE="N">[1 FR 1]</CITA>`
 	section := func(n string) []byte {

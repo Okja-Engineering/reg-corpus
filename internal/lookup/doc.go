@@ -34,11 +34,12 @@
 //     matching (plan step 13), inventory --init (14), show (15) and verify
 //     (19) can resolve anchors with the same meaning. Its cost: below, at
 //     the end of plan step 8's bullets.
-//   - TextMain (text.go) prints the anchor's own text, verbatim, its
+//   - TextMain (text.go) prints the anchor ID, its own text, verbatim, its
 //     sha256, its children's anchor IDs (the owner's F1 call: never their
-//     text) and every line of its source's meta.yaml as meta.Marshal
-//     renders it, the stored bytes (F2); --json, one line through
-//     sink.JSON, a JSON object whose meta is meta.JSON. It renders
+//     text), since plan step 8 the IDs of the comments on a paragraph of
+//     1024.41 (below), and its source's meta.yaml, its path and every line
+//     as meta.Marshal renders it, the stored bytes (F2); --json, one line
+//     through sink.JSON, a JSON object whose meta is meta.JSON. It renders
 //     everything before printing, so stdout holds nothing on an error, and
 //     writes each line in one Write to the sink cmd/regcorpus gives it
 //     (internal/sink), which keeps a write's error for cmd/regcorpus to exit
@@ -54,9 +55,11 @@
 //     (1024-41-b-2-i-interp-1, a sub-item 1024-41-b-interp-1-ii), so the ID
 //     names 1024.41, and Corpus.Anchor resolves it, exactly, in the source
 //     Source.Comments names (supplement-i/41), checked through
-//     anchors.CheckStored as any source is; that check first checks
-//     1024.41, which the comment headings resolve against (the chief of
-//     staff's F8). A comment heading is no anchor (the owner's F5).
+//     anchors.CheckStored as any source is; that check checks
+//     supplement-i/41's own meta.yaml and raw file, and that it has no
+//     overrides.yaml, then 1024.41, which the comment headings resolve
+//     against (the chief of staff's F8), then builds supplement-i/41's raw
+//     XML against it. A comment heading is no anchor (the owner's F5).
 //   - A regulation anchor of a section whose comments the corpus keeps
 //     (Source.Comments set and not pending; today 1024.41) also gets the
 //     IDs of the comments directly on it, in document order (Anchor's
@@ -68,10 +71,10 @@
 //     "every regulation anchor prints comments:"). While the comments
 //     source is pending (Source.Pending), its anchors exit 1 as a later
 //     plan step's and a regulation anchor has no comments line. So text on
-//     1024.41 reads and checks supplement-i/41 too, and refuses when it
-//     refuses; the comments line checks it against the check of 1024.41
-//     the call has already made (anchors.CheckStoredOn), so a call checks
-//     1024.41 once (round 1, §9).
+//     a paragraph 1024.41 holds reads and checks supplement-i/41 too, and
+//     refuses when it refuses; the comments line checks it against the
+//     check of 1024.41 the call has already made (anchors.CheckStoredOn),
+//     so a call checks 1024.41 once (round 1, §9).
 //   - What a call costs, in CPU time (getrusage, user plus system; PR #13's
 //     round 1, §9, replacing step 7's figures, 3.9 to 4.25 ms a call
 //     in-process and 7.9 and 8.0 ms a process run in ADR 0015, which

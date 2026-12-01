@@ -347,7 +347,7 @@ var suppFixtures = []struct {
 	// "Paragraph 41(c)(3)." right after "41(c)(3) Notice of complete application.".
 	{"a repeated heading", "<P><I>Paragraph 41(c)(3)(i).</I>", "<P><I>Paragraph 41(c)(3).</I>",
 		parse.Repeated, "41(c)(3)", 412, 17, "repeats the heading before it"},
-	// A range heading names two paragraphs.
+	// A range heading whose end is written with a "(" names two paragraphs.
 	{"a range heading", "<P><I>41(c)(2)(i) In general.", "<P><I>41(c)(2)(i)-(ii) In general.",
 		parse.Unplaceable, "41(c)(2)(i)", 395, 19, "names one paragraph"},
 	// A comment before the slice's first comment heading is on no paragraph.

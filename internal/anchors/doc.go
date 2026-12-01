@@ -29,7 +29,9 @@
 //     heading and same normalized own text give the same verdict. 75 of 1024.41's 91
 //     nodes are operative.
 //   - Document: a tree's nodes in document order, each before its children,
-//     the one notion of document order and of nodes consecutive in it.
+//     this package's one notion of document order and of nodes consecutive
+//     in it (internal/parse lists a section's paths in the same order, to
+//     place a slice's headings).
 //     Runs splits a cite into runs of consecutive anchors; Join gives one
 //     string per run, own texts with nothing between two in one <P> and one
 //     space between <P>s (the owner's F2 call), raw, so a quote is matched
@@ -37,7 +39,8 @@
 //     a join between anchors that aren't consecutive. Both refuse an empty
 //     cite, a nil anchor, one not in the document and one given twice, each
 //     with its named error.
-//   - Build (build.go): parse.Parse, then each node's sha256 is Hash of its
+//   - Build (build.go): parse.ParseOn with no section to interpret, which
+//     is parse.Parse, then each node's sha256 is Hash of its
 //     whole own text, its heading's separator included (the owner's F1 call);
 //     tree.json is the tree's JSON form (EncodeTree: two-space indent, no
 //     HTML escaping, a trailing LF); text.md is the section as it reads
@@ -66,8 +69,9 @@
 //     the source table says a source is, its root's element, TYPE and N
 //     and the section it interprets, is checked on the stored raw XML here
 //     and in the parser, never taken from it (PR #13's round 3, §1). l0's
-//     Stored, step 1, reads no XML, so a command that makes it alone (meta
-//     set, and fetch --latest on a section) checks none of this; plain
+//     Stored, step 1, parses no XML, so a command that makes it and not
+//     steps 2 to 4 (meta set, which makes step 5's check of the citations
+//     it sets, and fetch --latest on a section) checks none of this; plain
 //     fetch makes it too, then compares the stored bytes with the XML eCFR
 //     serves, whose root it has checked. Steps 2 to 5 are one
 //     unexported derivation. Its write half is Write; its check half is
@@ -103,13 +107,15 @@
 //     each comment's and sub-item's sha256 as a node's; a comment heading,
 //     no anchor (the owner's F5), has none. text.md is "# " and the heading
 //     that opens the comments, then each <P>'s text (headings and comments)
-//     after a blank line, with no citation note; sha256_text is that
-//     heading, one space and the slice joined as one run (the owner's F4).
-//     Derived.On is the tree its headings resolved against. A heading that
-//     text.md refuses is named where it came from: 1024.41's "1024.41
-//     HEAD", or, in a tree the parser made, the slice's opening heading
-//     element and its line ("<HD2> at line 352", parse.Tree.HeadingFrom),
-//     the line counted as parse's errors count it (PR #13's round 1, §5).
+//     after a blank line, with no citation note; sha256_text is Hash of
+//     that heading, one space and the slice joined as one run (the owner's
+//     F4). Derived.On is the tree its headings resolved against. When
+//     text.md refuses the heading it starts with, the error names where
+//     that came from: 1024.41's "1024.41 HEAD", or, in a tree the parser
+//     made, the slice's opening heading element and its line ("<HD2> at
+//     line 352", parse.Tree.HeadingFrom), the line counted as parse's
+//     errors count it (PR #13's round 1, §5). It names a comment heading
+//     it refuses as Name does, below.
 //   - ID names a comment by its path: 1024-41-b-2-i-interp-1, a sub-item
 //     1024-41-b-interp-1-ii (parse.Tree.AnchorSection, the section the
 //     slice interprets). Name (anchors.go) is how a message names a node:
@@ -123,9 +129,9 @@
 //     staff's F8), so a refusal of 1024.41 is a refusal of the slice,
 //     naming both. CheckStoredOn is that check given the section's, when
 //     the caller has just made it (regcorpus text's comments line), so one
-//     call checks 1024.41 once (round 1, §9). Step 4 holds whichever
-//     section's check it is given: another's, or one with no tree, is
-//     refused (round 3, §1).
+//     call checks 1024.41 once (round 1, §9). Given another section's
+//     check, or one with no tree, it refuses, by step 3 or step 4 (round 3,
+//     §1).
 //
 // Operative and ID understand regulation paragraphs and Supplement I's
 // comments; definition anchors (1024-31-day; plan step 9) extend them.

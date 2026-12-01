@@ -15,34 +15,38 @@ import (
 // newer is `regcorpus fetch --latest` for s (R1b; plan step 6, ADR 0014),
 // and returns the lines to print. It reads s's meta.yaml, after the
 // stored-state check every writer of one makes (l0's Stored), and eCFR's
-// version list, and writes nothing. For a section, dates alone decide, as
-// R1b reads (F1: A; a slice of Supplement I, below): unless eCFR's latest
-// version is the stored one (standing), it is a
+// version list, and writes nothing. For a section, the version list alone
+// decides, as R1b reads (F1: A; a slice of Supplement I, below): unless
+// eCFR's latest version is the stored one (standing), it is a
 // *Finding, exit 1, whose message is the line printed: a newer version is
 // the owner's F7 (L1, report only); an older one, or one that removed the
-// section, the chief of staff's rulings (F8; worklist round 1, §5). An
-// entry for the stored date issued on or after retrieved_at's day, a
-// reissue, is printed as information, for fetch --verify to compare its
-// text; its issue_date is printed as a date only once read as one, and
-// quoted otherwise (worklist round 2, §3).
+// section, the chief of staff's rulings (F8; worklist round 1, §5).
+// Whatever decides, an entry for the stored date issued on or after
+// retrieved_at's day, a possible reissue, or whose issue_date isn't a
+// date, is printed as information after the rest, for fetch --verify to
+// compare its text (reissueNotes; PR #13's round 6, 1b: on every path once
+// the version list is read and not empty); its issue_date is printed as a
+// date only once read as one, and quoted otherwise (worklist round 2, §3).
 //
 // A slice of Supplement I is the one source --latest fetches XML for (R1b;
 // the owner's F11 call, "Only a changed slice"; plan step 8, ADR 0016):
 // eCFR versions the whole appendix, so a newer version may leave the
 // comments the slice keeps as they are. Its stored files are checked as
 // fetch --verify checks them (anchors.CheckStored), since sha256_text is
-// what it compares, and where eCFR's latest is newer and removes nothing
-// (latestSlice), that version's slice decides: one whose sha256_text, built
-// as regcorpus parse builds the stored one, differs, or that doesn't build,
-// is a *Finding; one with the stored sha256_text is information, every
-// line about it marked so, and the run exits 0. Only sha256_text is
+// what it compares. Where eCFR's latest version is newer, removed nothing
+// and is dated no later than asOf, the date eCFR is up to date as of
+// (fetch's first request), it is fetched, and its slice decides
+// (latestSlice): fetched XML that doesn't build as regcorpus parse builds
+// the stored version, or a slice with another sha256_text, is a *Finding;
+// one with the stored sha256_text is information, its lines marked so. A
+// request that fails, or a response that isn't UTF-8, isn't well-formed
+// XML or has another root (Client.XML), is an error. Only sha256_text is
 // compared, not the tree: a version whose 41() text is the same but whose
 // tree differs passes here and fails fetch --verify (PR #13's round 1, §7,
-// N2, N3). --latest asks for no date after asOf, the date eCFR is up to
-// date as of (fetch's first request): a newer version dated after it is a
-// *Finding, its slice unchecked and its XML never asked for (N1). An older
-// latest version, or one that removed the appendix, is a *Finding by its
-// date, as for a section.
+// N2, N3). A newer latest version that removed nothing and is dated after
+// asOf is a *Finding, its slice unchecked and its XML never asked for
+// (N1). An older latest version, or one that removed the appendix, is a
+// *Finding by the version list alone, as for a section.
 func (f fetcher) newer(ctx context.Context, s Source, asOf Date) ([]string, error) {
 	var stored *anchors.Derived
 	var m *meta.Meta
@@ -70,6 +74,15 @@ func (f fetcher) newer(ctx context.Context, s Source, asOf Date) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
+	lines, err := f.decide(ctx, s, asOf, sd, stored, m)
+	return append(lines, reissueNotes(s, vs, m)...), err
+}
+
+// decide is what newer prints before its reissue notes, and its error: the
+// stored version's standing, sd, and for a slice of Supplement I (stored,
+// what its check derived, is not nil), where eCFR's latest is newer and
+// removed nothing, what decides there (newer's doc).
+func (f fetcher) decide(ctx context.Context, s Source, asOf Date, sd standing, stored *anchors.Derived, m *meta.Meta) ([]string, error) {
 	line := "stored source_version_date " + string(m.SourceVersionDate) + ", eCFR's latest " + sd.latestText() + ": " + sd.verdict
 	lines := []string{s.Name + ": " + line}
 	if stored != nil && sd.stand == standNewer && !sd.removed {
@@ -82,13 +95,22 @@ func (f fetcher) newer(ctx context.Context, s Source, asOf Date) ([]string, erro
 			return lines, err
 		}
 		if changed {
-			lines = append(lines, s.Name+": "+slice)
-			return lines, findingf("%s; %s (R1b); nothing is written", line, slice)
+			return append(lines, s.Name+": "+slice), findingf("%s; %s (R1b); nothing is written", line, slice)
 		}
-		sd.stand = standCurrent // its slice hashes to the stored sha256_text: the newer date is information
-		lines = []string{s.Name + ": information: " + line, s.Name + ": information: " + slice}
+		return []string{s.Name + ": information: " + line, s.Name + ": information: " + slice}, nil
 	}
-	var noted []string
+	if sd.stand != standCurrent {
+		return lines, findingf("%s (R1b); nothing is written", line)
+	}
+	return lines, nil
+}
+
+// reissueNotes is a line for each issue_date, once, that vs, s's version
+// list, gives the stored date (m's source_version_date) and that is on or
+// after retrieved_at's day, or isn't a date: information, which never
+// changes the exit code.
+func reissueNotes(s Source, vs []Version, m *meta.Meta) []string {
+	var notes, noted []string
 	for _, v := range vs {
 		if v.Date != m.SourceVersionDate || v.IssueDate == "" || slices.Contains(noted, v.IssueDate) {
 			continue
@@ -105,22 +127,23 @@ func (f fetcher) newer(ctx context.Context, s Source, asOf Date) ([]string, erro
 			// day either may be first, so that day counts (worklist §8).
 			note += string(d) + ", issued on or after the day the stored file was fetched (retrieved_at " + string(m.RetrievedAt) + ")"
 		}
-		lines = append(lines, note+"; run regcorpus fetch --verify "+s.Name)
+		notes = append(notes, note+"; run regcorpus fetch --verify "+s.Name)
 	}
-	if sd.stand != standCurrent {
-		return lines, findingf("%s (R1b); nothing is written", line)
-	}
-	return lines, nil
+	return notes
 }
 
-// latestSlice fetches s, a slice of Supplement I, at latest, eCFR's latest
-// version, newer than the stored one, builds it as regcorpus parse builds
+// latestSlice fetches s, a slice of Supplement I, at latest, the date of
+// eCFR's latest version, newer than the stored one, removing nothing and
+// dated no later than the date eCFR is up to date as of (decide). It builds
+// the fetched XML as regcorpus parse builds
 // the stored version (anchors.BuildOn, its comment headings resolved
 // against the section stored's resolved against), and says whether its
-// sha256_text is m's, the stored one: changed when it differs or the XML
-// doesn't build. Its line claims only that: the comments "hash to the
-// stored sha256_text", not that they are the stored version's (PR #13's
-// round 1, §7, N2). A request that fails is an error.
+// sha256_text is m's, the stored one: changed when it differs or the
+// fetched XML doesn't build. For one that doesn't differ, its line claims
+// only that: the comments "hash to the stored sha256_text", not that they
+// are the stored version's (PR #13's round 1, §7, N2). A request that
+// fails, or a response Client.XML refuses (not UTF-8 or well-formed XML,
+// or another root), is an error.
 func (f fetcher) latestSlice(ctx context.Context, s Source, latest Date, stored *anchors.Derived, m *meta.Meta) (line string, changed bool, err error) {
 	body, err := f.client.XML(ctx, s, latest)
 	if err != nil {
@@ -140,7 +163,7 @@ func (f fetcher) latestSlice(ctx context.Context, s Source, latest Date, stored 
 type stand int
 
 const (
-	standCurrent stand = iota // eCFR's latest version is the stored one; newer also sets it for a slice whose newer version hashes to the stored sha256_text
+	standCurrent stand = iota // eCFR's latest version is the stored one
 	standNewer                // eCFR lists versions dated after the stored one
 	standOlder                // eCFR's latest is dated before the stored one
 	standRemoved              // eCFR's latest entry, at the stored date, removed the source
@@ -148,9 +171,9 @@ const (
 
 // standing is where a stored version stands in eCFR's version list: the
 // list's own latest date and whether an entry at it removed the source
-// (Latest), where that leaves the stored date, by dates alone as standOf
-// makes it (R1b; newer then changes it as standCurrent says), and what
-// that is, as fetch --latest prints it.
+// (Latest), where that leaves the stored date, by the version list alone
+// (standOf; R1b; for a slice of Supplement I, decide may go on to its
+// text), and what that is, as fetch --latest prints it.
 type standing struct {
 	latest  Date
 	removed bool

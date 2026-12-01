@@ -32,7 +32,8 @@ func Build(raw []byte) (*Derived, error) { return BuildOn(raw, nil) }
 // sha256 to Hash of its own text, separator and all (ADR 0013, the owner's
 // F1 call: the hash covers every character), a comment heading having none
 // (the owner's F5), and renders tree.json, text.md and sha256_text from
-// the tree. It does no I/O, so every error is about raw: a parse failure
+// the tree. It does no I/O, so every error is about raw, or about raw read
+// against on: a parse failure
 // is the parser's *parse.Error, with its location, and text that text.md
 // can't hold as it reads is TextMD's error, naming where it is. The same
 // bytes and on give the same output.
@@ -86,7 +87,8 @@ const lineBreaks = "\r\n\u0085\u2028\u2029"
 // heading that opens a slice), then each <P>'s text (its nodes' own texts,
 // a comment heading's too, joined as Join joins them, with nothing
 // between), then the CITA, if any (a slice has none), each after a blank
-// line. Every text is verbatim: no anchor IDs, no markup but
+// line. Each of t's texts is written as t holds it (a slice's heading has
+// lost its closing layout in the tree): no anchor IDs, no markup but
 // the "# " that starts the heading line, no normalization. The file is
 // UTF-8 with LF line ends, and ends with exactly one LF: the CITA's own, or
 // one added when its text has none. A tree with no CITA (an empty one
@@ -148,8 +150,8 @@ func shown(where, text string) error {
 // section's HEAD, or the heading that opens the slice, one space, then
 // every node's own text, comment headings' too, the whole document joined
 // as one run of a cite joins (Join: nothing inside a <P>, one space
-// between <P>s). The CITA is left out, so the hash changes only when the
-// rule's or the comments' words do. It is raw; SHA256Text normalizes it as
+// between <P>s). The CITA is left out, so a change to the CITA alone never
+// changes the hash. It is raw; SHA256Text normalizes it as
 // one string (N6), the heading and the space after it included. It is
 // JoinSection of t's Heading and the document's Paragraphs.
 func SectionText(t *parse.Tree) string {

@@ -168,8 +168,10 @@ func TestNoCommentsLineWhereTheCorpusKeepsNone(t *testing.T) {
 }
 
 // TestCommentAnchorsResolveExactly: a comment ID resolves only to a node
-// the slice holds; a heading's own path under "interp", a number past the
-// last, and another form are no anchor (ErrNoAnchor, exit 1).
+// the slice holds. Tried, each no anchor (ErrNoAnchor, exit 1): a number
+// past the last, a heading's own path under "interp", a sub-item the
+// comment doesn't have, a comment on a paragraph no heading names, and
+// "interp" in another case and a number with a leading zero.
 func TestCommentAnchorsResolveExactly(t *testing.T) {
 	root := storedBoth(t)
 	for _, id := range []string{"1024-41-b-2-i-interp-99", "1024-41-b-2-i-interp", "1024-41-b-2-i-interp-1-i", "1024-41-b-2-i-A-interp-1", "1024-41-b-2-i-Interp-1", "1024-41-b-2-i-interp-01"} {

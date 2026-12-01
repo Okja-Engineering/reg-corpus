@@ -32,12 +32,15 @@ import (
 // against the section it interprets as this check vouches for that
 // section (CheckStored, the chief of staff's F8; plan step 8, ADR 0016):
 // a refusal of that section is a refusal of s, naming both. on is that
-// check when the caller has just made it (CheckStoredOn), so a command
-// checks the section once (PR #13's round 1, §9); nil, and derive makes it.
+// check when the caller has just made it (CheckStoredOn: a regcorpus text
+// call's comments line alone, so that a call checks the section once; PR
+// #13's round 1, §9); nil, and derive makes it.
 //
 // Write, regcorpus parse's writer, is its write half; Check, step 6, is
 // its check half. end is how the caller ends refusals 2 and 3, so each
-// command keeps its own words (round 3 of PR #11, §1).
+// command keeps its own words (round 3 of PR #11, §1), but for those of
+// the section a slice interprets, which always end as CheckStored's do
+// (checkEnding).
 func derive(root string, s l0.Source, st l0.State, raw []byte, end ending, on *Derived) (*Derived, error) {
 	if st.Overrides() {
 		return nil, l0.Conflictf("%s exists, and applying overrides isn't built yet: the first source that needs a reviewed override builds it%s", s.OverridesPath(), end.overrides)
@@ -96,12 +99,12 @@ var (
 	}
 )
 
-// Check is the one check of a stored source before a command vouches for
-// it, prints from it or compares with it: fetch --verify (internal/ecfr,
-// inside l0.Update, whose Stored check is step 1), and, through
-// CheckStored, regcorpus text (its comments line through CheckStoredOn),
-// fetch --latest on a slice of Supplement I, and derive, of the section a
-// slice interprets. Given
+// Check is the one check of a stored source before fetch --verify vouches
+// for it (internal/ecfr, inside l0.Update, whose Stored check is step 1)
+// and, through CheckStored, before regcorpus text prints from it (its
+// comments line through CheckStoredOn), before fetch --latest compares a
+// slice of Supplement I, and before derive resolves a slice's headings
+// against the section it interprets. Given
 // what l0.Read found (st) and the raw XML l0.State.Stored returned, it
 // derives the source (derive: steps 2 to 5), then, step 6, refuses unless
 // the stored tree.json, text.md and sha256_text are what that derives
@@ -109,7 +112,9 @@ var (
 // regenerates them; use says what the caller does only with what it
 // derives again, as the refusal reads ("fetch --verify vouches only for
 // what it derives again"). It returns what it derived. Every refusal is an
-// *l0.Conflict; a derived file it can't read is an error as is.
+// *l0.Conflict; a derived file it can't read is an error as is, and so is
+// any file or directory of the section a slice interprets that derive's
+// check of it can't read.
 func Check(root string, s l0.Source, st l0.State, raw []byte, use string) (*Derived, error) {
 	return check(root, s, st, raw, use, nil)
 }
@@ -132,8 +137,10 @@ func check(root string, s l0.Source, st l0.State, raw []byte, use string, on *De
 	return d, nil
 }
 
-// CheckStored is Check for a reader that writes nothing and takes no
-// lock: it reads s under root (l0.Read) and makes the Stored check (step
+// CheckStored is Check for a caller that reads s outside l0.Update; it
+// takes no lock of s and writes nothing itself (derive's caller may hold
+// the lock of a slice that interprets s, and write that slice's files): it
+// reads s under root (l0.Read) and makes the Stored check (step
 // 1: meta.yaml names s, and raw/ holds exactly the raw file it describes,
 // with sha256_raw's bytes), then Check. It returns what it derived and the
 // meta.yaml it read. Every writer replaces a whole file by rename, so a

@@ -125,19 +125,24 @@ const (
 //     "(a) 2(1)" holds the running text "2(1)".
 //
 // Where cases 2 and 3 find more than one failure, follow reports the one
-// that comes first in the XML.
+// that comes first in the XML (an italic comment number's, below, are
+// italicHeading's, in its own order).
 //
 // In a slice of Supplement I the labels are a comment's "1." and a
 // sub-item's "i." (commentAt), which start with a letter or a digit, so no
 // run holds one, and paren is not called: neither case 2 nor case 3's
-// check after a dash arises, and a "(" there is text. Such a label ends with its one
-// space, so case 1's "right after the label" is past that space: "4. i."
-// chains a sub-item to its comment, as "1. <I>Heading.</I> i." does after
-// a heading (decision 12, read as written; PR #13's round 1, §3). A
-// comment number may be inside
+// check after a dash arises, and a "(" there is text. Such a label is
+// followed by a space or ends its <P>, so case 1's "right after the label"
+// is past one space: "4. i." chains a sub-item to its comment, as "1.
+// <I>Heading.</I> i." does after a heading (decision 12, read as written;
+// PR #13's round 1, §3). A comment number may be inside
 // its heading's <I>, as in "<I>2. Servicer discretion.</I>" (the chief of
 // staff's F9): then its heading is the rest of that one <I> element, past
-// one space.
+// one space (italicHeading). But follow looks for case 1's label first, so
+// an italic comment number may have a sub-item after it and no heading, as
+// in "<I>1.</I> i. Text." and "<I>1. </I>i. Text." (the chief of staff's
+// reading of round 1, §3, in round 6); with neither, "<I>1.</I> Text."
+// fails.
 func (p *parser) follow(pa *para, pos int, label label, w after) (next, error) {
 	s, prev := pa.text, label.text
 	run := pos + len(nonWord(s[pos:]))
@@ -145,7 +150,7 @@ func (p *parser) follow(pa *para, pos int, label label, w after) (next, error) {
 	switch {
 	case w == afterHeading:
 		seps = []string{"—", " "}
-	case p.appendix(): // a comment's or sub-item's label ends with its one space (commentAt)
+	case p.appendix(): // a space follows a comment's or sub-item's label, or it ends its <P> (commentAt)
 		seps = []string{" "}
 	}
 	for _, sep := range seps {
@@ -202,10 +207,13 @@ func (p *parser) follow(pa *para, pos int, label label, w after) (next, error) {
 }
 
 // italicHeading reads the heading of an italic comment number, label,
-// whose <I> opens the paragraph (commentAt): exactly one space, italic,
-// at pos, then the heading, the rest of that <I> element. Anything else
-// fails as Malformed: no space, or a space then nothing, at pos; a second
-// space; a second <I> inside.
+// whose <I> opens the paragraph (commentAt), when no label follows it
+// (follow): exactly one space, italic, at pos, then the heading, italic
+// and not starting with a space, the rest of that <I> element. Without
+// that space and the heading's italic first character, it fails as
+// Malformed at pos; else a second <I> in the italic text, whether it holds
+// the heading or comes right after it, fails at its start tag
+// (oneElement).
 func (p *parser) italicHeading(pa *para, label label, pos int) (next, error) {
 	s, h := pa.text, pos+1
 	if pos >= len(s) || s[pos] != ' ' || !pa.italic[pos] || h >= len(s) || !pa.italic[h] || s[h] == ' ' {
@@ -239,9 +247,9 @@ func (p *parser) tokenAt(pa *para, i int) (label, bool, error) {
 // else with the shape ("ab.", "a1.", or digits too large for an int) is no
 // label. A label is one run of text, all italic or none of it, in one <I>
 // element; an italic label is a comment number, only at the paragraph's
-// start, opening its <I> (italicHeading reads the heading after it); and a
-// comment number has no leading zero. A label that breaks one of these
-// fails as Unplaceable.
+// start, opening its <I> (follow reads the sub-item or italicHeading the
+// heading after it); and a comment number has no leading zero. A label
+// that breaks one of these fails as Unplaceable.
 func (p *parser) commentAt(pa *para, i int) (l label, ok bool, err error) {
 	s := pa.text
 	j := i
@@ -289,10 +297,12 @@ func (p *parser) commentAt(pa *para, i int) (l label, ok bool, err error) {
 // is one <I> element holding the whole <P>, else it fails as Malformed.
 // Its label is that number and one or more labels "(x)" (ASCII letters or
 // digits), which name the paragraph it resolves to (place); a title may
-// follow, past a space or none ("41(b)(2)Review of…"). A heading names one
-// paragraph: any "(" after its label, which a second label, a range or a
-// parenthesis would hold, fails as Unplaceable there, as does a "(" in the
-// label that starts no label.
+// follow, past a space or none ("41(b)(2)Review of…"). Any "(" after its
+// label, in a second label, a range or second paragraph written with one,
+// or a parenthesis, fails as Unplaceable there, as does a "(" in the label
+// that starts no label. Nothing else after the label is parsed: it is the
+// title, so a range or second paragraph written with no "(" is part of it
+// ("41(g)(1)–3" names g-1; PR #13's round 6, A-A3).
 func (p *parser) headingLead(pa *para, n int) (lead, bool, error) {
 	_, num, _ := strings.Cut(p.on.Section, ".")
 	s := pa.text
@@ -327,9 +337,11 @@ func (p *parser) headingLead(pa *para, n int) (lead, bool, error) {
 }
 
 // oneElement fails at the first <I> start tag inside the italic text from
-// h to end other than the heading's own, at h: a second <I> right after the
-// heading. No <I> is empty (readPara), so none starts before the heading
-// past its label, and none at end.
+// h to end other than the one at h, which is the heading's own, or an
+// italic comment number's (italicHeading): a second <I> right after the
+// heading, or one that holds an italic comment number's heading. No <I> is
+// empty (readPara), so none starts between a label and a heading outside
+// its <I>, and none at end.
 func (p *parser) oneElement(pa *para, h, end int) error {
 	if o := pa.opened(h, end); o != nil {
 		return p.fail(o.offset, Malformed, "", "a heading is one <I> element; here a second <I> follows it")

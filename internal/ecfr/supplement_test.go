@@ -36,7 +36,8 @@ func suppFake(t *testing.T) (*fakeECFR, *Client) {
 }
 
 // suppRoot is a corpus root holding 1024.41's and supplement-i/41's
-// committed files, supplement-i/41's verified_on v.
+// committed files, but for verified_on: 2026-11-20 in 1024.41's meta.yaml
+// and v in supplement-i/41's.
 func suppRoot(t *testing.T, v *meta.NullDate) (root, before string) {
 	t.Helper()
 	root = corpusRoot(t)
@@ -170,12 +171,14 @@ func newerSuppAt(date string, removed bool) string {
 }
 
 // TestLatestDecidesSupplementIByItsSlice: eCFR versions Supplement I
-// whole, so a newer version whose comments on 1024.41 hash to the stored
-// sha256_text is information, every line about it marked so, exit 0,
-// while one whose comments differ exits 1, saying sha256_text differs, and
-// one whose comments don't build exits 1, saying why; a newer version that
-// removed the appendix exits 1 by its date, its XML never asked. In each
-// case --latest writes nothing.
+// whole, so a newer latest version that removed nothing, dated no later
+// than the date eCFR is up to date as of, is fetched. One whose comments
+// on 1024.41 hash to the stored sha256_text is information, its lines
+// marked so, exit 0; one whose comments differ exits 1, saying sha256_text
+// differs; and one whose fetched XML doesn't build exits 1, saying why. A
+// newer latest version that removed the appendix exits 1 by the version
+// list alone, its XML never asked for. In each case --latest writes
+// nothing.
 func TestLatestDecidesSupplementIByItsSlice(t *testing.T) {
 	raw := string(repoFile(t, rawPath("supplement-i/41")))
 	const line = "supplement-i/41: stored source_version_date 2025-07-15, eCFR's latest 2026-02-01: newer versions 2026-02-01\n"
@@ -236,10 +239,11 @@ func TestLatestDecidesSupplementIByItsSlice(t *testing.T) {
 // 1b): when eCFR's entry for the stored date has an issue_date on or after
 // retrieved_at's day, or one that isn't a date, --latest prints its note
 // after its other lines, as it does for a section: whether a newer version's
-// slice is the stored one, differs or doesn't build, or that version is
-// dated after the date eCFR is up to date as of, can't be fetched, isn't
-// well-formed XML, or removed the appendix. The exit code and the other
-// lines are as without the note. A section's are as before plan step 8.
+// slice hashes to the stored sha256_text, differs or doesn't build, or
+// that version is dated after the date eCFR is up to date as of, its
+// request fails, its XML isn't well-formed, or it removed the appendix.
+// The exit code and the other lines are as without the note. A section's
+// are as before plan step 8.
 func TestLatestPrintsTheReissueNoteWhateverTheSliceDecides(t *testing.T) {
 	raw := string(repoFile(t, rawPath("supplement-i/41")))
 	same := strings.Replace(raw, "Coverage of RESPA", "Coverage of RESPA.", 1)
@@ -316,9 +320,9 @@ func TestLatestPrintsTheReissueNoteWhateverTheSliceDecides(t *testing.T) {
 
 // TestLatestAsksForNoSliceAfterUpToDateAsOf (PR #13's round 1, §7, N1):
 // --latest never asks eCFR for a date after the one title 12 is up to date
-// as of (2026-11-19 in the fake), so a newer Supplement I version dated
-// after it can't have its slice checked: it fails closed, exit 1, saying
-// so, and no XML is asked for.
+// as of (2026-11-19 in the fake), so a newer latest Supplement I version
+// that removed nothing and is dated after it can't have its slice checked:
+// it fails closed, exit 1, saying so, and no XML is asked for.
 func TestLatestAsksForNoSliceAfterUpToDateAsOf(t *testing.T) {
 	f, c := suppFake(t)
 	f.set(versionsURI("supplement-i/41"), reply{body: newerSuppAt("2026-12-15", false)})
@@ -340,9 +344,9 @@ func TestLatestAsksForNoSliceAfterUpToDateAsOf(t *testing.T) {
 
 // TestLatestChecksASliceDatedUpToDateAsOf (PR #13's round 2, §3, X9): the
 // bound excludes only dates after the one title 12 is up to date as of, so
-// a newer Supplement I version dated that very day (2026-11-19 in the
-// fake) has its slice fetched and checked, and one that hashes to the
-// stored sha256_text is information, exit 0.
+// a newer latest Supplement I version that removed nothing and is dated
+// that very day (2026-11-19 in the fake) is fetched and its slice checked,
+// and one that hashes to the stored sha256_text is information, exit 0.
 func TestLatestChecksASliceDatedUpToDateAsOf(t *testing.T) {
 	const day = "2026-11-19"
 	raw := string(repoFile(t, rawPath("supplement-i/41")))

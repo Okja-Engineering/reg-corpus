@@ -22,8 +22,8 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/sink"
 )
 
-// corpusRoot returns a root holding the three section directories, each with
-// only its .gitkeep, as the scaffold left them.
+// corpusRoot returns a root holding every source's directory, each with
+// only a .gitkeep.
 func corpusRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -992,7 +992,7 @@ func TestFetchTemporariesAndRawBytesAreSafeFromGit(t *testing.T) {
 	if raw == 0 || meta == 0 {
 		t.Fatalf("committed under sources/: %v; want raw XML and meta.yaml", paths)
 	}
-	paths = append(paths, // a later source and later steps' files
+	paths = append(paths, // another version's raw file, an overrides.yaml, and files already committed
 		"sources/ecfr/title-12/supplement-i/41/raw/2025-01-01.xml",
 		"sources/ecfr/title-12/supplement-i/41/meta.yaml",
 		"sources/ecfr/title-12/1024.41/tree.json",

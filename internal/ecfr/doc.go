@@ -146,12 +146,13 @@
 //     (newer, older or a removal is a *Finding, exit 1, its advice by
 //     direction, none for a removal at the stored date); that version's
 //     XML, built as parse builds it, must have tree.json's node paths in
-//     order with their sha256s, and the stored sha256_text (F6: i, T2), else
-//     the nodes, or the heading or paragraph that differs outside them, are
-//     named. The normalized text is the version (F1: A): sha256_raw, fresh
-//     and stored, and the nodes whose raw text differs are printed as
-//     information only. Then, only if that passes (F4 c), govinfo:
-//     Client.Granule asks govinfo's link service for the section's
+//     order with their sha256s (a Supplement I comment heading's, which has
+//     none there, worked out; below), and the stored sha256_text (F6: i,
+//     T2), else the nodes, or the heading or paragraph that differs outside
+//     them, are named. The normalized text is the version (F1: A):
+//     sha256_raw, fresh and stored, and the nodes whose raw text differs
+//     are printed as information only. Then, only if that passes (F4 c),
+//     govinfo: Client.Granule asks govinfo's link service for the section's
 //     2026-edition granule (F2: G1), on govinfo's own origin, through the
 //     same get as eCFR, an error naming the URL that failed; internal/govinfo
 //     reads it (its closed grammar and the layout rule, F3: C1). Its heading
@@ -179,7 +180,9 @@
 //     issue_date (Version.IssueDate, read only here) is on or after
 //     retrieved_at's day, a possible reissue, or isn't a YYYY-MM-DD date, is
 //     printed as information only, a date as a date and anything else
-//     quoted. R1b's Supplement I clause is built in plan step 8 (below).
+//     quoted, whatever else --latest finds once it has read the list
+//     (reissueNotes; PR #13's round 6, 1b). R1b's Supplement I clause is
+//     built in plan step 8 (below).
 //   - No upstream byte reaches the output unescaped. The guarantee is the
 //     sink (internal/sink; worklist round 3, §1): every line fetch writes,
 //     to stdout or stderr, a say line or an error, goes through the Writer
@@ -193,7 +196,8 @@
 //     issue_date as above; a root element's name and values (rootElement,
 //     parse.Qualified); a URL a redirect led to must be printable ASCII
 //     (getFrom); an HTTP status, a DOCTYPE, PI or XML declaration
-//     parse.WellFormed refuses, a heading or a paragraph in a diff, and a
+//     parse.WellFormed refuses, a heading or a paragraph in a diff, a
+//     block's text in internal/parse's errors about a slice, and a
 //     granule's values in internal/govinfo's errors, are quoted.
 //     encoding/xml's own messages for XML that is not well-formed are
 //     printed as it writes them, and a name there may hold a C1 control or
@@ -233,7 +237,9 @@
 //     its version fields as for a section (the owner's F3: the stored
 //     appendix version, 2025-07-15 and ["90 FR 20793"]).
 //   - parse writes its tree.json, text.md and sha256_text through
-//     anchors.Write, which checks 1024.41 first (the chief of staff's F8).
+//     anchors.Write, which checks its meta.yaml and raw file, and that it
+//     has no overrides.yaml, then 1024.41 (the chief of staff's F8), then
+//     builds its raw XML against 1024.41's tree.
 //   - --verify checks it in the same three steps: the stored source
 //     (anchors.Check, its headings resolved against 1024.41 as CheckStored
 //     vouches for it); eCFR's latest, fetched and built against the same
@@ -245,19 +251,22 @@
 //     govinfo.ReadComments slicing it as parse does (the owner's F1, the
 //     chief of staff's F12).
 //   - --latest checks its stored files as --verify's first step does
-//     (anchors.CheckStored), since sha256_text is what it compares; when
-//     eCFR's latest is newer and removed nothing, it fetches that version
-//     and builds its slice (latestSlice, newer.go): a sha256_text other
-//     than the stored one, or XML that doesn't build, is a *Finding, exit
-//     1; the stored one is information, every line about that version
-//     marked so, exit 0 (the owner's F11; PR #13's round 1, §7, N3). Only
-//     sha256_text is compared, not the tree, so the line says the comments
-//     "hash to the stored sha256_text" (N2). It asks for no date after the
-//     date eCFR is up to date as of, titles.json's, which every fetch reads
-//     first: a newer version dated after it is a *Finding, exit 1, its
-//     slice unchecked (N1). An older latest version, or one that removed
-//     the appendix, is a *Finding by its date, as for a section. It is the
-//     one source --latest fetches XML for.
+//     (anchors.CheckStored), since sha256_text is what it compares. When
+//     eCFR's latest version is newer, removed nothing and is dated no later
+//     than the date eCFR is up to date as of (titles.json's, which every
+//     fetch reads first), it fetches that version and builds its slice
+//     (latestSlice, newer.go): a sha256_text other than the stored one, or
+//     fetched XML that doesn't build, is a *Finding, exit 1; the stored one
+//     is information, the lines about that version marked so, exit 0 (the
+//     owner's F11; PR #13's round 1, §7, N3). A request that fails, or a
+//     response that isn't UTF-8, isn't well-formed XML or has another root,
+//     is an error, exit 2. Only sha256_text is compared, not the tree, so
+//     the line says the comments "hash to the stored sha256_text" (N2). A
+//     newer latest version that removed nothing and is dated after that
+//     date is a *Finding, exit 1, its XML never asked for (N1). An older
+//     latest version, or one that removed the appendix, is a *Finding by
+//     the version list alone, as for a section. It is the one source
+//     --latest fetches XML for.
 //   - text passes each section's comments source to internal/lookup
 //     (corpus, textcmd.go); a slice of Supplement I is reached only through
 //     the section it interprets, since its anchor IDs are under that
