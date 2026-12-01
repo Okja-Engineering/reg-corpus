@@ -7,6 +7,7 @@
 package ecfr
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 
@@ -226,6 +227,88 @@ func TestLatestDecidesSupplementIByItsSlice(t *testing.T) {
 			}
 			if tc.removed && asked(f, apiPath+"/full/") {
 				t.Errorf("a removed version's XML was asked")
+			}
+		})
+	}
+}
+
+// TestLatestPrintsTheReissueNoteWhateverTheSliceDecides (PR #13's round 6,
+// 1b): when eCFR's entry for the stored date has an issue_date on or after
+// retrieved_at's day, or one that isn't a date, --latest prints its note
+// after its other lines, as it does for a section: whether a newer version's
+// slice is the stored one, differs or doesn't build, or that version is
+// dated after the date eCFR is up to date as of, can't be fetched, isn't
+// well-formed XML, or removed the appendix. The exit code and the other
+// lines are as without the note. A section's are as before plan step 8.
+func TestLatestPrintsTheReissueNoteWhateverTheSliceDecides(t *testing.T) {
+	raw := string(repoFile(t, rawPath("supplement-i/41")))
+	same := strings.Replace(raw, "Coverage of RESPA", "Coverage of RESPA.", 1)
+	changed := strings.Replace(raw, "as having been received 45 days or more", "as having been received 46 days or more", 1)
+	unbuilt := strings.Replace(raw, "<P><I>41(b)(3) Determining", "<P><I>41(b)(4) Determining", 1)
+	const (
+		late    = `"2026-11-30"`
+		bad     = `"2026-11-3"`
+		lateFor = " with issue_date 2026-11-30, issued on or after the day the stored file was fetched (retrieved_at "
+		badFor  = " with issue_date \"2026-11-3\", not a YYYY-MM-DD date, so whether it was reissued since it was fetched is unknown; run regcorpus fetch --verify "
+	)
+	noteLate := "supplement-i/41: information: eCFR lists 2025-07-15" + lateFor + "2026-11-29); run regcorpus fetch --verify supplement-i/41\n"
+	noteBad := "supplement-i/41: information: eCFR lists 2025-07-15" + badFor + "supplement-i/41\n"
+	stands := func(to string) string {
+		return "stored source_version_date 2025-07-15, eCFR's latest " + to + ": newer versions " + to + "\n"
+	}
+	const comments = "supplement-i/41: the comments on 1024.41 at 2026-02-01 "
+	for _, tc := range []struct {
+		name, section, date string
+		removed             bool
+		issued              string
+		xml                 reply // at date
+		code                int
+		lines               []string // what each line of stdout starts with
+	}{
+		{"the stored slice", "supplement-i/41", "2026-02-01", false, late, reply{body: same}, 0,
+			[]string{"supplement-i/41: information: " + stands("2026-02-01"), "supplement-i/41: information: the comments on 1024.41 at 2026-02-01 hash to the stored sha256_text " + textSupp + "\n", noteLate}},
+		{"a changed slice", "supplement-i/41", "2026-02-01", false, late, reply{body: changed}, 1,
+			[]string{"supplement-i/41: " + stands("2026-02-01"), comments + "differ from the stored version: ", noteLate}},
+		{"a slice that doesn't build", "supplement-i/41", "2026-02-01", false, late, reply{body: unbuilt}, 1,
+			[]string{"supplement-i/41: " + stands("2026-02-01"), comments + "don't build as regcorpus parse builds the stored version: ", noteLate}},
+		{"a date after eCFR's", "supplement-i/41", "2026-12-15", false, late, reply{body: same}, 1,
+			[]string{"supplement-i/41: " + stands("2026-12-15"), noteLate}},
+		{"an XML request that fails", "supplement-i/41", "2026-02-01", false, late, reply{status: http.StatusInternalServerError, body: "down", raw: true}, 2,
+			[]string{"supplement-i/41: " + stands("2026-02-01"), noteLate}},
+		{"malformed XML", "supplement-i/41", "2026-02-01", false, late, reply{body: raw + "<P>"}, 2,
+			[]string{"supplement-i/41: " + stands("2026-02-01"), noteLate}},
+		{"a malformed issue_date, a changed slice", "supplement-i/41", "2026-02-01", false, bad, reply{body: changed}, 1,
+			[]string{"supplement-i/41: " + stands("2026-02-01"), comments + "differ from the stored version: ", noteBad}},
+		{"a removal", "supplement-i/41", "2026-02-01", true, late, reply{}, 1,
+			[]string{"supplement-i/41: stored source_version_date 2025-07-15, eCFR's latest 2026-02-01 (removed): newer versions 2026-02-01 (removed)\n", noteLate}},
+		{"a section's newer version", "1024.41", "2026-02-01", false, late, reply{}, 1,
+			[]string{"1024.41: " + stands("2026-02-01"), "1024.41: information: eCFR lists 2025-07-15" + lateFor + "2026-11-22); run regcorpus fetch --verify 1024.41\n"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c := suppFake(t)
+			id, list := "Supplement I to Part 1024", newerSuppAt(tc.date, tc.removed)
+			if tc.section == "1024.41" {
+				id = tc.section
+				list = strings.Replace(versions41, `],"meta"`, `,{"date":"`+tc.date+`","issue_date":"`+tc.date+`","identifier":"1024.41","removed":false}],"meta"`, 1)
+			}
+			f.set(versionsURI(tc.section), reply{body: strings.Replace(list, `],"meta"`,
+				`,{"date":"2025-07-15","issue_date":`+tc.issued+`,"identifier":"`+id+`","removed":false}],"meta"`, 1)})
+			if tc.xml.body != "" {
+				f.set(xmlURI(tc.date, tc.section), tc.xml)
+			}
+			root, _ := suppRoot(t, nil)
+			before := tree(t, root)
+			code, stdout, stderr := latestAt(t, root, c, tc.section)
+			lines := strings.SplitAfter(stdout, "\n")
+			ok := len(lines) == len(tc.lines)+1 // stdout ends in a LF
+			for i := 0; ok && i < len(tc.lines); i++ {
+				ok = strings.HasPrefix(lines[i], tc.lines[i])
+			}
+			if code != tc.code || !ok || (code == 0) != (stderr == "") || strings.Contains(stderr, "issue_date") {
+				t.Errorf("exit %d, stdout\n%s\nstderr %q; want %d and lines starting\n%s", code, stdout, stderr, tc.code, strings.Join(tc.lines, "\n"))
+			}
+			if !equalTrees(before, tree(t, root)) {
+				t.Errorf("files changed")
 			}
 		})
 	}

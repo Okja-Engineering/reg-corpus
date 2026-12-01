@@ -565,6 +565,15 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		// Worklist round 3, §4 (N-b): a <P> of nothing but White_Space is
 		// refused, a no-break space's too.
 		"one or more <P>s, none of only White_Space",
+		// PR #13's round 6: how --verify compares a comment heading
+		// (C-A10), what ends the slice (C-A6), an appendix granule's form
+		// (C-R6), and what --latest does for supplement-i/41 (C-A2, C-A11).
+		"each with the same sha256 of its normalized own text, worked out for a Supplement I comment heading, which tree.json gives none) and the stored sha256_text",
+		"to the next that opens the comments on another section of part 1024 or on an appendix, or to the appendix's end (regcorpus parse -h)",
+		`Its form is a section granule's, but that its FDSYS may hold a TITLE, and that in place of the SECTION it has an APPENDIX: an EAR ("Pt. 1024, Supp. I"), then headings (HD), <P>s and any page breaks, in any order, then one citation note. Its VOL must be 8`,
+		"doesn't change the exit code, whatever else --latest finds: --verify compares its text",
+		"when eCFR's latest version is newer, removed nothing and is dated no later than the date eCFR is up to date as of, it is fetched and built as regcorpus parse builds the stored one, and its comments on 1024.41 decide (R1b; the owner's F11 call): fetched XML that doesn't build, or comments whose sha256_text, which is printed, isn't the stored one, exit 1; comments that hash to the stored one make that version information, each of its lines marked so",
+		"A newer latest version that removed nothing and is dated after the date eCFR is up to date as of is never asked for: it exits 1, its comments unchecked. A request that fails, or a response that isn't UTF-8, isn't well-formed XML or has another root, exits 2",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("fetch -h lacks %q", want)
@@ -579,6 +588,9 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		" under sources/, a conflict with a stored file, a symlink or a file in place of a directory, or a name that differs only in case",
 		"(under .cache/ each is exit 2, below)",
 		"1024.30 and 1024.31, refused before the lock",
+		// PR #13's round 6, C-R3 and C-A11: --latest's refusal of
+		// supplement-i/41's stored files, and its findings.
+		"With --latest, also: for supplement-i/41, --verify's step 1 refuses; eCFR's latest version is newer than the stored one (for supplement-i/41, when it removed nothing, only if it is dated after the date eCFR is up to date as of, its fetched XML doesn't build, or its comments on 1024.41 have another sha256_text), older (eCFR no longer lists the stored version as latest), or removed the section",
 	} {
 		if !strings.Contains(exit1, want) {
 			t.Errorf("fetch -h's Exit 1 list lacks %q: %q", want, exit1)

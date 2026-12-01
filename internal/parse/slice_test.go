@@ -110,6 +110,21 @@ var sliceFixtures = []struct {
 		parse.Malformed, "", "<P><I>41(l)", "outside the comments on 1024.41"},
 	{"a Paragraph 41() heading before the slice", intro, intro + "<P><I>Paragraph 41(b)(1).</I></P>\n",
 		parse.Malformed, "", "<P><I>Paragraph 41(b)(1)", "outside the comments on 1024.41"},
+	// Round 6, 1a: a heading element outside the slice whose text starts by
+	// naming 1024.41 is refused, whatever follows the number but a letter
+	// or a digit, after the slice and before it, at each level.
+	{"an HD2 § 1024.41(k)(5) continued after the slice", appendixMS, appendixMS + "<HD2>§ 1024.41(k)(5) continued\n</HD2>\n<P>2. Another comment.</P>\n",
+		parse.Malformed, "", "<HD2>§ 1024.41(k)(5)", `a heading element outside the comments on 1024.41, "§ 1024.41(k)(5) continued", names 1024.41`},
+	{"an HD3 Section 1024.41, continued after the slice", appendixMS, appendixMS + "<HD3>Section 1024.41, continued\n</HD3>\n<P>2. Another comment.</P>\n",
+		parse.Malformed, "", "<HD3>Section 1024.41, continued", `a heading element outside the comments on 1024.41, "Section 1024.41, continued", names 1024.41`},
+	{"an HD1 bare § 1024.41 after the slice", appendixMS, appendixMS + "<HD1>§ 1024.41\n</HD1>\n<P>2. Another comment.</P>\n",
+		parse.Malformed, "", "<HD1>§ 1024.41\n", `a heading element outside the comments on 1024.41, "§ 1024.41", names 1024.41`},
+	{"an HD3 § 1024.41(k)(5) continued before the slice", intro, intro + "<HD3>§ 1024.41(k)(5) continued\n</HD3>\n<P>2. Another comment.</P>\n",
+		parse.Malformed, "", "<HD3>§ 1024.41(k)(5)", `a heading element outside the comments on 1024.41, "§ 1024.41(k)(5) continued", names 1024.41`},
+	{"an HD1 Section 1024.41, continued before the slice", intro, intro + "<HD1>Section 1024.41, continued\n</HD1>\n<P>2. Another comment.</P>\n",
+		parse.Malformed, "", "<HD1>Section 1024.41, continued", `a heading element outside the comments on 1024.41, "Section 1024.41, continued", names 1024.41`},
+	{"an HD2 bare § 1024.41 before the slice", intro, intro + "<HD2>§ 1024.41\n</HD2>\n<P>2. Another comment.</P>\n",
+		parse.Malformed, "", "<HD2>§ 1024.41\n", `a heading element outside the comments on 1024.41, "§ 1024.41", names 1024.41`},
 	// A second heading opens the comments on 1024.41 (CM19).
 	{"a second opening heading", appendixMS, appendixMS + "<HD2>§ 1024.41—Loss Mitigation Procedures, again\n</HD2>\n",
 		parse.Malformed, "", "<HD2>§ 1024.41—Loss Mitigation Procedures, again", "a second heading opens the comments on 1024.41"},
@@ -198,6 +213,44 @@ func TestSliceEndsWhereOtherCommentsOpen(t *testing.T) {
 				t.Errorf("the slice differs from the stored one")
 			}
 		})
+	}
+}
+
+// TestWhatIsNotRefusedOutsideTheSlice (round 6, 1a): a heading element
+// naming a longer number than 1024.41 is not refused, before the slice or
+// after it, at each level, and the slice is the stored one. The rule is for
+// heading elements alone, so a <P> that names 1024.41 is not refused
+// either, nor is a <P> in a form of a comment heading that the parser
+// doesn't look for. These and the comment after each are neither read nor
+// refused (ADR 0016, Consequences).
+func TestWhatIsNotRefusedOutsideTheSlice(t *testing.T) {
+	raw := readSupp(t)
+	whole, err := parseSupp(t, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, block := range []string{
+		"<HD1>§ 1024.410\n</HD1>\n",
+		"<HD2>§ 1024.410(a) continued\n</HD2>\n",
+		"<HD3>Section 1024.410, continued\n</HD3>\n",
+		"<HD1>Section 1024.41a, continued\n</HD1>\n",
+		"<HD2>§ 1024.41a\n</HD2>\n",
+		"<HD3>§ 1024.41a(b) continued\n</HD3>\n",
+		"<P>§ 1024.41(k)(5) continued</P>\n",
+		"<P><I>§ 41(k)(5).</I></P>\n",
+		"<P><I>Paragraphs 41(k)(4) and (5).</I></P>\n",
+	} {
+		for where, at := range map[string]string{"after": appendixMS, "before": intro} {
+			t.Run(where+" "+block, func(t *testing.T) {
+				tree, err := parseSupp(t, fixture(t, raw, at, at+block+"<P>2. Another comment.</P>\n"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if sliceJSON(t, tree) != sliceJSON(t, whole) {
+					t.Errorf("the slice differs from the stored one")
+				}
+			})
+		}
 	}
 }
 

@@ -143,13 +143,15 @@ func TestReadCommentsRefusesWhatIsNotSupplementI(t *testing.T) {
 // slice ends where eCFR's does, at the next HD that opens another
 // section's or appendix's comments (parse.EndsComments), and fails closed
 // as parse does: an HD inside it that opens none, a heading naming
-// 1024.41 itself among them (round 2, §1), is refused, as is a comment
-// heading on 41() outside it, in a <P> or an HD (parse.CommentHeading;
-// round 2, §2).
+// 1024.41 itself among them (round 2, §1), is refused, as are, outside it,
+// a comment heading on 41() in a <P> or an HD (parse.CommentHeading; round
+// 2, §2) and an HD that names 1024.41 (parse.NamesSection; round 6, 1a).
+// An HD that names a longer number, and a <P> that names 1024.41, are not.
 func TestReadCommentsSlicesAsParseDoes(t *testing.T) {
 	ok := string(read(t, granuleSupp))
 	const appendixMS = `<HD SOURCE="HD1">Appendix MS to Part 1024—Mortgage Servicing Model Forms and Clauses</HD>`
 	const intro = `<HD SOURCE="HD2">Introduction</HD>`
+	const comment = "\n<P>2. Another comment.</P>"
 	for _, tc := range []struct {
 		name, old, new string
 		paragraphs     int // the slice's, or 0 for a refusal
@@ -182,6 +184,27 @@ func TestReadCommentsSlicesAsParseDoes(t *testing.T) {
 			`a comment heading on 1024.41 outside its comments: "41(l) Another paragraph."`},
 		{"an HD Paragraph 41() heading before it", intro, intro + "\n" + `<HD SOURCE="HD3">Paragraph 41(b)(1).</HD>`, 0,
 			`a comment heading on 1024.41 outside its comments: "Paragraph 41(b)(1)."`},
+		// Round 6, 1a: an HD outside it that names 1024.41, after and
+		// before, as govinfo writes it (a thin space) and as eCFR does.
+		{"an HD § 1024.41(k)(5) after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD2">§` + string(rune(0x2009)) + `1024.41(k)(5) continued</HD>` + comment, 0,
+			`an HD outside the comments on 1024.41, "§ 1024.41(k)(5) continued", names 1024.41`},
+		{"an HD Section 1024.41, continued after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD3">Section 1024.41, continued</HD>` + comment, 0,
+			`an HD outside the comments on 1024.41, "Section 1024.41, continued", names 1024.41`},
+		{"an HD bare § 1024.41 after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD1">§ 1024.41</HD>` + comment, 0,
+			`an HD outside the comments on 1024.41, "§ 1024.41", names 1024.41`},
+		{"an HD § 1024.41(k)(5) before it", intro, intro + "\n" + `<HD SOURCE="HD3">§ 1024.41(k)(5) continued</HD>` + comment, 0,
+			`an HD outside the comments on 1024.41, "§ 1024.41(k)(5) continued", names 1024.41`},
+		{"an HD Section 1024.41, continued before it", intro, intro + "\n" + `<HD SOURCE="HD1">Section 1024.41, continued</HD>` + comment, 0,
+			`an HD outside the comments on 1024.41, "Section 1024.41, continued", names 1024.41`},
+		{"an HD bare § 1024.41 before it", intro, intro + "\n" + `<HD SOURCE="HD2">§ 1024.41</HD>` + comment, 0,
+			`an HD outside the comments on 1024.41, "§ 1024.41", names 1024.41`},
+		// A longer number, and a <P>, are not refused.
+		{"an HD § 1024.410 after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD2">§ 1024.410(a) continued</HD>` + comment, 123, ""},
+		{"an HD § 1024.41a after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD3">§ 1024.41a</HD>` + comment, 123, ""},
+		{"an HD Section 1024.410 before it", intro, intro + "\n" + `<HD SOURCE="HD1">Section 1024.410, continued</HD>` + comment, 123, ""},
+		{"an HD Section 1024.41a before it", intro, intro + "\n" + `<HD SOURCE="HD2">Section 1024.41a, continued</HD>` + comment, 123, ""},
+		{"a <P> § 1024.41(k)(5) after it", appendixMS, appendixMS + "\n" + `<P>§ 1024.41(k)(5) continued</P>` + comment, 123, ""},
+		{"a <P> § 1024.41(k)(5) before it", intro, intro + "\n" + `<P>§ 1024.41(k)(5) continued</P>` + comment, 123, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if strings.Count(ok, tc.old) != 1 {

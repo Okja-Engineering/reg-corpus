@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -432,6 +433,67 @@ func TestSupplementPasses(t *testing.T) {
 			t.Errorf("the slice differs with an XREF outside it")
 		}
 	})
+}
+
+// TestAnItalicNumberBeforeASubItem (round 6, A-F2): an italic comment
+// number needs its heading only when no sub-item label follows its one
+// space, italic or not. With one, it is a comment with no heading, and the
+// sub-item is its child (spec row 16; round 1, §3, as round 6 reads it).
+// The two own texts are the whole <P>. With text there instead, it is
+// Malformed.
+func TestAnItalicNumberBeforeASubItem(t *testing.T) {
+	on, err := parse.Parse(doc(`<DIV8 N="1024.41" TYPE="SECTION"><HEAD>Head.</HEAD><P>(a) Text.</P></DIV8>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendix := func(p string) []byte {
+		return doc(`<DIV9 N="Supplement I to Part 1024" TYPE="APPENDIX"><HEAD>Head.</HEAD><HD2>§ 1024.41—Head</HD2><P><I>41(a) Head.</I></P>` + p + "</DIV9>")
+	}
+	for _, p := range []string{"<P><I>1.</I> i. Text.</P>", "<P><I>1. </I>i. Text.</P>"} {
+		tree, err := parse.ParseOn(appendix(p), on)
+		if err != nil {
+			t.Errorf("%s: %v, want it read", p, err)
+			continue
+		}
+		nodes := walk(tree.Children)
+		if len(nodes) != 3 || cite(nodes[1]) != "41(a)-1" || nodes[1].Heading != "" || nodes[1].Text != "1. " ||
+			cite(nodes[2]) != "41(a)-1.i" || nodes[2].Text != "i. Text." {
+			t.Errorf("%s: %+v, want 41(a)-1, \"1. \" with no heading, and 41(a)-1.i, \"i. Text.\"", p, nodes)
+		}
+	}
+	var pe *parse.Error
+	if _, err := parse.ParseOn(appendix("<P><I>1.</I> Text.</P>"), on); !errors.As(err, &pe) || pe.Reason != parse.Malformed ||
+		!strings.Contains(err.Error(), "an italic comment number 1. is followed by one space and its heading, in the same <I>") {
+		t.Errorf("an italic number, then text: %v, want Malformed, for its heading", err)
+	}
+}
+
+// TestAHeadingRangeWithNoParenthesis (round 6, A-A3): a comment heading's
+// range or second paragraph fails only when it is written with a "(" (the
+// range fixture above). Written without one, it is part of the title after
+// the label, which is not parsed, so the heading names only its label's
+// paragraph, and its own text is its whole <P>.
+func TestAHeadingRangeWithNoParenthesis(t *testing.T) {
+	raw := readSupp(t)
+	for _, c := range []struct{ old, new, path, text string }{
+		{"<P><I>41(c)(2)(i) In general.</I></P>", "<P><I>41(c)(2)(i)-iii In general.</I></P>", "41(c)(2)(i)", "41(c)(2)(i)-iii In general."},
+		{"<P><I>Paragraph 41(g)(3).</I></P>", "<P><I>Paragraph 41(g)(1)–3.</I></P>", "41(g)(1)", "Paragraph 41(g)(1)–3."},
+		{"<P><I>Paragraph 41(g)(3).</I></P>", "<P><I>Paragraph 41(g)(1) and 3.</I></P>", "41(g)(1)", "Paragraph 41(g)(1) and 3."},
+	} {
+		if bytes.Count(raw, []byte(c.old)) != 1 {
+			t.Fatalf("%q is not in the stored XML exactly once", c.old)
+		}
+		tree, err := parseSupp(t, bytes.Replace(raw, []byte(c.old), []byte(c.new), 1))
+		if err != nil {
+			t.Errorf("%s: %v, want it read", c.new, err)
+			continue
+		}
+		if !slices.ContainsFunc(tree.Children, func(n *parse.Node) bool {
+			return n.Kind == parse.Heading && cite(n) == c.path && n.Text == c.text
+		}) {
+			t.Errorf("%s: no heading on %s with the text %q", c.new, c.path, c.text)
+		}
+	}
 }
 
 // slicesWithout is s without the one element v.

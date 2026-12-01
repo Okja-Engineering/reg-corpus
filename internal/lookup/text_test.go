@@ -752,7 +752,9 @@ func TestTextHelp(t *testing.T) {
 		}
 		flat := strings.Join(strings.Fields(stdout), " ")
 		for _, want := range []string{"1024-41-b-2-i-B", "Exit 0", "Exit 1", "Exit 2", "--json", "children", "sha256", "meta.yaml",
-			"raw XML", "tree.json", "text.md", "--json=false", "the last one given wins", "a symlink or a file"} {
+			"raw XML", "tree.json", "text.md", "--json=false", "the last one given wins", "a symlink or a file",
+			// PR #13's round 6, B-R7: the summary names a paragraph's comment IDs.
+			"with its sha256, its children's anchor IDs, for a paragraph of 1024.41 the IDs of the official comments on it, and its source's meta.yaml"} {
 			if !strings.Contains(flat, want) {
 				t.Errorf("%s: usage lacks %q", h, want)
 			}
