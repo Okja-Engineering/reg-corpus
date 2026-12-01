@@ -29,7 +29,7 @@ const DefaultBaseURL = "https://www.ecfr.gov/api/versioner/v1"
 const userAgent = "regcorpus"
 
 // Date is an eCFR date, YYYY-MM-DD: the one date type meta.yaml records
-// (internal/meta owns it). Values come from ParseDate.
+// (internal/meta owns it).
 type Date = meta.Date
 
 // ParseDate returns s as a Date, or an error unless s is a real calendar date
@@ -39,9 +39,9 @@ func ParseDate(s string) (Date, error) { return meta.ParseDate(s) }
 // Version is one entry of a source's eCFR version list: the date eCFR serves
 // it at (full/{date}), whether that version removed the source, and the
 // date eCFR issued that entry, later than Date when eCFR reissued the
-// version. IssueDate is as listed, unchecked: a JSON string's value, any
+// version. IssueDate is unchecked: a JSON string's value, "" for null, any
 // other JSON value's text, "" when the list doesn't say. Only fetch
-// --latest's note reads it, and checks it there (ParseDate), so a list
+// --latest's note reads it, and checks it there (ParseDate) unless it is "", so a list
 // whose issue_date isn't a date fails nothing else, as before plan step 6.
 type Version struct {
 	Date       Date
@@ -75,7 +75,7 @@ func NewClient() *Client {
 // test fetch --verify picks its reader by), which the link service has no
 // form for, it asks for the granule by its package and name
 // (govinfo.SupplementIPath; the chief of staff's F12, plan step 8). It
-// returns the body as served, after get's checks (status, size cap, gzip).
+// returns the body as served, after get's checks (such as status, size cap, gzip).
 // govinfo.Read, or ReadComments, checks what it is. A client with no
 // Govinfo asks nothing and errs.
 func (c *Client) Granule(ctx context.Context, s Source) (from string, body []byte, err error) {
@@ -96,7 +96,7 @@ func (c *Client) Granule(ctx context.Context, s Source) (from string, body []byt
 }
 
 // Versions returns s's version list, every entry checked: a YYYY-MM-DD date
-// and s's own identifier. Its issue_date is kept as listed (Version).
+// and s's own identifier. Its issue_date is unchecked (Version).
 func (c *Client) Versions(ctx context.Context, s Source) ([]Version, error) {
 	u := c.url("/versions/title-"+title+".json", s.query())
 	body, err := c.get(ctx, u)
@@ -249,8 +249,8 @@ func (c *Client) get(ctx context.Context, u string) ([]byte, error) {
 }
 
 // getFrom is get, also returning the URL the body came from: u, or where
-// u's redirects, all on u's origin, led. Each error names the URL that
-// failed: that one, and u too when a redirect led there. A URL a redirect
+// u's redirects, all on u's origin, led. An error in the final response's
+// status or body names its URL, and u too when a redirect led there. A URL a redirect
 // led to is printed in the saved output, so it must be one as RFC 3986
 // writes it, printable ASCII; any other is refused, quoted (worklist round
 // 2, §3). u is the client's own.

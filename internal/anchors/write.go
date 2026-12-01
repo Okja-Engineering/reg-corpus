@@ -6,8 +6,8 @@ import (
 )
 
 // Written says which of a source's files Write replaced (l0.Wrote), and
-// the meta.yaml l0.Update left, written or as it was (nil when it refused
-// before rendering one): its sha256_text, and its verified_on.
+// the meta.yaml l0.Update returned (nil for an error before it starts
+// writing): its sha256_text, and its verified_on.
 type Written struct {
 	l0.Wrote
 	MetaYAML []byte
@@ -48,7 +48,7 @@ func (d *Derived) Stale(root string, s l0.Source, st l0.State) ([]string, error)
 // holds what BuildOn makes is left as it is, so a second run changes nothing.
 //
 // Refused (an *l0.Conflict, with nothing written): what Update refuses
-// (Stored's check, a name like meta.yaml, tree.json, text.md or
+// (such as what fails Stored's check, a name like meta.yaml, tree.json, text.md or
 // overrides.yaml, or like a directory on the way, in another case, anything
 // but a regular file where tree.json or text.md goes) and what derive
 // refuses, its overrides and BuildOn refusals of s in parse's own words

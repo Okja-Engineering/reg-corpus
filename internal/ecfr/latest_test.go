@@ -21,7 +21,7 @@ func latestAt(t *testing.T, root string, c *Client, args ...string) (int, string
 	return fetchAt(t, root, c, "2026-11-25", append([]string{"--latest"}, args...)...)
 }
 
-// storedAll puts every source's committed raw XML and meta.yaml in a new
+// storedAll puts every source's committed raw XML and a meta.yaml for it in a new
 // corpus root (1024.41's and supplement-i/41's tree.json and text.md too).
 func storedAll(t *testing.T) string {
 	t.Helper()
@@ -142,8 +142,7 @@ func TestLatestReadsEcfrsLatestFromTheList(t *testing.T) {
 	}
 }
 
-// TestLatestChecksTheStoredStateFirst: --latest reads a meta.yaml only
-// after the check every writer of one makes (l0's Stored), so one that
+// TestLatestChecksTheStoredStateFirst: --latest makes l0's Stored check, so a meta.yaml that
 // doesn't describe its raw file exits 1 before its version list is asked.
 func TestLatestChecksTheStoredStateFirst(t *testing.T) {
 	f, c := newFake(t)
@@ -181,7 +180,7 @@ func TestLatestNotesAReissueOfTheStoredDate(t *testing.T) {
 }
 
 // TestLatestNotesAMalformedIssueDate: issue_date is read only for
-// --latest's note, so one that isn't a date there prints a note, the value
+// --latest's note, so one that isn't a date there (but not "" or null) prints a note, the value
 // quoted as listed (worklist round 2, §3), and doesn't fail (worklist round
 // 1, §6).
 func TestLatestNotesAMalformedIssueDate(t *testing.T) {

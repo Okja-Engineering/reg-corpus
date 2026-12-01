@@ -248,8 +248,9 @@ func (f fetcher) main(args []string, stdout, stderr io.Writer) int {
 		return exitCode(err)
 	}
 
-	// Every fetch, --date's too, asks first whether eCFR is up to date and not
-	// mid-import, and fetches no date after the date it is up to date as of.
+	// Every fetch, --date's too, asks first whether eCFR is mid-import and the
+	// date it is up to date as of; without a flag or with --date, it fetches
+	// no date after that.
 	ctx := context.Background()
 	asOf, err := f.client.UpToDateAsOf(ctx)
 	if err == nil && at > asOf {
@@ -298,7 +299,7 @@ func each1(err error) []error {
 // checkRoot returns nil when root is a corpus root: one with a real
 // sources/ecfr/title-12/ directory (l0.CorpusRoot, which internal/lookup's
 // commands share). l0.RealDirs alone judges what is on the way (a symlink
-// or a file: a *l0.Conflict, exit 1), here as under every source; then a
+// or a file, say: a *l0.Conflict, exit 1), here as under every source; then a
 // root without it is not the corpus root (exit 2), and the error says to
 // run cmd from there.
 func checkRoot(root, cmd string) error { return l0.CorpusRoot(root, sourcesDir, cmd) }
@@ -307,9 +308,9 @@ func checkRoot(root, cmd string) error { return l0.CorpusRoot(root, sourcesDir, 
 // when that is missing, and returns the lines to print. It succeeds only when,
 // after it, raw/ holds exactly one entry, a regular file named for the latest
 // date with eCFR's bytes, and meta.yaml names that file's date and sha256. It
-// reads s's directory once (l0.Read) and, before storing anything, refuses
-// what contradicts that: another entry in raw/ (admits), and an existing
-// meta.yaml that fails the check every writer of one makes (l0's Stored).
+// reads s's directory (l0.Read) and, before storing anything, refuses,
+// for example, another entry in raw/ (admits), and an existing
+// meta.yaml that fails l0's Stored check.
 func (f fetcher) latest(ctx context.Context, s Source, asOf Date) ([]string, error) {
 	vs, err := f.client.Versions(ctx, s)
 	if err != nil {

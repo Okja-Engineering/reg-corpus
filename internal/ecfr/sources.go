@@ -60,7 +60,7 @@ const (
 	cacheDir = ".cache/ecfr/title-12"
 )
 
-// Source is one L0 source fetched from eCFR: the name `regcorpus fetch` takes,
+// Source is one L0 source fetched from eCFR: among other things, the name `regcorpus fetch` takes,
 // where it is stored, how eCFR selects it, the tier and role its meta.yaml
 // records and, for a slice of Supplement I, the section it interprets.
 type Source struct {

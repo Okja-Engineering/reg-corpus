@@ -1,8 +1,8 @@
 // Tests for round 2 of PR #11 (ADR 0015): parse, fetch --verify and text
-// check a stored source the same way (§2), and a verified_on never sits
-// beside a sha256_text no matching run saw (§1). Offline: fetch --verify
-// runs against the package's fakes, and every refusal here comes before
-// any request but titles.json.
+// derive a stored source through one function (§2), and a parse that
+// changes sha256_text sets verified_on, if present, to null (§1). Offline:
+// fetch --verify runs against the package's fakes, and every refusal here
+// comes before any request but titles.json.
 package ecfr
 
 import (
@@ -196,7 +196,7 @@ func TestEachReaderWordsItsRefusals(t *testing.T) {
 // TestTextPrintsTheUncheckedFieldsAsStored: the meta.yaml fields nothing
 // stored can check (version_effective_date, retrieved_at,
 // ecfr_up_to_date_as_of, verified_on) are printed as stored; fetch writes
-// the first three and fetch --verify the last (round 2, §2).
+// the second and third and fetch --verify the last (round 2, §2).
 func TestTextPrintsTheUncheckedFieldsAsStored(t *testing.T) {
 	root := corpusRoot(t)
 	stored41(t, root, &meta.NullDate{Date: "1999-01-01", Valid: true})

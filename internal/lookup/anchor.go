@@ -41,9 +41,9 @@ type Corpus struct {
 	Sources []Source
 }
 
-// Anchor is one resolved anchor: what `regcorpus text` prints. Every value
-// is what regcorpus parse derives from the stored raw XML, which the stored
-// files are, byte for byte (Corpus.Anchor).
+// Anchor is one resolved anchor: what `regcorpus text` prints. Its Text and
+// SHA256 are what regcorpus parse derives from the stored raw XML
+// (Corpus.Anchor).
 type Anchor struct {
 	ID       string   // the anchor ID asked for, e.g. 1024-41-b-2-i-B
 	Text     string   // its own text, verbatim, as tree.json holds it
@@ -103,7 +103,7 @@ func missf(kind error, format string, a ...any) error {
 // today.
 //
 // In order, the first that fails returns:
-//   - c.Root is the corpus root (l0.CorpusRoot; ErrNotRoot, or a
+//   - c.Root is the corpus root (l0.CorpusRoot; for example, ErrNotRoot or a
 //     *l0.Conflict for a symlink or a file on the way).
 //   - By id and the source table alone: the section ID of a source in
 //     c.Sources (anchors.ID of its name and no path, 1024-41) is id, or

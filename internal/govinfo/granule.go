@@ -173,7 +173,7 @@ func whiteSpaceReference(raw []byte) string {
 //   - a <P> holding text, <E>s of text and empty PRTPAGEs, and some text
 //     that isn't White_Space;
 //   - an attribute only where govinfo's granules have one: the root's
-//     schema location, a PARENT's HEADING and SEQ, a PRTPAGE's page
+//     xmlns:xsi and schema location, a PARENT's HEADING and SEQ, a PRTPAGE's page
 //     number, and an <E>'s T="03" (italics);
 //   - the CFRTITLE, DATE and SECTNO each one run of character data as
 //     written, with no reference, CDATA section or anything else in it; no
