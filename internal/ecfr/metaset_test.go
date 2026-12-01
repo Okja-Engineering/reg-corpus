@@ -170,8 +170,8 @@ func TestMetaSetTakesOnlyCitationsTheStoredXMLCites(t *testing.T) {
 }
 
 // TestMetaSetChecksCitationsAgainstTheRawFileMetaYAMLDescribes: the raw XML
-// read is raw/<source_version_date>.xml with sha256_raw's bytes, a regular
-// file through real directories; anything else is refused (exit 1) and
+// citations are checked against is raw/<source_version_date>.xml with sha256_raw's bytes, a regular
+// file through real directories; anything else tried here is refused (exit 1) and
 // nothing is written.
 func TestMetaSetChecksCitationsAgainstTheRawFileMetaYAMLDescribes(t *testing.T) {
 	older := "sources/ecfr/title-12/1024.41/raw/2025-05-16.xml"
@@ -235,8 +235,8 @@ func TestMetaSetChecksCitationsAgainstTheRawFileMetaYAMLDescribes(t *testing.T) 
 }
 
 // TestMetaSetRefusesAMetaYAMLItCantTrust: meta set changes only a meta.yaml
-// fetch made, in the spec's schema, a regular file through real directories
-// (exit 1 otherwise, nothing written).
+// in the spec's schema, a regular file through real directories
+// (exit 1 in each case tried, nothing written).
 func TestMetaSetRefusesAMetaYAMLItCantTrust(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -502,7 +502,7 @@ func TestCommittedSourcesCarryStep3Fields(t *testing.T) {
 // field) checks one thing: meta.yaml is in the spec's schema; its cfr, tier,
 // role, source and official are the source table's; and raw/ holds exactly
 // raw/<source_version_date>.xml, a regular file through real directories,
-// with sha256_raw's bytes. Anything else exits 1 and changes nothing.
+// with sha256_raw's bytes. Anything else tried here exits 1 and changes nothing.
 func TestEveryMetaWriterChecksTheStoredState(t *testing.T) {
 	const older = "sources/ecfr/title-12/1024.41/raw/2025-05-16.xml"
 	good := fetchMeta("2025-07-15", sha(citedBody))

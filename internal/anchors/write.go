@@ -48,7 +48,7 @@ func (d *Derived) Stale(root string, s l0.Source, st l0.State) ([]string, error)
 // holds what BuildOn makes is left as it is, so a second run changes nothing.
 //
 // Refused (an *l0.Conflict, with nothing written): what Update refuses
-// (such as what fails Stored's check, a name like meta.yaml, tree.json, text.md or
+// (such as what Stored refuses, a name like meta.yaml, tree.json, text.md or
 // overrides.yaml, or like a directory on the way, in another case, anything
 // but a regular file where tree.json or text.md goes) and what derive
 // refuses, its overrides and BuildOn refusals of s in parse's own words

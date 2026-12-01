@@ -1,12 +1,6 @@
-// Tests for `regcorpus fetch --latest` (R1b; plan step 6, ADR 0014) on
-// sections and, where eCFR lists no newer version, on supplement-i/41,
-// offline against the fake eCFR: for a section it exits 0 only when eCFR's
-// latest version is the stored one and didn't remove the section, 1 when
-// that version is newer (F7: L1, report only), older or a removal, 2 on
-// usage, network or eCFR errors, and asks for titles.json and its version
-// list only; it writes nothing; a possible reissue of the stored date
-// since it was fetched, by its issue_date, is printed as information (F1:
-// A). supplement_test.go tests supplement-i/41's newer versions, whose XML
+// Tests for `regcorpus fetch --latest` (R1b; plan step 6, ADR 0014),
+// offline against the fake eCFR.
+// supplement_test.go tests supplement-i/41's newer versions, whose XML
 // --latest may fetch.
 package ecfr
 
@@ -142,8 +136,8 @@ func TestLatestReadsEcfrsLatestFromTheList(t *testing.T) {
 	}
 }
 
-// TestLatestChecksTheStoredStateFirst: --latest makes l0's Stored check, so a meta.yaml that
-// doesn't describe its raw file exits 1 before its version list is asked.
+// TestLatestChecksTheStoredStateFirst: --latest makes l0's Stored check, so the meta.yaml
+// tried, which doesn't describe its raw file, exits 1 before its version list is asked.
 func TestLatestChecksTheStoredStateFirst(t *testing.T) {
 	f, c := newFake(t)
 	root := storedAll(t)
@@ -179,9 +173,8 @@ func TestLatestNotesAReissueOfTheStoredDate(t *testing.T) {
 	}
 }
 
-// TestLatestNotesAMalformedIssueDate: issue_date is read only for
-// --latest's note, so one that isn't a date there (but not "" or null) prints a note, the value
-// quoted as listed (worklist round 2, §3), and doesn't fail (worklist round
+// TestLatestNotesAMalformedIssueDate: each malformed issue_date tried prints a note, the value
+// quoted (worklist round 2, §3), and doesn't fail (worklist round
 // 1, §6).
 func TestLatestNotesAMalformedIssueDate(t *testing.T) {
 	for _, issued := range []string{`"2025-8-1"`, `"2025-02-30"`, `20250801`} {

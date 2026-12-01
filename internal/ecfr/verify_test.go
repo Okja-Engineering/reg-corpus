@@ -1,10 +1,5 @@
 // Tests for `regcorpus fetch --verify` (R1; plan step 6, ADR 0014),
-// offline against the fake eCFR and govinfo in client_test.go and
-// granule_test.go: the version date, tree and sha256_text compared with a
-// fresh fetch (sha256_raw information only), then the normalized text with
-// the govinfo 2026 edition, and verified_on written through l0.Update; the
-// exit codes 0 matched, 1 a finding or a refusal (a govinfo mismatch writes
-// null), 2 usage, network, eCFR or govinfo errors.
+// offline.
 package ecfr
 
 import (

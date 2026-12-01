@@ -41,8 +41,8 @@ func ParseDate(s string) (Date, error) { return meta.ParseDate(s) }
 // date eCFR issued that entry, later than Date when eCFR reissued the
 // version. IssueDate is unchecked: a JSON string's value, "" for null, any
 // other JSON value's text, "" when the list doesn't say. Only fetch
-// --latest's note reads it, and checks it there (ParseDate) unless it is "", so a list
-// whose issue_date isn't a date fails nothing else, as before plan step 6.
+// --latest's note reads it, so a list
+// whose issue_date isn't a date fails nothing, as before plan step 6.
 type Version struct {
 	Date       Date
 	Identifier string

@@ -299,7 +299,7 @@ func each1(err error) []error {
 // checkRoot returns nil when root is a corpus root: one with a real
 // sources/ecfr/title-12/ directory (l0.CorpusRoot, which internal/lookup's
 // commands share). l0.RealDirs alone judges what is on the way (a symlink
-// or a file, say: a *l0.Conflict, exit 1), here as under every source; then a
+// or a file, say: a *l0.Conflict, exit 1); then a
 // root without it is not the corpus root (exit 2), and the error says to
 // run cmd from there.
 func checkRoot(root, cmd string) error { return l0.CorpusRoot(root, sourcesDir, cmd) }
@@ -310,7 +310,7 @@ func checkRoot(root, cmd string) error { return l0.CorpusRoot(root, sourcesDir, 
 // date with eCFR's bytes, and meta.yaml names that file's date and sha256. It
 // reads s's directory (l0.Read) and, before storing anything, refuses,
 // for example, another entry in raw/ (admits), and an existing
-// meta.yaml that fails l0's Stored check.
+// meta.yaml that l0's Stored check refuses.
 func (f fetcher) latest(ctx context.Context, s Source, asOf Date) ([]string, error) {
 	vs, err := f.client.Versions(ctx, s)
 	if err != nil {

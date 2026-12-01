@@ -1,7 +1,7 @@
 // Tests for what plan step 6 adds to the client (R1, R1b; ADR 0014),
 // offline against the fake in client_test.go: the version list's issue
 // dates, and govinfo's granule fetched through its link
-// service on the origin asked, an error naming the URL that failed.
+// service on the origin asked.
 package ecfr
 
 import (
@@ -43,8 +43,7 @@ func TestVersionsReadEachIssueDate(t *testing.T) {
 	if got["2021-08-31"] != "2023-03-29" || got["2025-07-15"] != "2025-07-15" {
 		t.Errorf("issue dates %v; want 2021-08-31 issued 2023-03-29 (a reissue) and 2025-07-15 issued 2025-07-15", got)
 	}
-	// issue_date is read only by --latest's note, which checks it there
-	// unless it is "" or null: one that isn't a date fails nothing, as
+	// An issue_date that isn't a date fails nothing, as
 	// on main (worklist round 1, §6).
 	for _, tc := range []struct{ name, entry, want string }{
 		{"absent", `{"date":"2025-07-15","identifier":"1024.41"}`, ""},
@@ -64,7 +63,7 @@ func TestVersionsReadEachIssueDate(t *testing.T) {
 }
 
 // TestGranuleErrorsNameTheURLThatFailed: after the link service's
-// redirect, an error names the URL that failed, not only the link
+// redirect, the error tried names the URL that failed, not only the link
 // (worklist round 1, §9: IO-F3).
 func TestGranuleErrorsNameTheURLThatFailed(t *testing.T) {
 	f, c := newFake(t)

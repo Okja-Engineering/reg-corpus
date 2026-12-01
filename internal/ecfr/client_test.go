@@ -737,8 +737,8 @@ func TestTheCommittedRawXMLPasses(t *testing.T) {
 	}
 }
 
-// TestFailuresNameTheURLAndTheCause: every failure is an error that names
-// the request and why, never a partial result.
+// TestFailuresNameTheURLAndTheCause: every failure tried is an error that names
+// the request and why.
 func TestFailuresNameTheURLAndTheCause(t *testing.T) {
 	s, _ := sourceNamed("1024.41")
 	ctx := context.Background()

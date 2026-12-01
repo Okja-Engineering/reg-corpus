@@ -78,7 +78,7 @@
 //     it is in the spec's schema, names the source (cfr, tier and role as the
 //     source table gives them, source, official), and describes raw/'s one file,
 //     raw/<source_version_date>.xml with sha256_raw's bytes; and that file
-//     must be eCFR's latest, with eCFR's bytes (a failed check exits 1). It never
+//     must be eCFR's latest, with eCFR's bytes. It never
 //     rewrites meta.yaml, and keeps the fields other steps set.
 //   - --date fetches that point in time into .cache/ecfr/title-12/ (git
 //     ignores it), never into sources/, and writes no meta.yaml.
@@ -86,9 +86,9 @@
 // Built (plan step 3; ADRs 0010 and 0011): `regcorpus meta
 // set <section> <field> <value ...>` (metaset.go) sets version_effective_date
 // or version_fr_citations in a stored source's meta.yaml and nothing else;
-// every other field is refused (exit 2). Through l0.Update, under the
-// source's lock, it first makes the stored-state check fetch makes, and
-// refuses a name in another case as fetch does (exit 1 otherwise), then
+// every other field is refused (exit 2). It refuses a name in another case as
+// fetch does; through l0.Update, under the
+// source's lock, it first makes the stored-state check fetch makes, then
 // sets the field and replaces meta.yaml whole; setting the
 // value a field has is a no-op. version_effective_date is set as given; only
 // its form is checked (internal/meta). Each citation, each given once, must
@@ -114,16 +114,16 @@
 // writes only a source whose parser goldens are in (the table's Goldens is
 // empty): today 1024.41 and, since plan step 8, supplement-i/41. 1024.30
 // and 1024.31 are refused (exit 1, "goldens are plan step 9's"), with
-// nothing written. A source that fails the stored-state check, whose raw
+// nothing written. A source that the stored-state check refuses, whose raw
 // XML doesn't parse (the parser's line and column) or holds a line break
 // or an empty line text.md can't show, is another kind's or section's,
 // interprets another, or doesn't cite a version_fr_citations, that is a
 // slice of Supplement I whose section refuses (below), that holds
 // an overrides.yaml, or a name like a source file's or a directory's on
-// the way in another case, exits 1 with nothing written for it; no
-// section, an unknown one or a flag exits 2, as does a write that fails
-// part-way, after printing the files it wrote, its error naming the file
-// it was writing.
+// the way in another case, for example, can be refused, and a refusal
+// writes nothing for it; help aside, no section, an unknown one or a flag,
+// for example, exits 2, as does a write that fails part-way, after printing
+// the files it wrote, its error naming the file it was writing.
 //
 // Built (plan step 6; ADR 0014): `regcorpus fetch --verify` (verify.go,
 // R1) and `regcorpus fetch --latest` (newer.go, R1b), flags of fetch that
