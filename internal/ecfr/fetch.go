@@ -63,8 +63,7 @@ eCFR is up to date as of. --latest asks for no such date either (below).
                       writes nothing
 
 --verify (plan step 6, ADR 0014) checks each section in three steps, and
-stops at the first that fails. 1024.30 and 1024.31 are refused first,
-before the lock: their tree and sha256_text are plan step 9's.
+stops at the first that fails.
   1. What is stored: the check above every writer of meta.yaml makes;
      no overrides.yaml (applying overrides isn't built yet, R1a; with
      none, it prints "overrides: none"); the raw XML builds as regcorpus
@@ -82,12 +81,13 @@ before the lock: their tree and sha256_text are plan step 9's.
      ends before the stored version); that version, fetched fresh and
      built as regcorpus parse builds it, must have tree.json's nodes (the
      same paths, in the same order, each with the same sha256 of its
-     normalized own text, worked out for a Supplement I comment heading,
-     which tree.json gives none) and the stored sha256_text, else what
-     differs is named: nodes, or the heading or a node's paragraph. The
-     normalized text is the version: bytes that differ but normalize
-     alike pass, and both sha256_raw values, with the nodes whose raw
-     text differs, are printed as information only.
+     normalized own text, worked out for a Supplement I comment heading
+     or 1024.31's introductory paragraph, which tree.json gives none) and
+     the stored sha256_text, else what differs is named: nodes, or the
+     heading or a node's paragraph. The normalized text is the version:
+     bytes that differ but normalize alike pass, and both sha256_raw
+     values, with the nodes whose raw text differs, are printed as
+     information only.
   3. govinfo, only once step 2 passes: the section's granule XML in the
      CFR 2026 annual edition (title 12, revised as of 2026-01-01), asked of
      govinfo's link service and printed with its URL, DATE and sha256. It
@@ -159,11 +159,11 @@ Exit 1: under sources/, a conflict with a stored file, a symlink or a
 file in place of a directory, or a name that differs only in case from
 meta.yaml, tree.json, text.md or overrides.yaml, from a directory on the
 way, or from the file it stores (under .cache/ each is exit 2, below).
-With --verify, also a refusal or a finding, with nothing written: 1024.30
-and 1024.31, refused before the lock (plan step 9's); step 1 refuses;
-eCFR's latest version is not the stored one (newer, older, or it removed the
-section); the fresh fetch doesn't build; or its tree or sha256_text
-differs. And a govinfo mismatch, which writes verified_on: null and exits 1.
+With --verify, also a refusal or a finding, with nothing written: step 1
+refuses; eCFR's latest version is not the stored one (newer, older, or
+it removed the section); the fresh fetch doesn't build; or its tree or
+sha256_text differs.
+And a govinfo mismatch, which writes verified_on: null and exits 1.
 With --latest, also: for supplement-i/41, --verify's step 1 refuses;
 eCFR's latest version is newer than the stored one (for supplement-i/41,
 when it removed nothing, only if it is dated after the date eCFR is up to

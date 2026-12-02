@@ -1,5 +1,6 @@
 // Supplement I's official comments on 1024.41 (R1, R1a; plan step 8, ADR
-// 0016): BuildOn hashes each comment and sub-item, gives the comment
+// 0016): BuildAs in the comments form hashes each comment and sub-item,
+// gives the comment
 // headings no sha256 of their own (the owner's F5), and makes text.md and
 // sha256_text of the slice, its headings included (the owner's F4); the
 // committed files are its build; and a slice is checked against the stored
@@ -35,27 +36,28 @@ const suppText = "b106fe3191f4f2883af4edd2c748f7c81aeae79cef22b9315d9e6f54302466
 
 var srcSupp = l0.Source{
 	Dir: dirSupp, CFR: "12 CFR Part 1024, Supplement I, Section 1024.41", Tier: meta.TierRegulatorInterpretation,
-	Role: meta.RoleInventoried, Section: "Supplement I to Part 1024", Name: "supplement-i/41", Interprets: &src41,
+	Role: meta.RoleInventoried, Section: "Supplement I to Part 1024", Name: "supplement-i/41",
+	Form: l0.FormComments, Interprets: &src41,
 }
 
 func buildSupp(t *testing.T) *anchors.Derived {
 	t.Helper()
-	on := build41(t).Tree
-	d, err := anchors.BuildOn(readRepo(t, rawSupp), on)
+	as := parse.As{Form: parse.Comments, On: build41(t).Tree}
+	d, err := anchors.BuildAs(readRepo(t, rawSupp), as)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.On != on {
-		t.Errorf("Derived.On is not the section's tree its headings resolved against")
+	if d.As != as {
+		t.Errorf("Derived.As is %+v, not the form and section's tree its headings resolved against", d.As)
 	}
 	return d
 }
 
-// TestBuildOnHashesEveryCommentAndNoHeading: each comment and sub-item
+// TestBuildAsHashesEveryCommentAndNoHeading: each comment and sub-item
 // carries the sha256 of its normalized own text; a comment heading, no
 // anchor, carries none, and Operative refuses it; sha256_text is of the
 // slice's heading, then every <P> of it, headings included (F4).
-func TestBuildOnHashesEveryCommentAndNoHeading(t *testing.T) {
+func TestBuildAsHashesEveryCommentAndNoHeading(t *testing.T) {
 	d := buildSupp(t)
 	kinds := map[parse.Kind]int{}
 	var notOperative []string
@@ -122,18 +124,18 @@ func TestSupplementTextMD(t *testing.T) {
 }
 
 // TestCommittedSupplementFilesAreTheBuild: supplement-i/41's committed
-// tree.json and text.md are byte for byte what BuildOn makes from its
-// stored raw XML against the tree Build makes from 1024.41's, its
-// meta.yaml's sha256_text is suppText, which is BuildOn's
-// (TestBuildOnHashesEveryCommentAndNoHeading), and tree.json names the
+// tree.json and text.md are byte for byte what BuildAs makes from its
+// stored raw XML in the comments form against the tree Build makes from
+// 1024.41's, its meta.yaml's sha256_text is suppText, which is BuildAs's
+// (TestBuildAsHashesEveryCommentAndNoHeading), and tree.json names the
 // section it interprets.
 func TestCommittedSupplementFilesAreTheBuild(t *testing.T) {
 	d := buildSupp(t)
 	if got := readRepo(t, treeSupp); !bytes.Equal(got, d.TreeJSON) {
-		t.Errorf("%s is not what BuildOn makes from %s; run regcorpus parse supplement-i/41", treeSupp, rawSupp)
+		t.Errorf("%s is not what BuildAs makes from %s; run regcorpus parse supplement-i/41", treeSupp, rawSupp)
 	}
 	if got := readRepo(t, textSupp); !bytes.Equal(got, d.TextMD) {
-		t.Errorf("%s is not what BuildOn makes from %s; run regcorpus parse supplement-i/41", textSupp, rawSupp)
+		t.Errorf("%s is not what BuildAs makes from %s; run regcorpus parse supplement-i/41", textSupp, rawSupp)
 	}
 	m, err := meta.Parse(readRepo(t, metaSupp))
 	if err != nil {
@@ -163,7 +165,7 @@ func TestASliceIsCheckedAgainstTheStoredSection(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, _ := get(t, root, treeSupp); got != string(d.TreeJSON) {
-		t.Errorf("tree.json is not BuildOn's")
+		t.Errorf("tree.json is not BuildAs's")
 	}
 	if _, _, err := anchors.CheckStored(root, srcSupp, "a test reads only what it derives again"); err != nil {
 		t.Errorf("CheckStored = %v, want the slice vouched for", err)
@@ -186,7 +188,9 @@ func TestASliceIsCheckedAgainstTheStoredSection(t *testing.T) {
 // (CheckStoredOn). The constructed appendix holds comments on 1024.30 and
 // on 1024.41, so it builds against either, and the stored files are what
 // it derives against the section handed over, so nothing else refuses. A
-// check with no tree builds a section, which interprets nothing.
+// check with no tree is refused before anything is built: the slice's
+// tree would interpret nothing (the chief of staff's M-B ruling, ADR
+// 0017). Its stored files are a section's, which interprets nothing too.
 func TestASliceInterpretsTheSourcesSection(t *testing.T) {
 	const cita = `<CITA TYPE="N">[90 FR 20793, May 16, 2025]</CITA>`
 	reg := func(n string) []byte {
@@ -212,7 +216,11 @@ func TestASliceInterpretsTheSourcesSection(t *testing.T) {
 		{"a check with no tree", `interprets "", not "1024.41"`, reg("Supplement I to Part 1024"), &anchors.Derived{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			d, err := anchors.BuildOn(tc.raw, tc.on.Tree)
+			as := parse.As{Form: parse.Comments, On: tc.on.Tree}
+			if tc.on.Tree == nil {
+				as = parse.As{}
+			}
+			d, err := anchors.BuildAs(tc.raw, as)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -311,9 +319,9 @@ func TestALineBreakClosingAHeadingRefuses(t *testing.T) {
 	on := build41(t).Tree
 	for _, closing := range []string{"\r\n", "\r"} {
 		data := bytes.Replace(supp, []byte(opener), []byte(strings.Replace(opener, "\n</HD2>", closing+"</HD2>", 1)), 1)
-		d, err := anchors.BuildOn(data, on)
+		d, err := anchors.BuildAs(data, parse.As{Form: parse.Comments, On: on})
 		if err == nil || !strings.Contains(err.Error(), "<HD2> at line 352") || !strings.Contains(err.Error(), "holds a line break") || strings.Contains(err.Error(), "HEAD") {
-			t.Errorf("the opening HD2 closed by %q: BuildOn = %v (derived %v); want it refused, naming <HD2> at line 352", closing, err, d != nil)
+			t.Errorf("the opening HD2 closed by %q: BuildAs = %v (derived %v); want it refused, naming <HD2> at line 352", closing, err, d != nil)
 		}
 	}
 }

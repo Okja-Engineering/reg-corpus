@@ -93,7 +93,10 @@
 //     run on its own, trims nothing, and computes the same hash;
 //     granule_test.go pins it: 1024.41's sha256_text. It is not extended to
 //     Supplement I, whose granule supplement_test.go pins to the stored
-//     sha256_text.
+//     sha256_text, nor to 1024.30 and 1024.31, whose granules (plan step 9,
+//     ADR 0017) cite_only_test.go pins to the stored sha256_text, which
+//     internal/anchors/testdata/oracle_cite_only.py computes from eCFR's
+//     raw XML.
 //
 // It holds no rule content and reads nothing into the text: the comparison
 // is equality of normalized text.

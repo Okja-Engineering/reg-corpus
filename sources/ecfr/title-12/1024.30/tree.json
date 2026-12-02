@@ -1,0 +1,101 @@
+{
+  "section": "1024.30",
+  "heading": "§ 1024.30 Scope.",
+  "citation": "[78 FR 10876, Feb. 14, 2013, as amended at 78 FR 60437, Oct. 1, 2013; 78 FR 80104, Dec. 31, 2013; 81 FR 72370, Oct. 19, 2016]\n",
+  "children": [
+    {
+      "path": [
+        "a"
+      ],
+      "kind": "letter",
+      "para": 1,
+      "heading": "In general.",
+      "text": "(a) In general. Except as provided in paragraphs (b) and (c) of this section, this subpart applies to any mortgage loan, as that term is defined in § 1024.31.",
+      "sha256": "f0734b22013c33430a76dc0fbf492ef29b01c024e8c39b610c0fff980aa69e78"
+    },
+    {
+      "path": [
+        "b"
+      ],
+      "kind": "letter",
+      "para": 2,
+      "heading": "Exemptions.",
+      "text": "(b) Exemptions. Except as otherwise provided in § 1024.41(j), §§ 1024.38 through 1024.41 of this subpart shall not apply to the following:",
+      "sha256": "d57a6ddff58c0729c3644153e31dc2b973534ffa116c77b4bebd22679285238a",
+      "children": [
+        {
+          "path": [
+            "b",
+            "1"
+          ],
+          "kind": "number",
+          "para": 3,
+          "text": "(1) A servicer that qualifies as a small servicer pursuant to 12 CFR 1026.41(e)(4);",
+          "sha256": "d656b32633b4ff0c195177144c74b75c71ff0f5ba687cc045cf9ebfc2c1a4da0"
+        },
+        {
+          "path": [
+            "b",
+            "2"
+          ],
+          "kind": "number",
+          "para": 4,
+          "text": "(2) A servicer with respect to any reverse mortgage transaction as that term is defined in § 1024.31; and",
+          "sha256": "e58ec128ea2e141a06ee19f136184a3e2b32f33341a92d9fa20b0e5f4972c61a"
+        },
+        {
+          "path": [
+            "b",
+            "3"
+          ],
+          "kind": "number",
+          "para": 5,
+          "text": "(3) A servicer with respect to any mortgage loan for which the servicer is a qualified lender as that term is defined in 12 CFR 617.7000.",
+          "sha256": "35dfde5fd9ed05e15957d698ea71f6b346cf757d4c5203fc4094e173eb10a538"
+        }
+      ]
+    },
+    {
+      "path": [
+        "c"
+      ],
+      "kind": "letter",
+      "para": 6,
+      "heading": "Scope of certain sections.",
+      "text": "(c) Scope of certain sections. ",
+      "sha256": "b9901bfcc2b8e02ff171f86235d0340aaa370c123c2d5dce1be8f6a0ffe6b044",
+      "children": [
+        {
+          "path": [
+            "c",
+            "1"
+          ],
+          "kind": "number",
+          "para": 6,
+          "text": "(1) Section 1024.33(a) only applies to reverse mortgage transactions.",
+          "sha256": "e7c1baf562c3d78278bbfc42a7bb6db0adc5f3ec5e1a336b9bd49c3fa827fe46"
+        },
+        {
+          "path": [
+            "c",
+            "2"
+          ],
+          "kind": "number",
+          "para": 7,
+          "text": "(2) The procedures set forth in §§ 1024.39 through 1024.41 of this subpart only apply to a mortgage loan that is secured by a property that is a borrower's principal residence.",
+          "sha256": "517989273210aa4bade9bbaa49c0af06906434264be5c7c6be5560047b9b4dba"
+        }
+      ]
+    },
+    {
+      "path": [
+        "d"
+      ],
+      "kind": "letter",
+      "para": 8,
+      "heading": "Successors in interest.",
+      "text": "(d) Successors in interest. A confirmed successor in interest shall be considered a borrower for purposes of § 1024.17 and this subpart.",
+      "sha256": "c9c17c1f9c30b4c9c77c4d9987524a25a84c7ee40d0294d4d093cb82bbffc073"
+    }
+  ]
+}

@@ -1,9 +1,8 @@
 // Tests for `regcorpus parse` (R1, R1a; plan step 5, ADR 0013): offline, it
 // writes each named section's tree.json and text.md and sets sha256_text
-// in its meta.yaml through internal/anchors and internal/l0, for a source
-// whose parser goldens are in; the exit codes are 0 ok, 1 refused (nothing
-// written), 2 usage or a file it can't read or write, the larger across
-// sections.
+// in its meta.yaml through internal/anchors and internal/l0; the exit
+// codes are 0 ok, 1 refused (nothing written), 2 usage or a file it can't
+// read or write, the larger across sections.
 package ecfr
 
 import (
@@ -95,10 +94,10 @@ func TestParseWritesThenChangesNothing(t *testing.T) {
 	}
 }
 
-// TestParseFailureExitsOneAndWritesNothing: raw XML that doesn't parse, in
-// a source whose goldens are in, exits 1 with the parser's location, and
-// nothing is written. (1024.31's raw XML, which fails at line 4, column 4,
-// stands in for 1024.41's: 1024.31 itself is refused before it is parsed.)
+// TestParseFailureExitsOneAndWritesNothing: raw XML that doesn't parse
+// exits 1 with the parser's location, and nothing is written. (1024.31's
+// raw XML stands in for 1024.41's: read as labeled paragraphs, 1024.41's
+// form, it fails at its introductory paragraph, line 4, column 4.)
 func TestParseFailureExitsOneAndWritesNothing(t *testing.T) {
 	root := corpusRoot(t)
 	before := storedSourceBody(t, root, "1024.41", repoFile(t, rawPath("1024.31")))
@@ -144,36 +143,130 @@ func TestParseWritesNothingForANamingHeadingOutsideTheSlice(t *testing.T) {
 	}
 }
 
-// TestParseRefusesASourceWithoutGoldens: 1024.30 and 1024.31, whose parser
-// goldens are plan step 9's, are refused (exit 1) with nothing written for
-// them, even where their raw XML parses (1024.30's does); a section named
-// beside them is still written.
-func TestParseRefusesASourceWithoutGoldens(t *testing.T) {
+// TestParseWritesTheCiteOnlySections (plan step 9, ADR 0017): parse writes
+// 1024.30's and 1024.31's tree.json, text.md and sha256_text, 1024.31 read
+// as definitions, byte for byte the committed files, and a re-run prints
+// "unchanged" for each and changes nothing. storedSource keeps the
+// committed verified_on, which plan step 9's live run of fetch --verify
+// set, beside no sha256_text, so the new sha256_text sets it to null and
+// the line says so.
+func TestParseWritesTheCiteOnlySections(t *testing.T) {
 	root := corpusRoot(t)
-	storedSource(t, root, "1024.41")
-	before := map[string]string{"1024.30": storedSource(t, root, "1024.30"), "1024.31": storedSource(t, root, "1024.31")}
-	code, stdout, stderr := parseAt(t, root, "1024.30", "1024.41", "1024.31")
-	d, err := anchors.Build(repoFile(t, rawPath("1024.41")))
+	storedSource(t, root, "1024.30")
+	storedSource(t, root, "1024.31")
+	sums := map[string]string{
+		"1024.30": "93afe8fe8152fdc7b4f174506149d957aaa4fbe63a9bf150faf4e0214dbbe160",
+		"1024.31": "6336413122f16d4c5d048d2e729679d91539106d906cc4f7f2eab07b47954c15",
+	}
+	for _, verb := range []string{"wrote", "unchanged"} {
+		code, stdout, stderr := parseAt(t, root, "1024.30", "1024.31")
+		want := ""
+		for _, id := range []string{"1024.30", "1024.31"} {
+			dir := "sources/ecfr/title-12/" + id + "/"
+			want += id + ": " + verb + " " + dir + "tree.json\n" + id + ": " + verb + " " + dir + "text.md\n" +
+				id + ": " + verb + " " + dir + "meta.yaml: sha256_text: \"" + sums[id] + "\""
+			if m, err := meta.Parse(repoFile(t, metaPath(id))); err != nil {
+				t.Fatal(err)
+			} else if m.VerifiedOn != nil {
+				want += ", verified_on: null"
+			}
+			want += "\n"
+		}
+		if code != 0 || stdout != want || stderr != "" {
+			t.Fatalf("%s: exit %d, stdout %q, stderr %q; want 0 and\n%s", verb, code, stdout, stderr, want)
+		}
+	}
+	for _, id := range []string{"1024.30", "1024.31"} {
+		dir := "sources/ecfr/title-12/" + id + "/"
+		for _, f := range []string{"tree.json", "text.md"} {
+			if readFile(t, root, dir+f) != string(repoFile(t, dir+f)) {
+				t.Errorf("%s%s is not the committed file", dir, f)
+			}
+		}
+	}
+}
+
+// TestParseRefuses1024_31WithoutItsIntroductoryParagraph (the owner's Q1;
+// H1): 1024.31's raw XML less its first <P>, the introductory paragraph,
+// line and LF, re-stored with its sha256_raw, exits 1 with nothing written,
+// and names the raw file and where the parser stops: the first <P> left,
+// a definition, now on line 4, whose term starts at column 7, past
+// "<P><I>".
+func TestParseRefuses1024_31WithoutItsIntroductoryParagraph(t *testing.T) {
+	const intro = "<P>For purposes of this subpart:</P>\n"
+	raw := string(repoFile(t, rawPath("1024.31")))
+	if strings.Count(raw, intro) != 1 {
+		t.Fatalf("1024.31's raw XML does not hold %q once", intro)
+	}
+	root := corpusRoot(t)
+	storedSourceBody(t, root, "1024.31", []byte(strings.Replace(raw, intro, "", 1)))
+	before := tree(t, root)
+	code, stdout, stderr := parseAt(t, root, "1024.31")
+	want := "regcorpus parse: 1024.31: " + rawPath("1024.31") + `: parse: line 4, column 7: unlabeled paragraph: the first paragraph of a definitions section is its introductory paragraph: no <I>, starting "For purposes of " and ending ":"`
+	if code != 1 || stdout != "" || !strings.HasPrefix(stderr, want) {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 1, nothing printed, and\n%s", code, stdout, stderr, want)
+	}
+	if !equalTrees(before, tree(t, root)) {
+		t.Errorf("files changed")
+	}
+}
+
+// TestParseRefusesARepeatedTerm: a 1024.31 whose second definition has
+// the first's slug (D9) exits 1 with nothing written, naming the raw file
+// and the reason.
+func TestParseRefusesARepeatedTerm(t *testing.T) {
+	m, err := meta.Parse(repoFile(t, metaPath("1024.31")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantErr := "regcorpus parse: 1024.30: goldens are plan step 9's: parse writes a source's files only once its parser goldens are in (stage 01), so nothing is written\n" +
-		"regcorpus parse: 1024.31: goldens are plan step 9's: parse writes a source's files only once its parser goldens are in (stage 01), so nothing is written\n"
-	if code != 1 || stdout != lines41("wrote", d.SHA256Text) || stderr != wantErr {
-		t.Errorf("exit %d, stdout %q, stderr %q; want 1, 1024.41 written, and\n%s", code, stdout, stderr, wantErr)
+	raw := rawOf(rootElement{"DIV8", "SECTION", "1024.31"},
+		"<HEAD>Head.</HEAD>\n<P>For purposes of this subpart:</P>\n<P><I>Day</I> means calendar day.</P>\n<P><I>day</I> means a day.</P>\n",
+		m.VersionFRCitations)
+	root := corpusRoot(t)
+	storedSourceBody(t, root, "1024.31", raw)
+	before := tree(t, root)
+	code, stdout, stderr := parseAt(t, root, "1024.31")
+	if code != 1 || stdout != "" || !strings.Contains(stderr, rawPath("1024.31")+": parse: ") || !strings.Contains(stderr, `repeated: its slug, "day", is the term's in paragraph 2`) {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 1, nothing printed, and the repeated slug", code, stdout, stderr)
 	}
-	for id, m := range before {
-		dir := "sources/ecfr/title-12/" + id + "/"
-		if exists(root, dir+"tree.json") || exists(root, dir+"text.md") || readFile(t, root, metaPath(id)) != m {
-			t.Errorf("%s's files changed", id)
+	if !equalTrees(before, tree(t, root)) {
+		t.Errorf("files changed")
+	}
+}
+
+// TestParseAndVerifyRead1024_31AsDefinitions: 1024.41's raw XML stored as
+// 1024.31's, with its sha256_raw and 1024.31's citations, is read as
+// definitions, as the source table says, never as labeled paragraphs:
+// parse and fetch --verify exit 1, changing nothing, with the
+// introductory paragraph's reason at line 4, column 4, its "(a)".
+func TestParseAndVerifyRead1024_31AsDefinitions(t *testing.T) {
+	want := rawPath("1024.31") + `: parse: line 4, column 4: unlabeled paragraph: the first paragraph of a definitions section is its introductory paragraph`
+	for _, cmd := range []string{"parse", "--verify"} {
+		root := corpusRoot(t)
+		storedSourceBody(t, root, "1024.31", repoFile(t, rawPath("1024.41")))
+		before := tree(t, root)
+		var code int
+		var stdout, stderr string
+		if cmd == "parse" {
+			code, stdout, stderr = parseAt(t, root, "1024.31")
+		} else {
+			f, c := verifyFake(t)
+			code, stdout, stderr = verifyAt(t, root, c, "2026-12-02", "1024.31")
+			onlyTitlesAsked(t, f)
+		}
+		if code != 1 || stdout != "" || !strings.Contains(stderr, want) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q; want 1, nothing printed, and %q", cmd, code, stdout, stderr, want)
+		}
+		if !equalTrees(before, tree(t, root)) {
+			t.Errorf("%s: files changed", cmd)
 		}
 	}
 }
 
 // TestParseExitCodesCombine: each section is parsed whatever another's
 // outcome, and the larger code wins, in either order: a refused section
-// (1) beside one that can't be read (2) exits 2, and beside one written
-// (0), 1.
+// (1024.30 holding an overrides.yaml, 1) beside one that can't be read (2)
+// exits 2, and beside one written (0), 1.
 func TestParseExitCodesCombine(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -189,6 +282,8 @@ func TestParseExitCodesCombine(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root := corpusRoot(t)
 			storedSource(t, root, "1024.41")
+			storedSource(t, root, "1024.30")
+			writeFile(t, root, "sources/ecfr/title-12/1024.30/overrides.yaml", "[]\n")
 			if !tc.readable {
 				raw := filepath.Join(root, filepath.FromSlash(rawPath("1024.41")))
 				if err := os.Chmod(raw, 0); err != nil {
@@ -197,8 +292,8 @@ func TestParseExitCodesCombine(t *testing.T) {
 				t.Cleanup(func() { os.Chmod(raw, 0o644) })
 			}
 			code, _, stderr := parseAt(t, root, tc.args...)
-			if code != tc.code || !strings.Contains(stderr, "regcorpus parse: 1024.30: goldens are plan step 9's") {
-				t.Errorf("exit %d, stderr %q; want %d, 1024.30 refused", code, stderr, tc.code)
+			if code != tc.code || !strings.Contains(stderr, "regcorpus parse: 1024.30: sources/ecfr/title-12/1024.30/overrides.yaml exists") {
+				t.Errorf("exit %d, stderr %q; want %d, 1024.30 refused for its overrides.yaml", code, stderr, tc.code)
 			}
 			if !tc.readable && !strings.Contains(stderr, "regcorpus parse: 1024.41: ") {
 				t.Errorf("stderr %q lacks 1024.41's error", stderr)
@@ -240,7 +335,6 @@ func TestParseUsage(t *testing.T) {
 		{"unknown section", root, []string{"1024.99"}, 2, "", `regcorpus parse: unknown section "1024.99" (known: 1024.41, supplement-i/41, 1024.30, 1024.31)`},
 		{"not the corpus root", t.TempDir(), []string{"1024.41"}, 2, "", "regcorpus parse: "},
 		{"no meta.yaml", root, []string{"1024.41"}, 1, "", "regcorpus parse: 1024.41: " + metaPath("1024.41") + " does not exist"},
-		{"no goldens", root, []string{"1024.30"}, 1, "", "regcorpus parse: 1024.30: goldens are plan step 9's"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, stdout, stderr := parseAt(t, tc.root, tc.args...)
@@ -263,16 +357,24 @@ func TestParseUsage(t *testing.T) {
 // neither read nor refused, that supplement-i/41's check includes
 // 1024.41's, and what text.md can't hold: a line break but one LF ending the
 // citation note, and a part that would show as an empty line, only in what
-// goes in it.
+// goes in it; and how 1024.31 is read as definitions, its introductory
+// paragraph required and no anchor, and its anchor IDs (plan step 9).
 func TestParseUsageGivesExitCodes(t *testing.T) {
 	_, stdout, _ := parseAt(t, corpusRoot(t), "-h")
 	usage := strings.Join(strings.Fields(stdout), " ")
 	for _, want := range []string{
 		"Exit 0:", "Exit 1:", "Exit 2:", "offline", "overrides.yaml", "1024.41, supplement-i/41, 1024.30 or 1024.31",
-		"today 1024.41's and supplement-i/41's", "plan step 9's", "a re-run writes the rest", "nothing written for that section",
+		"a re-run writes the rest", "nothing written for that section",
 		"1024-41-b-2-i-interp-1", "must name one paragraph of 1024.41's stored tree", "no ID or sha256 of its own",
 		"any other heading element, one naming 1024.41 among them, are refused",
-		"each anchor's node with the sha256 of its normalized own text (a Supplement I comment heading, no anchor, has none)",
+		"each anchor's node with the sha256 of its normalized own text (a Supplement I comment heading, or 1024.31's introductory paragraph, no anchor, has none)",
+		// Plan step 9 (ADR 0017): 1024.31's definitions form.
+		"1024.31 is read as definitions, as the source table says",
+		`Its first <P> must be its introductory paragraph, with no <I>, starting "For purposes of " and ending ":", or 1024.31 is refused`,
+		`one <I> opening it holds the whole term, ASCII letters and single spaces only, then one space and "means " or "has the meaning "`,
+		"anchored by the term in lowercase, a hyphen for each space (1024-31-day)",
+		"(1024-31-successor-in-interest-1); a letter label there is refused",
+		`A term holding the word "or" or "interp", or with another term's ID, is refused.`,
 		`no markup but the "# " that starts its heading line`,
 		"anywhere but one LF ending it", "shows as an empty line",
 		// Round 6, 1a: exactly what is refused outside the slice, and the
@@ -287,7 +389,8 @@ func TestParseUsageGivesExitCodes(t *testing.T) {
 		"the last LF and up to 12 spaces after it are layout, not text, when nothing but spaces follows that LF, the LF and each of those spaces are written as themselves, and no CR, so written, comes right before the LF; a CR is never layout, and a section's HEAD has no layout",
 		// Round 6, C-R4: 1024.41 is checked for the slice; C-A5: what
 		// text.md can't show, only what goes in it.
-		"there is no overrides.yaml, for supplement-i/41 the stored 1024.41 passes the check text makes of it, the raw XML parses as the kind the source table says",
+		"there is no overrides.yaml, for supplement-i/41 the stored 1024.41 passes the check text makes of it, the raw XML parses as the kind and form the source table says",
+		`1024.31 as definitions and every other section as labeled paragraphs`,
 		"the check above fails, for supplement-i/41 its check of 1024.41 among it (no meta.yaml: run regcorpus fetch first)",
 		"or holds a heading, a paragraph or a citation note to go in text.md (for supplement-i/41, only the slice's heading and paragraphs) that text.md can't show as it reads",
 	} {

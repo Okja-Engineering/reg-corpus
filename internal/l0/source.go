@@ -14,11 +14,26 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/meta"
 )
 
+// Form is how internal/anchors reads a source's raw XML (plan step 9, ADR
+// 0017): its caller takes it from the source table (internal/ecfr,
+// sources.go), and internal/anchors maps it to internal/parse's form. This
+// package never reads it, and imports nothing for it.
+type Form int
+
+// The forms: a section of labeled paragraphs, the zero value; 1024.31's
+// definitions; and a slice of Supplement I's comments.
+const (
+	FormLabeled Form = iota
+	FormDefinitions
+	FormComments
+)
+
 // Source is a stored L0 source as its writers see it: its directory, who
 // its meta.yaml must say it is, the N its raw XML's root must have, the
-// name a command takes it by, and, for a slice of Supplement I, the section
-// it interprets. Its caller takes CFR, Tier, Role, Section, Name and
-// Interprets from the source table (internal/ecfr, sources.go).
+// name a command takes it by, the form its raw XML is read in, and, for a
+// slice of Supplement I, the section it interprets. Its caller takes CFR,
+// Tier, Role, Section, Name, Form and Interprets from the source table
+// (internal/ecfr, sources.go).
 type Source struct {
 	Dir  string // slash path from the corpus root, e.g. sources/ecfr/title-12/1024.41
 	CFR  string
@@ -32,13 +47,17 @@ type Source struct {
 	// raw XML against Section and names the source by Name (round 2 of PR
 	// #11, §2).
 	Section, Name string
+	// Form is how its raw XML is read: FormLabeled, the zero value, for a
+	// section of labeled paragraphs; FormDefinitions for 1024.31;
+	// FormComments for a slice of Supplement I (plan step 9, ADR 0017).
+	// This package never reads it either.
+	Form Form
 	// Interprets is, for a slice of Supplement I (plan step 8, ADR 0016),
 	// the stored section whose paragraphs its comment headings resolve
 	// against, as internal/anchors checks that section (anchors.CheckStored;
-	// the chief of staff's F8); nil for a section. It also says which kind
-	// its raw XML is read as, a slice or a section, and the section its tree
-	// must interpret (PR #13's round 3, §1). This package never reads it
-	// either.
+	// the chief of staff's F8); nil for a section. It is also the section
+	// its tree must interpret (PR #13's round 3, §1); Form says the kind its
+	// raw XML is read as. This package never reads it either.
 	Interprets *Source
 }
 

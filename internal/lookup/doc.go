@@ -23,13 +23,12 @@
 //     Supplement I, fetch --latest make too (round 2 of PR #11, §2):
 //     l0.Read and l0.State.Stored (meta.yaml names the source; raw/ holds
 //     exactly the raw file, with sha256_raw's bytes), no overrides.yaml,
-//     anchors.BuildOn of the raw XML as the source's kind alone, the raw
-//     XML the source's section and interpreting what the source does (PR
-//     #13's round 3, §1), its citation note citing each of
+//     anchors.BuildAs of the raw XML in the source's form and as its kind
+//     alone, the raw XML the source's section and interpreting what the
+//     source does (PR #13's round 3, §1), its citation note citing each of
 //     version_fr_citations, and anchors.Derived.Stale (tree.json, text.md
-//     and sha256_text are BuildOn's); then it finds the node in the derived
-//     tree. Its
-//     errors are typed (ErrNotRoot, ErrNoSource, ErrNotBuilt, ErrNoAnchor;
+//     and sha256_text are BuildAs's); then it finds the node in the derived
+//     tree. Its errors are typed (ErrNotRoot, ErrNoSource, ErrNoAnchor;
 //     errors.Is), a stored file's refusal an *l0.Conflict, so C6's quote
 //     matching (plan step 13), inventory --init (14), show (15) and verify
 //     (19) can resolve anchors with the same meaning. Its cost: below, at
@@ -43,11 +42,10 @@
 //     everything before printing, so stdout holds nothing on an error, and
 //     writes each line in one Write to the sink cmd/regcorpus gives it
 //     (internal/sink), which keeps a write's error for cmd/regcorpus to exit
-//     2 on. Exit codes: 0 printed; 1 no such anchor, one a later plan step
-//     builds (1024.30's and 1024.31's anchors, plan step 9), or a stored
-//     file that refuses; 2 usage, not the corpus root, an ID that names no
-//     source, or a file it can't read (the chief of staff's F4 and F5;
-//     round 1, §2 and §5).
+//     2 on. Exit codes: 0 printed; 1 no such anchor or a stored file that
+//     refuses; 2 usage, not the corpus root, an ID that names no source,
+//     or a file it can't read (the chief of staff's F4 and F5; round 1, §2
+//     and §5).
 //
 // Built (plan step 8; ADR 0016): Supplement I's official comments on
 // 1024.41.
@@ -59,22 +57,21 @@
 //     supplement-i/41's own meta.yaml and raw file, and that it has no
 //     overrides.yaml, then 1024.41, which the comment headings resolve
 //     against (the chief of staff's F8), then builds supplement-i/41's raw
-//     XML against it. A comment heading is no anchor (the owner's F5).
+//     XML against it. A comment heading is no anchor (the owner's F5), nor
+//     is 1024.31's introductory paragraph (the owner's F3; ADR 0017).
 //   - A regulation anchor of a section whose comments the corpus keeps
-//     (Source.Comments set and not pending; today 1024.41) also gets the
-//     IDs of the comments directly on it, in document order (Anchor's
-//     Comments; the owner's F14): TextMain prints them as "comments:", or
-//     "none" when it has no official comments, and --json as "comments".
-//     A regulation anchor of any other section gets no comments line and
-//     no "comments" key, so "none" is never printed where the corpus keeps
-//     no comments (PR #13's round 1, §6, which amends the implementer's
-//     "every regulation anchor prints comments:"). While the comments
-//     source is pending (Source.Pending), its anchors exit 1 as a later
-//     plan step's and a regulation anchor has no comments line. So text on
-//     a paragraph 1024.41 holds reads and checks supplement-i/41 too, and
-//     refuses when it refuses; the comments line checks it against the
-//     check of 1024.41 the call has already made (anchors.CheckStoredOn),
-//     so a call checks 1024.41 once (round 1, §9).
+//     (Source.Comments set; today 1024.41) also gets the IDs of the
+//     comments directly on it, in document order (Anchor's Comments; the
+//     owner's F14): TextMain prints them as "comments:", or "none" when it
+//     has no official comments, and --json as "comments". A regulation
+//     anchor of any other section gets no comments line and no "comments"
+//     key, so "none" is never printed where the corpus keeps no comments
+//     (PR #13's round 1, §6, which amends the implementer's "every
+//     regulation anchor prints comments:"). So text on a paragraph 1024.41
+//     holds reads and checks supplement-i/41 too, and refuses when it
+//     refuses; the comments line checks it against the check of 1024.41
+//     the call has already made (anchors.CheckStoredOn), so a call checks
+//     1024.41 once (round 1, §9).
 //   - What a call costs, in CPU time (getrusage, user plus system; PR #13's
 //     round 1, §9, replacing step 7's figures, 3.9 to 4.25 ms a call
 //     in-process and 7.9 and 8.0 ms a process run in ADR 0015, which
@@ -100,6 +97,5 @@
 //
 // Not built here: show and its --staging (plan step 15), topics, with
 // exact, case-insensitive term matching and no fuzzy search (plan step
-// 20), 1024.30's and 1024.31's anchors (plan step 9), reading an embedded
-// snapshot (plan step 25).
+// 20), reading an embedded snapshot (plan step 25).
 package lookup

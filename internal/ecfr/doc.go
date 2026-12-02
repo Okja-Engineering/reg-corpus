@@ -110,28 +110,25 @@
 // internal/anchors' Write, which, through l0.Update, writes tree.json and
 // text.md and sets sha256_text from the stored raw XML (and verified_on,
 // if present, to null when sha256_text changes), printing meta.yaml's
-// sha256_text and verified_on. Sections are named, never defaulted, and it
-// writes only a source whose parser goldens are in (the table's Goldens is
-// empty): today 1024.41 and, since plan step 8, supplement-i/41. 1024.30
-// and 1024.31 are refused (exit 1, "goldens are plan step 9's"), with
-// nothing written. A source that fails the stored-state check, whose raw
+// sha256_text and verified_on. Sections are named, never defaulted. Every
+// source in the table has its parser goldens (stage 01: a source joins the
+// table only in the change that adds them; 1024.30 and 1024.31 since plan
+// step 9, ADR 0017). A source that fails the stored-state check, whose raw
 // XML doesn't parse (the parser's line and column) or holds a line break
 // or an empty line text.md can't show, is another kind's or section's,
 // interprets another, or doesn't cite a version_fr_citations, that is a
-// slice of Supplement I whose section refuses (below), that holds
-// an overrides.yaml, or a name like a source file's or a directory's on
-// the way in another case, exits 1 with nothing written for it; no
-// section, an unknown one or a flag exits 2, as does a write that fails
-// part-way, after printing the files it wrote, its error naming the file
-// it was writing.
+// slice of Supplement I whose section refuses (below), that holds an
+// overrides.yaml, or a name like a source file's or a directory's on the
+// way in another case, exits 1 with nothing written for it; no section, an
+// unknown one or a flag exits 2, as does a write that fails part-way,
+// after printing the files it wrote, its error naming the file it was
+// writing.
 //
 // Built (plan step 6; ADR 0014): `regcorpus fetch --verify` (verify.go,
 // R1) and `regcorpus fetch --latest` (newer.go, R1b), flags of fetch that
 // exclude each other and --date. Both read titles.json first, as every
 // fetch does (exit 2 mid-import).
-//   - --verify refuses a source whose tree is a later plan step's (Goldens:
-//     1024.30 and 1024.31, plan step 9) before it takes the lock. Then,
-//     under the source's lock (l0.Update), before any other request, it
+//   - Under the source's lock (l0.Update), before any other request, it
 //     checks the stored source as parse and text do (anchors.Check, round 2
 //     of PR #11, §2): it refuses an overrides.yaml, for a slice of
 //     Supplement I a refusal of its section (below), raw XML that doesn't
@@ -207,28 +204,30 @@
 // (textcmd.go). Its handler is here, as parse's is, because the source
 // table is (the chief of staff's F7): TextMain passes the table to
 // internal/lookup as a lookup.Corpus, each section by its name, its stored
-// form, its Goldens as Pending (1024.30's and 1024.31's anchors are plan
-// step 9's) and, since plan step 8, the source holding Supplement I's
-// comments on it (commentsOn: supplement-i/41 for 1024.41; none for
-// 1024.30 or 1024.31), and internal/lookup resolves and prints, offline,
-// checking the source as --verify's first check (storedVersion) and parse
-// do, through the one check, anchors.Check (round 2 of PR #11, §2). The
-// corpus root check every command here makes is l0.CorpusRoot
-// (checkRoot), which internal/lookup shares.
+// form and, since plan step 8, the source holding Supplement I's comments
+// on it (commentsOn: supplement-i/41 for 1024.41; none for 1024.30 or
+// 1024.31), and internal/lookup resolves and prints, offline, checking the
+// source as --verify's first check (storedVersion) and parse do, through
+// the one check, anchors.Check (round 2 of PR #11, §2). The corpus root
+// check every command here makes is l0.CorpusRoot (checkRoot), which
+// internal/lookup shares.
 //
 // Built (plan step 8; ADR 0016): Supplement I's official comments on
 // 1024.41, the source supplement-i/41 (the chief of staff's F13), second in
 // the source table: Kind appendix (KindAppendix, root <DIV9
 // TYPE="APPENDIX">), Identifier "Supplement I to Part 1024", tier
-// regulator_interpretation, role inventoried, and Interprets 1024.41, whose
-// stored source its comment headings resolve against (Source.stored gives
-// l0.Source.Interprets). Interprets set is the one predicate of a slice
-// (Source.isSlice): it alone picks govinfo's URL and reader and every other
-// choice between a slice and a section (PR #13's round 1, §8, N5b), while
-// what eCFR is asked for and what its XML must be, the query key
-// (Source.query) and the root element (Source.root), follow Kind. What a
-// stored raw file is read as follows Interprets, through the one check
-// (anchors, parse.ParseOn); a test checks, for every source, that it reads
+// regulator_interpretation, role inventoried, the comments form, and
+// Interprets 1024.41, whose stored source its comment headings resolve
+// against (Source.stored gives l0.Source.Interprets). The comments form is
+// the one predicate of a slice (Source.isSlice; plan step 9, ADR 0017): it
+// alone picks govinfo's URL and reader and every other choice between a
+// slice and a section (PR #13's round 1, §8, N5b), while what eCFR is
+// asked for and what its XML must be, the query key (Source.query) and the
+// root element (Source.root), follow Kind; a test checks that a source's
+// Kind, Form and Interprets agree. What a stored raw file is read as
+// follows its Form, and the section a slice's headings resolve against its
+// Interprets, through the one check (anchors, parse.ParseAs); a test
+// checks, for every source, that it reads
 // only Source.root's of the roots it lists, among them each element and
 // TYPE in lower case, and each upper-case TYPE with one space before it or
 // one after it (PR #13's round 3, §1; round 4, N1; round 5, S2).
