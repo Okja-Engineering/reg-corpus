@@ -37,8 +37,8 @@ func setMeta41(t *testing.T, root string, change func(*meta.Meta)) {
 }
 
 // TestEveryReaderChecksAStoredSourceAlike: parse, fetch --verify and text
-// check a stored source through one function (round 2, §2), so each
-// refuses the same stored states, exit 1, with the same reason, and
+// derive a stored source through one function (round 2, §2), so each
+// refuses the stored states tried here, exit 1, with the same reason, and
 // writes nothing: another section's raw XML stored as 1024.41's, with
 // its derived files or without them (the code confirm's c-other30-flow:
 // parse wrote 1024.30's tree into 1024.41/ with exit 0, and text's advice

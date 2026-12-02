@@ -170,9 +170,9 @@ func TestMetaSetTakesOnlyCitationsTheStoredXMLCites(t *testing.T) {
 }
 
 // TestMetaSetChecksCitationsAgainstTheRawFileMetaYAMLDescribes: the raw XML
-// citations are checked against is raw/<source_version_date>.xml with sha256_raw's bytes, a regular
-// file through real directories; anything else tried here is refused (exit 1) and
-// nothing is written.
+// that citations are checked against is raw/<source_version_date>.xml with
+// sha256_raw's bytes, a regular file through real directories; anything else
+// tried here is refused (exit 1) and nothing is written.
 func TestMetaSetChecksCitationsAgainstTheRawFileMetaYAMLDescribes(t *testing.T) {
 	older := "sources/ecfr/title-12/1024.41/raw/2025-05-16.xml"
 	for _, tc := range []struct {

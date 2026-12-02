@@ -114,16 +114,16 @@
 // writes only a source whose parser goldens are in (the table's Goldens is
 // empty): today 1024.41 and, since plan step 8, supplement-i/41. 1024.30
 // and 1024.31 are refused (exit 1, "goldens are plan step 9's"), with
-// nothing written. A source that the stored-state check refuses, whose raw
-// XML doesn't parse (the parser's line and column) or holds a line break
-// or an empty line text.md can't show, is another kind's or section's,
-// interprets another, or doesn't cite a version_fr_citations, that is a
-// slice of Supplement I whose section refuses (below), that holds
-// an overrides.yaml, or a name like a source file's or a directory's on
-// the way in another case, for example, can be refused, and a refusal
-// writes nothing for it; help aside, no section, an unknown one or a flag,
-// for example, exits 2, as does a write that fails part-way, after printing
-// the files it wrote, its error naming the file it was writing.
+// nothing written. A source can be refused for, say, what the stored-state
+// check refuses; for a slice of Supplement I, its section's refusal (below);
+// an overrides.yaml; a name differing only in case from a source file's or a
+// directory's on the way; or raw XML that doesn't parse, is another kind's or
+// section's, interprets another, doesn't cite a version_fr_citations, or holds
+// a line break or an empty line text.md can't show. A refusal writes nothing
+// for that source, and the run exits 1 if nothing else in it exits 2. Help
+// aside, any error but a refusal exits 2, say no section, an unknown one, a
+// flag, a failed read of a raw file, or a write that fails part-way, after
+// printing the files it wrote, its error naming the file it was writing.
 //
 // Built (plan step 6; ADR 0014): `regcorpus fetch --verify` (verify.go,
 // R1) and `regcorpus fetch --latest` (newer.go, R1b), flags of fetch that

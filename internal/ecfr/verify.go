@@ -15,11 +15,11 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/parse"
 )
 
-// Finding is what fetch --verify or --latest finds upstream that differs
-// from what is stored, and fails on, such as a latest version other than the stored one (but, for
-// --latest, not a newer one of a slice of Supplement I whose fetched comments hash
-// to the stored sha256_text: newer), a fresh fetch whose tree or
-// sha256_text differs, a govinfo edition whose text differs.
+// Finding is what fetch --verify or --latest finds upstream that differs from
+// what is stored and that it fails on, such as a latest version other than the
+// stored one (but, for --latest, not a newer one of a slice of Supplement I
+// whose fetched comments hash to the stored sha256_text: newer), a fresh fetch
+// whose tree or sha256_text differs, a govinfo edition whose text differs.
 // It is reported and the command exits 1, as for an *l0.Conflict. It writes
 // nothing, but for a govinfo mismatch, which writes verified_on: null
 // (spec "L0 meta.yaml"; ADR 0014, F8: E-a).
