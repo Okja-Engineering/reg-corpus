@@ -19,9 +19,9 @@
 // fields it doesn't set, but for one rule of l0.Update's: a new
 // sha256_text sets verified_on, if present, to null in the same write
 // (the owner's call Q5, 2026-11-28, on the chief of staff's round-2 ruling
-// §1; ADR 0015). Before writing anything, each checks the same
+// §1; ADR 0015). Before writing anything, l0.Update checks the
 // stored state (l0's Stored); parse and fetch --verify then check the raw
-// XML as text does (anchors.Check, below).
+// XML as text does (internal/anchors' derive).
 //
 // Built (plan step 2): `regcorpus fetch [--date YYYY-MM-DD] [section ...]`
 // for 1024.41, 1024.30 and 1024.31, and since plan step 8 supplement-i/41
@@ -44,8 +44,8 @@
 //     parse must not import this package, which holds the network client. An
 //     HTTP error, malformed JSON or a bad body is an error naming the URL;
 //     nothing falls back.
-//   - Every fetch first reads titles.json, and fetches no date after the one
-//     eCFR is up to date as of.
+//   - Every fetch first reads titles.json, and, without a flag or with
+//     --date, fetches no date after the one eCFR is up to date as of.
 //   - fetch stores the latest version's XML at
 //     sources/ecfr/title-12/<section>/raw/<date>.xml, <date> being the latest
 //     date in the version list (meta.yaml's source_version_date). It exits 0
@@ -74,11 +74,11 @@
 //   - Beside it, when missing, fetch writes meta.yaml's fetch-owned fields in
 //     the spec's order: cfr, tier, role, source, official, source_version_date,
 //     retrieved_at (UTC), ecfr_up_to_date_as_of, sha256_raw. When meta.yaml
-//     exists, fetch makes the check every writer of one makes (l0's Stored):
-//     it is in the spec's schema, names the source as the source table does
-//     (cfr, tier, role, source, official), and describes raw/'s one file,
+//     exists, fetch checks the stored state (l0's Read and Stored):
+//     it is in the spec's schema, names the source (cfr, tier and role as the
+//     source table gives them, source, official), and describes raw/'s one file,
 //     raw/<source_version_date>.xml with sha256_raw's bytes; and that file
-//     must be eCFR's latest, with eCFR's bytes (exit 1 otherwise). It never
+//     must be eCFR's latest, with eCFR's bytes. It never
 //     rewrites meta.yaml, and keeps the fields other steps set.
 //   - --date fetches that point in time into .cache/ecfr/title-12/ (git
 //     ignores it), never into sources/, and writes no meta.yaml.
@@ -86,9 +86,9 @@
 // Built (plan step 3; ADRs 0010 and 0011): `regcorpus meta
 // set <section> <field> <value ...>` (metaset.go) sets version_effective_date
 // or version_fr_citations in a stored source's meta.yaml and nothing else;
-// every other field is refused (exit 2). Through l0.Update, under the
-// source's lock, it first makes the stored-state check fetch makes, and
-// refuses a name in another case as fetch does (exit 1 otherwise), then
+// every other field is refused (exit 2). It refuses a name in another case as
+// fetch does; through l0.Update, under the
+// source's lock, it first makes the stored-state check fetch makes, then
 // sets the field and replaces meta.yaml whole; setting the
 // value a field has is a no-op. version_effective_date is set as given; only
 // its form is checked (internal/meta). Each citation, each given once, must
@@ -114,16 +114,16 @@
 // writes only a source whose parser goldens are in (the table's Goldens is
 // empty): today 1024.41 and, since plan step 8, supplement-i/41. 1024.30
 // and 1024.31 are refused (exit 1, "goldens are plan step 9's"), with
-// nothing written. A source that fails the stored-state check, whose raw
-// XML doesn't parse (the parser's line and column) or holds a line break
-// or an empty line text.md can't show, is another kind's or section's,
-// interprets another, or doesn't cite a version_fr_citations, that is a
-// slice of Supplement I whose section refuses (below), that holds
-// an overrides.yaml, or a name like a source file's or a directory's on
-// the way in another case, exits 1 with nothing written for it; no
-// section, an unknown one or a flag exits 2, as does a write that fails
-// part-way, after printing the files it wrote, its error naming the file
-// it was writing.
+// nothing written. A source can be refused for, say, what the stored-state
+// check refuses; for a slice of Supplement I, its section's refusal (below);
+// an overrides.yaml; a name differing only in case from a source file's or a
+// directory's on the way; or raw XML that doesn't parse, is another kind's or
+// section's, interprets another, doesn't cite a version_fr_citations, or holds
+// a line break or an empty line text.md can't show. A refusal writes nothing
+// for that source, and the run exits 1 if nothing else in it exits 2. Help
+// aside, any error but a refusal exits 2, say no section, an unknown one, a
+// flag, a failed read of a raw file, or a write that fails part-way, after
+// printing the files it wrote, its error naming the file it was writing.
 //
 // Built (plan step 6; ADR 0014): `regcorpus fetch --verify` (verify.go,
 // R1) and `regcorpus fetch --latest` (newer.go, R1b), flags of fetch that
@@ -131,16 +131,15 @@
 // fetch does (exit 2 mid-import).
 //   - --verify refuses a source whose tree is a later plan step's (Goldens:
 //     1024.30 and 1024.31, plan step 9) before it takes the lock. Then,
-//     under the source's lock (l0.Update), before any other request, it
-//     checks the stored source as parse and text do (anchors.Check, round 2
+//     under the source's lock (l0.Update), before it asks for the version
+//     list, it checks the stored source as text does (anchors.Check, round 2
 //     of PR #11, §2): it refuses an overrides.yaml, for a slice of
 //     Supplement I a refusal of its section (below), raw XML that doesn't
 //     build (another kind's among it), is another section's or interprets
 //     another, a version_fr_citations its <CITA> doesn't cite, and stored
 //     files that aren't what parse derives, comparing tree.json and
 //     text.md (l0.State.Stale) and sha256_text, naming each that differs
-//     and regcorpus parse (worklist round 1, §1); its output is byte for
-//     byte what it was but where those new checks refuse. Then eCFR:
+//     and regcorpus parse (worklist round 1, §1). Then eCFR:
 //     its latest version, read from the version list (standOf, by Latest,
 //     the one reading plain fetch shares), must be source_version_date
 //     (newer, older or a removal is a *Finding, exit 1, its advice by
@@ -150,7 +149,8 @@
 //     none there, worked out; below), and the stored sha256_text (F6: i,
 //     T2), else the nodes, or the heading or paragraph that differs outside
 //     them, are named. The normalized text is the version (F1: A):
-//     sha256_raw, fresh and stored, and the nodes whose raw text differs
+//     sha256_raw, fresh and stored, and, when compareTrees finds no change,
+//     the nodes whose raw text differs
 //     are printed as information only. Then, only if that passes (F4 c),
 //     govinfo: Client.Granule asks govinfo's link service for the section's
 //     2026-edition granule (F2: G1), on govinfo's own origin, through the
@@ -211,8 +211,8 @@
 // step 9's) and, since plan step 8, the source holding Supplement I's
 // comments on it (commentsOn: supplement-i/41 for 1024.41; none for
 // 1024.30 or 1024.31), and internal/lookup resolves and prints, offline,
-// checking the source as --verify's first check (storedVersion) and parse
-// do, through the one check, anchors.Check (round 2 of PR #11, §2). The
+// checking the source as --verify's first check (storedVersion)
+// does, through the one check, anchors.Check (round 2 of PR #11, §2). The
 // corpus root check every command here makes is l0.CorpusRoot
 // (checkRoot), which internal/lookup shares.
 //

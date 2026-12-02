@@ -155,9 +155,8 @@ func Read(root string, s Source) (State, error) {
 	return st, nil
 }
 
-// names is the first check every command that reads or writes a source's
-// meta.yaml makes, Stored's first: st has one (Read has parsed it), and it
-// names s as the source table does (Identity: cfr, tier, role, source and
+// names is Stored's first check: st has a meta.yaml (Read has parsed it), and it
+// names s (Identity: cfr, tier and role as the source table gives them, source and
 // official). Anything else is a *Conflict.
 func (st State) names(s Source) error {
 	m := st.Meta
@@ -218,11 +217,11 @@ func readDir(root, dir string) ([]fs.DirEntry, error) {
 	return ents, err
 }
 
-// Stored checks what every writer of a meta.yaml checks before writing
-// anything, and returns the raw XML that meta.yaml describes. The check:
+// Stored checks st, and returns the raw XML its meta.yaml describes. The check:
 // st has a meta.yaml (Read has parsed it) that names s (names); and raw/
 // holds exactly raw/<source_version_date>.xml, a regular file with
-// sha256_raw's bytes. Anything else is a *Conflict.
+// sha256_raw's bytes. Anything else is a *Conflict, but a raw file it
+// can't read is an error as is.
 func (st State) Stored(root string, s Source) ([]byte, error) {
 	if err := st.names(s); err != nil {
 		return nil, err

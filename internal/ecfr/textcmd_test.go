@@ -120,7 +120,8 @@ func TestTextReadsTheSourceTable(t *testing.T) {
 // anchors.Hash of the printed text, its children's IDs in document order
 // (or none), the IDs of the comments on it, read from supplement-i/41's
 // tree.json (or none), and meta.yaml's path and lines as stored: one text
-// line, its own, and nothing else. --json gives the same values. Each of
+// line, its own, and nothing else. --json gives the same values, but of
+// meta, only the number of fields is checked. Each of
 // the 63 comments is listed on exactly one paragraph.
 func TestTextPrintsEveryAnchor(t *testing.T) {
 	tr, nodes := tree41(t)

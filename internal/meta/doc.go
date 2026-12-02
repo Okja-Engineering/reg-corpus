@@ -32,6 +32,6 @@
 //
 // Which command writes which field, and the checks each makes, live with the
 // command (internal/ecfr: fetch and meta set; internal/anchors: parse) and
-// with internal/l0 (the stored state every writer checks). This package
+// with internal/l0 (the stored-state check). This package
 // checks only that each value is well-typed; it holds no rule content.
 package meta

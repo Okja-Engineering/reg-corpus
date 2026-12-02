@@ -82,7 +82,7 @@ citation. It reads nothing from the network.
 
 Exit 0: written, or already so. Exit 1: refused, with nothing written for
 that section: its goldens aren't in (1024.30, 1024.31); the check above
-fails, for supplement-i/41 its check of 1024.41 among it (no meta.yaml:
+refuses, for supplement-i/41 its check of 1024.41 among it (no meta.yaml:
 run regcorpus fetch first); the raw XML doesn't parse, another kind's
 root among it (the message gives the parser's line and column), or holds
 a heading, a paragraph or a citation note to go in text.md (for

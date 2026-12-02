@@ -63,10 +63,11 @@ func headingName(t *parse.Tree) string {
 // normalized own text get the same verdict. Nothing else is taken away: two dashes after a
 // heading leave one, a space after a label with no heading is text, and
 // text that NFC joins with the heading's last character (a combining mark)
-// is text. An error means n is a comment heading, which is no anchor, or
+// is text. An error means n has no label path or is a comment heading,
+// which is no anchor, or
 // n's own text does not start with its label, and one space and its
-// heading if it has one, as every other node the parser makes does, or is
-// not valid UTF-8.
+// heading if it has one, as every other node the parser makes does, or
+// that text or its heading is not valid UTF-8.
 func Operative(n *parse.Node) (bool, error) {
 	l, err := lead(n)
 	if err != nil {
@@ -98,8 +99,9 @@ func Operative(n *parse.Node) (bool, error) {
 // lead is the start of n's own text, verbatim, that the operative test
 // takes away before the separator: its label ("(b)", or a Supplement I
 // comment's "1." or sub-item's "i.": parse.Kind.Label) and, if n has a
-// heading, one space and the heading. An error means n's own text doesn't
-// start so, or n is a comment heading, which is no anchor (the owner's F5).
+// heading, one space and the heading. An error means n has no label path,
+// n's own text doesn't start so, or n is a comment heading, which is no
+// anchor (the owner's F5).
 func lead(n *parse.Node) (string, error) {
 	if len(n.Path) == 0 {
 		return "", fmt.Errorf("anchors: a node with no label path, own text %q", n.Text)

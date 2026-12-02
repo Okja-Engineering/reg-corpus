@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Date is a date written YYYY-MM-DD. Values come from ParseDate.
+// Date is a date written YYYY-MM-DD.
 type Date string
 
 // ParseDate returns s as a Date, or an error unless s is a real calendar date
