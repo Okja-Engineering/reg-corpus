@@ -3,7 +3,7 @@
 - **Author:** Matt
 - **Status:** draft, revised after adversarial review 2026-11-21
 - **Date:** 2026-11-21
-- **Amended:** 2026-11-22 by ADRs 0007, 0010, 0011 and 0012; 2026-11-24 by ADR 0013; 2026-11-25 by ADR 0014; 2026-11-26 by ADR 0015; 2026-11-29 by ADR 0016
+- **Amended:** 2026-11-22 by ADRs 0007, 0010, 0011 and 0012; 2026-11-24 by ADR 0013; 2026-11-25 by ADR 0014; 2026-11-26 by ADR 0015; 2026-11-29 by ADR 0016; 2026-12-02 by ADR 0017
 - **Spec:** `docs/03-spec.md`
 - **Appetite:** four weekends plus the following week as buffer; decision by 2026-12-20
 
@@ -92,12 +92,12 @@ VERSION  CHANGES.json             # after accept
    - **Fail loudly:** exit non-zero with the XML location; fix source defects only through `overrides.yaml`.
 5. `internal/anchors` and `regcorpus parse`, offline from the stored raw XML (ADR 0013):
    - Generate `text.md` from the tree: the section (or Supplement I's 41() slice, ADR 0016) as it reads, verbatim.
-   - Normalize the text, and write a per-node `sha256` of normalized own text into `tree.json` (each anchor's node; a Supplement I comment heading has none, ADR 0016).
+   - Normalize the text, and write a per-node `sha256` of normalized own text into `tree.json` (each anchor's node; a Supplement I comment heading and 1024.31's introductory paragraph have none, ADRs 0016 and 0017).
    - Set `sha256_text` in `meta.yaml` through `internal/l0`, keeping the other fields but `verified_on`, which, if present, a new `sha256_text` sets to `null` (ADRs 0010 and 0015).
    - A heading's "—" or space left at the end of a parent's own text doesn't count in the operative-anchor test and does count in the per-node hash; a multi-anchor cite joins own texts with nothing inside a `<P>` and one space between `<P>`s (spec decision 13).
    - Write 1024.41's files; Supplement I's are step 8's, 1024.30's and 1024.31's step 9's.
 6. `regcorpus fetch --verify`: compare the version date, tree and `sha256_text`, recording `sha256_raw` as information only. Then compare the normalized text to the govinfo CFR 2026 edition and set `verified_on`. Add `regcorpus fetch --latest` (R1b).
-   - A version is its date plus its normalized text: the tree's node paths in order, each node's `sha256` (a Supplement I comment heading, which has none, by the `sha256` of its own text; ADR 0016), and `sha256_text` (spec decision 14).
+   - A version is its date plus its normalized text: the tree's node paths in order, each node's `sha256` (a Supplement I comment heading or 1024.31's introductory paragraph, which have none, by the `sha256` of its own text; ADRs 0016 and 0017), and `sha256_text` (spec decision 14).
    - govinfo's granule, its layout deleted (each line break and up to 12 spaces after it), must hash to `sha256_text`; `verified_on` is the first matching run's UTC date, `null` on a mismatch.
    - `--verify` covers 1024.41; Supplement I is step 8's, 1024.30 and 1024.31 step 9's. `--latest` covers all three, writes nothing, and exits 1 when eCFR's latest version is newer or older than the stored one, or removed the section; step 8 adds Supplement I, whose newer latest version, if it removed nothing, exits 1 when it is dated after the date eCFR is up to date as of, its fetched XML doesn't build, or its 41() slice has another `sha256_text` than the stored one, and is information when that slice has the stored one (ADR 0016).
 7. `regcorpus text [--json] <anchor>` (ADR 0015): one anchor's own text, verbatim, its `sha256`, its children's anchor IDs and its source's `meta.yaml`, offline, from the source's stored files, derived again from its raw XML as `fetch --verify` does; exact, case-sensitive anchor IDs. 1024.41's anchors resolve; 1024.30's and 1024.31's are step 9's, Supplement I's step 8's, which adds a `comments:` line to 1024.41's and, for a paragraph of 1024.41, or a comment or sub-item on it, reads and checks the other of the two sources the same way too (ADR 0016).
@@ -107,7 +107,9 @@ VERSION  CHANGES.json             # after accept
    - Headings must resolve to a regulation anchor, and may skip.
    - Comments number "1." then "i.".
    - Goldens: 41(b)(2)(i)-1, 41(c)(3)(i)-3, and a skipped heading.
-9. 1024.30 and 1024.31 as cite-only L0. Definitions are anchored by term, with a `1024-31-day` golden.
+9. 1024.30 and 1024.31 as cite-only L0 (ADR 0017): `parse`, `text` and both halves of `fetch --verify` cover them. Definitions are anchored by term, with a `1024-31-day` golden.
+   - The source table reads 1024.31 as definitions: its first paragraph must be its introductory paragraph, which is in the tree but no anchor; each other unlabeled paragraph is a term in one `<I>`, then "means " or "has the meaning "; a labeled paragraph under a definition is anchored by the definition's ID and its labels.
+   - Goldens: all 23 of 1024.31's IDs and 1024.30's tree, hashed by an independent oracle; both govinfo granules committed as test fixtures.
 10. **Freeze the eval, before any extraction:**
     - Commit the per-type eligibility lists and the seed string, then select the 10 seeds.
     - Write `eval/fixture-src/` and `key.yaml` (with `must_say` and `check_detectable` for each seed) and `eval/judge-v1.md`.

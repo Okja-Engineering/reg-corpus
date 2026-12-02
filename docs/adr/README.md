@@ -43,3 +43,4 @@ the sentences that now describe the past, and leaves them as written.
 | [0014](0014-normalized-text-is-the-version.md) | Normalized text is the version; govinfo is compared exactly, its layout deleted | Accepted |
 | [0015](0015-text-prints-own-text-and-child-ids.md) | `regcorpus text` prints one anchor's own text, its children's IDs and its source's `meta.yaml` | Accepted |
 | [0016](0016-supplement-i-comments-are-a-sliced-source.md) | Supplement I's 41() comments are one sliced source; their headings resolve against 1024.41 and are not anchors | Accepted |
+| [0017](0017-cite-only-sections-and-definitions-anchored-by-term.md) | 1024.30 and 1024.31 are cite-only L0; 1024.31's definitions are anchored by their terms | Accepted |
