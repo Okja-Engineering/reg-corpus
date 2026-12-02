@@ -550,7 +550,7 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		// round 4, N3: the kind and the section interpreted too.
 		"no overrides.yaml (applying overrides isn't built yet, R1a; with none, it prints \"overrides: none\"); the raw XML builds as regcorpus parse builds it, as the source's kind (a section, or Supplement I's appendix), is the source's section (its root's N) and interprets what the source does, each as the source table says, and its citation note (<CITA>) cites each of version_fr_citations",
 		"tree.json, text.md and sha256_text are as regcorpus parse derives them from it",
-		"regcorpus parse and text check a stored source the same way",
+		"regcorpus text checks a stored source the same way",
 		"the fresh fetch doesn't build",
 		"older: eCFR's list ends before the stored version",
 		"eCFR no longer lists the stored version as latest",
