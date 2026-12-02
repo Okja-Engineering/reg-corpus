@@ -89,15 +89,31 @@ func withVerifiedOn(t *testing.T, b, line string) string {
 	return b[:i] + line + "\n" + b[i:]
 }
 
+// The govinfo paths the fake serves for 1024.30 and 1024.31 (plan step 9),
+// as for 1024.41: the link service, which redirects on the same host to
+// the granule, committed from the live run that set their verified_on.
+var citeOnlyGranules = []struct{ id, link, content, granule string }{
+	{"1024.30", "/link/cfr/12/1024?link-type=xml&sectionnum=30&year=2026",
+		"/content/pkg/CFR-2026-title12-vol8/xml/CFR-2026-title12-vol8-sec1024-30.xml",
+		"internal/govinfo/testdata/CFR-2026-title12-vol8-sec1024-30.xml"},
+	{"1024.31", "/link/cfr/12/1024?link-type=xml&sectionnum=31&year=2026",
+		"/content/pkg/CFR-2026-title12-vol8/xml/CFR-2026-title12-vol8-sec1024-31.xml",
+		"internal/govinfo/testdata/CFR-2026-title12-vol8-sec1024-31.xml"},
+}
+
 // verifyFake is newFake serving 1024.41's, 1024.30's and 1024.31's
 // committed raw XML at their stored dates and govinfo's committed 2026
-// granule of 1024.41 behind the link service, as govinfo served them.
+// granule of each behind the link service, as govinfo served them.
 func verifyFake(t *testing.T) (*fakeECFR, *Client) {
 	t.Helper()
 	f, c := newFake(t)
 	f.set(xmlURI("2025-07-15", "1024.41"), reply{body: string(repoFile(t, rawPath("1024.41")))})
 	f.set(xmlURI("2018-04-19", "1024.30"), reply{body: string(repoFile(t, rawPath("1024.30")))})
 	f.set(xmlURI("2025-07-15", "1024.31"), reply{body: string(repoFile(t, rawPath("1024.31")))})
+	for _, g := range citeOnlyGranules {
+		f.set(g.link, govRedirect(g.content))
+		f.set(g.content, reply{body: string(repoFile(t, g.granule))})
+	}
 	f.set(govLink41, govRedirect(govContent41))
 	f.set(govContent41, reply{body: string(repoFile(t, granule41))})
 	return f, c
@@ -449,35 +465,147 @@ func TestVerifyRefusalsWriteNothingAndAskNothing(t *testing.T) {
 	}
 }
 
-// TestVerifyEverySourceExitsOneUntilStepNine: with no section, --verify
-// covers every source: 1024.41 is verified and written, supplement-i/41,
-// not stored here, is refused, and so are 1024.30 and 1024.31, stored here
-// without the files regcorpus parse derives, so it exits 1 (stage 01's end
-// check, F10). Plan step 9's govinfo granules of 1024.30 and 1024.31,
-// committed with its live run, make every source pass.
-func TestVerifyEverySourceExitsOneUntilStepNine(t *testing.T) {
-	_, c := verifyFake(t)
+// storedCommittedOn is storedCommitted with verified_on set to v (nil:
+// absent), and returns that meta.yaml.
+func storedCommittedOn(t *testing.T, root, id string, v *meta.NullDate) string {
+	t.Helper()
+	storedCommitted(t, root, id)
+	m, err := meta.Parse(repoFile(t, metaPath(id)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.VerifiedOn = v
+	b, err := meta.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, root, metaPath(id), string(b))
+	return string(b)
+}
+
+// TestVerifyEverySource: with no section, --verify covers every source,
+// and with each stored as committed and served as eCFR and govinfo served
+// it, each passes, writes verified_on, the run's UTC date, and keeps its
+// granule: exit 0, nothing on stderr (stage 01's end check, F10; plan step
+// 9's live run committed 1024.30's and 1024.31's granules).
+func TestVerifyEverySource(t *testing.T) {
+	f, c := verifyFake(t)
+	f.set(xmlURI("2025-07-15", "supplement-i/41"), reply{body: string(repoFile(t, rawPath("supplement-i/41")))})
+	f.set(govContentSupp, reply{body: string(repoFile(t, granuleSupp))})
 	root := corpusRoot(t)
 	stored41(t, root, nil)
-	storedSource(t, root, "1024.30")
-	storedSource(t, root, "1024.31")
+	storedSuppOn(t, root, nil)
+	storedCommittedOn(t, root, "1024.30", nil)
+	storedCommittedOn(t, root, "1024.31", nil)
 	code, stdout, stderr := verifyAt(t, root, c, "2026-11-25")
-	if want := verifyLines(t, c, "stored", "wrote", `"2026-11-25"`); code != 1 || stdout != want {
-		t.Errorf("exit %d, stdout\n%s\nwant 1 and\n%s", code, stdout, want)
+	if code != 0 || stderr != "" {
+		t.Errorf("exit %d, stderr %q; want 0 and nothing\n%s", code, stderr, stdout)
 	}
-	for _, refusal := range []string{
-		"supplement-i/41: " + metaPath("supplement-i/41") + " does not exist: run regcorpus fetch first",
-		"1024.30: sources/ecfr/title-12/1024.30/tree.json",
-		"1024.31: sources/ecfr/title-12/1024.31/tree.json",
+	for _, id := range []string{"1024.41", "supplement-i/41", "1024.30", "1024.31"} {
+		if want := id + ": wrote " + metaPath(id) + `: verified_on: "2026-11-25"` + "\n"; !strings.Contains(stdout, want) {
+			t.Errorf("stdout lacks %q\n%s", want, stdout)
+		}
+		if !strings.Contains(readFile(t, root, metaPath(id)), `verified_on: "2026-11-25"`) {
+			t.Errorf("%s has no verified_on: \"2026-11-25\"", metaPath(id))
+		}
+	}
+}
+
+// TestVerifyMatchesTheCiteOnlyGranules (plan step 9, ADR 0017): 1024.30
+// and 1024.31, stored as committed but with no verified_on, and served as
+// eCFR and govinfo served them on the live run, match govinfo's 2026
+// edition, heading and each paragraph (8, and 24 with 1024.31's
+// introductory paragraph): the first run writes verified_on and keeps the
+// granule, and a re-run changes no byte (F5: V-a).
+func TestVerifyMatchesTheCiteOnlyGranules(t *testing.T) {
+	for _, tc := range []struct {
+		id, paragraphs, text string
+	}{
+		{"1024.30", "8", "93afe8fe8152fdc7b4f174506149d957aaa4fbe63a9bf150faf4e0214dbbe160"},
+		{"1024.31", "24", "6336413122f16d4c5d048d2e729679d91539106d906cc4f7f2eab07b47954c15"},
 	} {
-		if !strings.Contains(stderr, "regcorpus fetch: "+refusal) {
-			t.Errorf("stderr %q lacks the refusal %q", stderr, refusal)
-		}
+		t.Run(tc.id, func(t *testing.T) {
+			_, c := verifyFake(t)
+			root := corpusRoot(t)
+			before := storedCommittedOn(t, root, tc.id, nil)
+			var granule, served string
+			for _, cg := range citeOnlyGranules {
+				if cg.id == tc.id {
+					granule, served = cg.granule, cg.content
+				}
+			}
+			g := l0.SHA256Hex(repoFile(t, granule))
+			cache := ".cache/govinfo/2026/title-12/" + tc.id + "/" + g + ".xml"
+			for i, verb := range []string{"wrote", "unchanged"} {
+				code, stdout, stderr := verifyAt(t, root, c, "2026-11-25", tc.id)
+				for _, want := range []string{
+					tc.id + ": sha256_text: equal, " + tc.text + "\n",
+					tc.id + ": govinfo: " + c.Govinfo + served + " (DATE 2026-01-01, sha256 " + g + ")\n",
+					tc.id + ": govinfo 2026 edition: the heading and each of the " + tc.paragraphs + " paragraphs equal the stored version's, normalized, and the text hashes to sha256_text\n",
+					tc.id + ": " + verb + " " + metaPath(tc.id) + `: verified_on: "2026-11-25"` + "\n",
+					cache + "\n",
+				} {
+					if !strings.Contains(stdout, want) {
+						t.Errorf("run %d: stdout lacks %q\n%s", i+1, want, stdout)
+					}
+				}
+				if code != 0 || stderr != "" {
+					t.Errorf("run %d: exit %d, stderr %q; want 0", i+1, code, stderr)
+				}
+				if got, want := readFile(t, root, metaPath(tc.id)), withVerifiedOn(t, before, `verified_on: "2026-11-25"`); got != want {
+					t.Errorf("run %d: meta.yaml\n%s\nwant\n%s", i+1, got, want)
+				}
+				if readFile(t, root, cache) != string(repoFile(t, granule)) {
+					t.Errorf("run %d: %s is not the granule as served", i+1, cache)
+				}
+			}
+		})
 	}
-	for _, id := range []string{"1024.30", "1024.31"} {
-		if advice := "run regcorpus parse " + id + " to regenerate them"; !strings.Contains(stderr, advice) {
-			t.Errorf("stderr %q lacks %q", stderr, advice)
-		}
+}
+
+// TestVerifyGovinfoMismatchWritesNullForTheCiteOnlySections (plan step 9):
+// a granule of 1024.30 or 1024.31 whose normalized text differs by one
+// word writes verified_on: null over an earlier date and exits 1, naming
+// the differing paragraph (F4 a, b).
+func TestVerifyGovinfoMismatchWritesNullForTheCiteOnlySections(t *testing.T) {
+	for _, tc := range []struct {
+		id, old, new, differs string
+	}{
+		{"1024.30", "only applies to reverse mortgage transactions", "only applies to forward mortgage transactions",
+			"1024.30: govinfo differs at the stored version's paragraph 6 of 8, govinfo's paragraph 6 of 8:\n"},
+		{"1024.31", "means calendar day.", "means business day.",
+			"1024.31: govinfo differs at the stored version's paragraph 4 of 24, govinfo's paragraph 4 of 24:\n"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			f, c := verifyFake(t)
+			for _, cg := range citeOnlyGranules {
+				if cg.id == tc.id {
+					g := string(repoFile(t, cg.granule))
+					if strings.Count(g, tc.old) != 1 {
+						t.Fatalf("%s does not hold %q once", cg.granule, tc.old)
+					}
+					f.set(cg.content, reply{body: strings.Replace(g, tc.old, tc.new, 1)})
+				}
+			}
+			root := corpusRoot(t)
+			before := storedCommittedOn(t, root, tc.id, &meta.NullDate{Date: "2026-11-20", Valid: true})
+			code, stdout, stderr := verifyAt(t, root, c, "2026-11-25", tc.id)
+			for _, want := range []string{
+				tc.id + ": govinfo 2026 edition: differs: its normalized text hashes to ",
+				tc.differs,
+				tc.id + ": wrote " + metaPath(tc.id) + ": verified_on: null\n",
+			} {
+				if !strings.Contains(stdout, want) {
+					t.Errorf("stdout lacks %q\n%s", want, stdout)
+				}
+			}
+			if code != 1 || !strings.Contains(stderr, "verified_on") || !strings.Contains(stderr, "null") {
+				t.Errorf("exit %d, stderr %q; want 1 and an error saying verified_on is null", code, stderr)
+			}
+			if got, want := readFile(t, root, metaPath(tc.id)), strings.Replace(before, `verified_on: "2026-11-20"`, "verified_on: null", 1); got != want {
+				t.Errorf("meta.yaml\n%s\nwant\n%s", got, want)
+			}
+		})
 	}
 }
 
@@ -497,9 +625,9 @@ func storedCommitted(t *testing.T, root, id string) {
 // fetch equal to the stored raw XML builds in the source table's form
 // and its tree is equal, 9 nodes for 1024.30 and 24 for 1024.31, its
 // introductory paragraph among them, compared by its own text's hash; the
-// run then stops at govinfo, whose link the fake doesn't serve (404): exit
-// 2, nothing written. A fresh rebuild that dropped 1024.31's form would
-// stop before, at "doesn't build".
+// run then stops at govinfo, whose link answers 404: exit 2, nothing
+// written. A fresh rebuild that dropped 1024.31's form would stop before,
+// at "doesn't build".
 func TestVerifyBuildsTheCiteOnlySectionsInTheirForm(t *testing.T) {
 	for _, tc := range []struct{ id, link, nodes string }{
 		{"1024.30", "/link/cfr/12/1024?link-type=xml&sectionnum=30&year=2026", "9"},
@@ -507,6 +635,7 @@ func TestVerifyBuildsTheCiteOnlySectionsInTheirForm(t *testing.T) {
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			f, c := verifyFake(t)
+			f.set(tc.link, reply{status: http.StatusNotFound, body: "not found", raw: true})
 			root := corpusRoot(t)
 			storedCommitted(t, root, tc.id)
 			before := tree(t, root)

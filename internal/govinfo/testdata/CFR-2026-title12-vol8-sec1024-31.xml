@@ -1,0 +1,100 @@
+<?xml version="1.0"?>
+<?xml-stylesheet type="text/xsl" href="cfr.xsl"?>
+<CFRGRANULE xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="CFRMergedXML.xsd">
+    <FDSYS>
+        <CFRTITLE>12</CFRTITLE>
+        <CFRTITLETEXT>Banks and Banking</CFRTITLETEXT>
+        <VOL>8</VOL>
+        <DATE>2026-01-01</DATE>
+        <COVERONLY>false</COVERONLY>
+        <ORIGINALDATE>2026-01-01</ORIGINALDATE>
+        <ANCESTORS>
+            <PARENT HEADING="Title 12" SEQ="3">Banks and Banking</PARENT>
+            <PARENT HEADING="CHAPTER X" SEQ="2">CONSUMER FINANCIAL PROTECTION BUREAU</PARENT>
+            <PARENT HEADING="PART 1024" SEQ="1">REAL ESTATE SETTLEMENT PROCEDURES ACT (REGULATION X)</PARENT>
+            <PARENT HEADING="Subpart C" SEQ="0">Mortgage Servicing</PARENT>
+        </ANCESTORS>
+    </FDSYS>
+    <SECTION>
+        <SECTNO>§ 1024.31</SECTNO>
+        <SUBJECT>Definitions.</SUBJECT>
+        <P>For purposes of this subpart:</P>
+        <P>
+            <E T="03">Confirmed successor in interest</E>
+             means a successor in interest once a servicer has confirmed the successor in interest's identity and ownership interest in a property that secures a mortgage loan subject to this subpart.
+        </P>
+        <P>
+            <E T="03">Consumer reporting agency</E>
+             has the meaning set forth in section 603 of the Fair Credit Reporting Act, 15 U.S.C. 1681a.
+        </P>
+        <P>
+            <E T="03">Day</E>
+             means calendar day.
+        </P>
+        <P>
+            <E T="03">Delinquency</E>
+             means a period of time during which a borrower and a borrower's mortgage loan obligation are delinquent. A borrower and a borrower's mortgage loan obligation are delinquent beginning on the date a periodic payment sufficient to cover principal, interest, and, if applicable, escrow becomes due and unpaid, until such time as no periodic payment is due and unpaid.
+        </P>
+        <P>
+            <E T="03">Hazard insurance</E>
+             means insurance on the property securing a mortgage loan that protects the property against loss caused by fire, wind, flood, earthquake, theft, falling objects, freezing, and other similar hazards for which the owner or assignee of such loan requires insurance.
+        </P>
+        <P>
+            <E T="03">Loss mitigation application</E>
+             means an oral or written request for a loss mitigation option that is accompanied by any information required by a servicer for evaluation for a loss mitigation option.
+        </P>
+        <P>
+            <E T="03">Loss mitigation option</E>
+             means an alternative to foreclosure offered by the owner or assignee of a mortgage loan that is made available through the servicer to the borrower.
+        </P>
+        <P>
+            <E T="03">Master servicer</E>
+             means the owner of the right to perform servicing. A master servicer may perform the servicing itself or do so through a subservicer.
+        </P>
+        <P>
+            <E T="03">Mortgage loan</E>
+             means any federally related mortgage loan, as that term is defined in § 1024.2 subject to the exemptions in § 1024.5(b), but does not include open-end lines of credit (home equity plans).
+        </P>
+        <P>
+            <E T="03">Qualified written request</E>
+             means a written correspondence from the borrower to the servicer that includes, or otherwise enables the servicer to identify, the name and account of the borrower, and either:
+        </P>
+        <P>(1) States the reasons the borrower believes the account is in error; or</P>
+        <P>(2) Provides sufficient detail to the servicer regarding information relating to the servicing of the mortgage loan sought by the borrower.</P>
+        <P>
+            <E T="03">Reverse mortgage transaction</E>
+             has the meaning set forth in 12 CFR 1026.33(a).
+            <PRTPAGE P="703"/>
+        </P>
+        <P>
+            <E T="03">Service provider</E>
+             means any party retained by a servicer that interacts with a borrower or provides a service to the servicer for which a borrower may incur a fee.
+        </P>
+        <P>
+            <E T="03">Subservicer</E>
+             means a servicer that does not own the right to perform servicing, but that performs servicing on behalf of the master servicer.
+        </P>
+        <P>
+            <E T="03">Successor in interest</E>
+             means a person to whom an ownership interest in a property securing a mortgage loan subject to this subpart is transferred from a borrower, provided that the transfer is:
+        </P>
+        <P>(1) A transfer by devise, descent, or operation of law on the death of a joint tenant or tenant by the entirety;</P>
+        <P>(2) A transfer to a relative resulting from the death of a borrower;</P>
+        <P>(3) A transfer where the spouse or children of the borrower become an owner of the property;</P>
+        <P>(4) A transfer resulting from a decree of a dissolution of marriage, legal separation agreement, or from an incidental property settlement agreement, by which the spouse of the borrower becomes an owner of the property; or</P>
+        <P>
+            (5) A transfer into an 
+            <E T="03">inter vivos</E>
+             trust in which the borrower is and remains a beneficiary and which does not relate to a transfer of rights of occupancy in the property.
+        </P>
+        <P>
+            <E T="03">Transferee servicer</E>
+             means a servicer that obtains or will obtain the right to perform servicing pursuant to an agreement or understanding.
+        </P>
+        <P>
+            <E T="03">Transferor servicer</E>
+             means a servicer, including a table-funding mortgage broker or dealer on a first- lien dealer loan, that transfers or will transfer the right to perform servicing pursuant to an agreement or understanding.
+        </P>
+        <CITA>[78 FR 10876, Feb. 14, 2013, as amended at 81 FR 72370, Oct. 19, 2016; 86 FR 34899, June 30, 2021; 90 FR 20792, May 16, 2025]</CITA>
+    </SECTION>
+</CFRGRANULE>

@@ -1,0 +1,47 @@
+<?xml version="1.0"?>
+<?xml-stylesheet type="text/xsl" href="cfr.xsl"?>
+<CFRGRANULE xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="CFRMergedXML.xsd">
+    <FDSYS>
+        <CFRTITLE>12</CFRTITLE>
+        <CFRTITLETEXT>Banks and Banking</CFRTITLETEXT>
+        <VOL>8</VOL>
+        <DATE>2026-01-01</DATE>
+        <COVERONLY>false</COVERONLY>
+        <ORIGINALDATE>2026-01-01</ORIGINALDATE>
+        <ANCESTORS>
+            <PARENT HEADING="Title 12" SEQ="3">Banks and Banking</PARENT>
+            <PARENT HEADING="CHAPTER X" SEQ="2">CONSUMER FINANCIAL PROTECTION BUREAU</PARENT>
+            <PARENT HEADING="PART 1024" SEQ="1">REAL ESTATE SETTLEMENT PROCEDURES ACT (REGULATION X)</PARENT>
+            <PARENT HEADING="Subpart C" SEQ="0">Mortgage Servicing</PARENT>
+        </ANCESTORS>
+    </FDSYS>
+    <SECTION>
+        <SECTNO>§ 1024.30</SECTNO>
+        <SUBJECT>Scope.</SUBJECT>
+        <P>
+            (a) 
+            <E T="03">In general.</E>
+             Except as provided in paragraphs (b) and (c) of this section, this subpart applies to any mortgage loan, as that term is defined in § 1024.31.
+        </P>
+        <P>
+            (b) 
+            <E T="03">Exemptions.</E>
+             Except as otherwise provided in § 1024.41(j), §§ 1024.38 through 1024.41 of this subpart shall not apply to the following:
+        </P>
+        <P>(1) A servicer that qualifies as a small servicer pursuant to 12 CFR 1026.41(e)(4);</P>
+        <P>(2) A servicer with respect to any reverse mortgage transaction as that term is defined in § 1024.31; and</P>
+        <P>(3) A servicer with respect to any mortgage loan for which the servicer is a qualified lender as that term is defined in 12 CFR 617.7000.</P>
+        <P>
+            (c) 
+            <E T="03">Scope of certain sections.</E>
+             (1) Section 1024.33(a) only applies to reverse mortgage transactions.
+        </P>
+        <P>(2) The procedures set forth in §§ 1024.39 through 1024.41 of this subpart only apply to a mortgage loan that is secured by a property that is a borrower's principal residence.</P>
+        <P>
+            (d) 
+            <E T="03">Successors in interest.</E>
+             A confirmed successor in interest shall be considered a borrower for purposes of § 1024.17 and this subpart.
+        </P>
+        <CITA>[78 FR 10876, Feb. 14, 2013, as amended at 78 FR 60437, Oct. 1, 2013; 78 FR 80104, Dec. 31, 2013; 81 FR 72370, Oct. 19, 2016]</CITA>
+    </SECTION>
+</CFRGRANULE>
