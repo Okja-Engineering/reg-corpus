@@ -70,31 +70,39 @@ type Kind int
 
 // The level kinds, in depth order: the regulation's, then Supplement I's.
 const (
-	Letter  Kind = iota // (a)
-	Number              // (1)
-	Roman               // (i), lowercase roman
-	Capital             // (A)
-	Italic              // (1) with the number in <I>
-	Heading             // a comment heading, "41(b)(2)(i) Requirements." or "Paragraph 41(c)(3)(i).": not an anchor
-	Comment             // 1.
-	SubItem             // i., lowercase roman
+	Letter     Kind = iota // (a)
+	Number                 // (1)
+	Roman                  // (i), lowercase roman
+	Capital                // (A)
+	Italic                 // (1) with the number in <I>
+	Heading                // a comment heading, "41(b)(2)(i) Requirements." or "Paragraph 41(c)(3)(i).": not an anchor
+	Comment                // 1.
+	SubItem                // i., lowercase roman
+	Definition             // a definition of 1024.31, "<I>Day</I> means calendar day.": no label; its heading is its term
+	Intro                  // 1024.31's introductory paragraph, "For purposes of this subpart:": not an anchor
 )
 
-var kindNames = [...]string{"letter", "number", "roman", "capital", "italic", "heading", "comment", "subitem"}
+var kindNames = [...]string{"letter", "number", "roman", "capital", "italic", "heading", "comment", "subitem", "definition", "intro"}
 
 // Label is how a label of kind k with value v reads in the text: "(" v ")"
 // for the regulation's kinds, v "." for a comment or a sub-item, and ""
 // for a comment heading, whose label ("41(b)(2)(i)", in its text and in
-// errors) is not one value's.
+// errors) is not one value's, and for a definition and an introductory
+// paragraph, which have none.
 func (k Kind) Label(v string) string {
 	switch k {
 	case Comment, SubItem:
 		return v + "."
-	case Heading:
+	case Heading, Definition, Intro:
 		return ""
 	}
 	return "(" + v + ")"
 }
+
+// Anchor reports whether a node of kind k is an anchor, with an ID and a
+// sha256 of its own: every kind but a comment heading and an introductory
+// paragraph (the owner's F5, ADR 0016; the owner's F3, ADR 0017).
+func (k Kind) Anchor() bool { return k != Heading && k != Intro }
 
 func (k Kind) String() string {
 	if k < 0 || int(k) >= len(kindNames) {
@@ -133,6 +141,10 @@ const (
 	Unplaceable Reason = "unplaceable"
 	Unlabeled   Reason = "unlabeled paragraph"
 	Malformed   Reason = "malformed"
+	// Unrecognized is a definition of 1024.31 with no recognizable term
+	// (R1a): its term's characters or spaces, the word "or" or "interp" in
+	// it, or what follows it (the chief of staff's Q3, ADR 0017).
+	Unrecognized Reason = "unrecognized term"
 )
 
 // Error is a parse failure at a location in the XML. Line and Column are

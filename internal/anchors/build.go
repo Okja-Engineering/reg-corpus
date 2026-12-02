@@ -3,6 +3,7 @@ package anchors
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -25,6 +26,17 @@ type Derived struct {
 
 // Build is BuildOn with no section to interpret: a section's raw XML.
 func Build(raw []byte) (*Derived, error) { return BuildOn(raw, nil) }
+
+// BuildAs is BuildOn in the form as names. Until plan step 9 builds the
+// definitions form, it builds Labeled and Comments as BuildOn does, and
+// refuses any other form.
+func BuildAs(raw []byte, as parse.As) (*Derived, error) {
+	switch as.Form {
+	case parse.Labeled, parse.Comments:
+		return BuildOn(raw, as.On)
+	}
+	return nil, errors.New("anchors: the definitions form is not built")
+}
 
 // BuildOn parses raw (internal/parse, ParseOn: with on nil a section, else
 // Supplement I sliced to the comments on on's section, its headings

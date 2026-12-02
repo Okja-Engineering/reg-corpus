@@ -47,6 +47,7 @@ func TestKindText(t *testing.T) {
 	for k, name := range map[parse.Kind]string{
 		parse.Letter: "letter", parse.Number: "number", parse.Roman: "roman", parse.Capital: "capital", parse.Italic: "italic",
 		parse.Heading: "heading", parse.Comment: "comment", parse.SubItem: "subitem",
+		parse.Definition: "definition", parse.Intro: "intro",
 	} {
 		if got := k.String(); got != name {
 			t.Errorf("Kind(%d).String() = %q, want %q", int(k), got, name)
@@ -56,7 +57,7 @@ func TestKindText(t *testing.T) {
 	if err := json.Unmarshal([]byte(`"bold"`), &k); err == nil {
 		t.Errorf("unmarshal of an unknown kind succeeded")
 	}
-	for _, k := range []parse.Kind{-1, 8} {
+	for _, k := range []parse.Kind{-1, 10} {
 		if _, err := json.Marshal(k); err == nil {
 			t.Errorf("marshal of Kind(%d) succeeded", int(k))
 		}

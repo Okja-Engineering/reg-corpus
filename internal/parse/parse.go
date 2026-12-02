@@ -17,6 +17,37 @@ import (
 // to interpret, so an appendix fails as Malformed.
 func Parse(data []byte) (*Tree, error) { return ParseOn(data, nil) }
 
+// Form is how a source's XML is read (plan step 9, ADR 0017).
+type Form int
+
+// The forms: a section whose <P>s each open with a label, the zero value;
+// a section of definitions (1024.31); and a slice of Supplement I, its
+// comment headings resolved against a section's tree.
+const (
+	Labeled Form = iota
+	Definitions
+	Comments
+)
+
+// As is how a source's XML is read: its caller, never the XML, gives it.
+// On is, for Comments, the section's tree the comment headings resolve
+// against, and nil for any other form.
+type As struct {
+	Form Form
+	On   *Tree
+}
+
+// ParseAs parses data in the form as names. Until plan step 9 builds the
+// definitions form, it reads Labeled and Comments as ParseOn does, and
+// refuses any other form.
+func ParseAs(data []byte, as As) (*Tree, error) {
+	switch as.Form {
+	case Labeled, Comments:
+		return ParseOn(data, as.On)
+	}
+	return nil, errors.New("parse: the definitions form is not built")
+}
+
 // ParseOn parses one eCFR source's XML into a Tree. Its caller, not the
 // XML, says which kind it is: with on nil a section, whose root is <DIV8
 // TYPE="SECTION">; else Supplement I, whose root is <DIV9
