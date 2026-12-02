@@ -23,11 +23,12 @@
 //     Supplement I, fetch --latest make too (round 2 of PR #11, §2):
 //     l0.Read and l0.State.Stored (meta.yaml names the source; raw/ holds
 //     exactly the raw file, with sha256_raw's bytes), no overrides.yaml,
-//     anchors.BuildOn of the raw XML as the source's kind alone, the raw
+//     anchors.BuildAs of the raw XML in the source's form and as its kind
+//     alone, the raw
 //     XML the source's section and interpreting what the source does (PR
 //     #13's round 3, §1), its citation note citing each of
 //     version_fr_citations, and anchors.Derived.Stale (tree.json, text.md
-//     and sha256_text are BuildOn's); then it finds the node in the derived
+//     and sha256_text are BuildAs's); then it finds the node in the derived
 //     tree. Its
 //     errors are typed (ErrNotRoot, ErrNoSource, ErrNotBuilt, ErrNoAnchor;
 //     errors.Is), a stored file's refusal an *l0.Conflict, so C6's quote
@@ -59,7 +60,8 @@
 //     supplement-i/41's own meta.yaml and raw file, and that it has no
 //     overrides.yaml, then 1024.41, which the comment headings resolve
 //     against (the chief of staff's F8), then builds supplement-i/41's raw
-//     XML against it. A comment heading is no anchor (the owner's F5).
+//     XML against it. A comment heading is no anchor (the owner's F5), nor
+//     is 1024.31's introductory paragraph (the owner's F3; ADR 0017).
 //   - A regulation anchor of a section whose comments the corpus keeps
 //     (Source.Comments set and not pending; today 1024.41) also gets the
 //     IDs of the comments directly on it, in document order (Anchor's

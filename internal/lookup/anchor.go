@@ -122,9 +122,10 @@ func missf(kind error, format string, a ...any) error {
 //     sha256_raw's bytes (l0.Read, l0.State.Stored); no overrides.yaml; for
 //     a comments source, the section it interprets passes this check too,
 //     and its raw XML builds against that section; the raw XML builds
-//     (anchors.BuildOn, as regcorpus parse builds it), as the source's kind
-//     alone; it is the source's section, the root's N (Stored.Section), and
-//     interprets what the source does (Stored.Interprets); its citation
+//     (anchors.BuildAs, as regcorpus parse builds it), in the source's form
+//     (Stored.Form) and as the source's kind alone; it is the source's
+//     section, the root's N (Stored.Section), and interprets what the
+//     source does (Stored.Interprets); its citation
 //     note cites each of version_fr_citations (as meta set checks one); and
 //     tree.json, text.md and meta.yaml's sha256_text are what it builds
 //     (anchors.Derived.Stale). It takes no lock: it writes nothing,
@@ -132,8 +133,9 @@ func missf(kind error, format string, a ...any) error {
 //     fields (version_effective_date, retrieved_at, ecfr_up_to_date_as_of,
 //     verified_on) are printed as stored: nothing stored checks them, and
 //     only fetch --verify vouches for verified_on.
-//   - id is the anchor ID (anchors.ID) of a node in that tree that isn't a
-//     comment heading, else ErrNoAnchor.
+//   - id is the anchor ID (anchors.ID) of a node in that tree that is an
+//     anchor (not a comment heading or 1024.31's introductory paragraph),
+//     else ErrNoAnchor.
 //   - For an ID with no "interp" segment, where the section has Comments
 //     that aren't pending: their stored files, checked as above against the
 //     check of the section just made (anchors.CheckStoredOn). So a
@@ -186,11 +188,12 @@ func (c Corpus) Anchor(id string) (*Anchor, error) {
 // refusal of a stored file reads.
 const checkUse = "regcorpus text prints only what it derives again"
 
-// find is the anchor of t whose ID is id: any node but a comment heading,
-// which is no anchor (the owner's F5); nil if none.
+// find is the anchor of t whose ID is id: any node but one that is no
+// anchor (parse.Kind.Anchor: a comment heading, the owner's F5, or
+// 1024.31's introductory paragraph, the owner's F3); nil if none.
 func find(t *parse.Tree, id string) *parse.Node {
 	for _, n := range anchors.NewDocument(t).Nodes() {
-		if n.Kind != parse.Heading && anchors.ID(t.AnchorSection(), n.Path) == id {
+		if n.Kind.Anchor() && anchors.ID(t.AnchorSection(), n.Path) == id {
 			return n
 		}
 	}

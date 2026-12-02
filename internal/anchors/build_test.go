@@ -346,8 +346,8 @@ func blank(s string) bool {
 // TestStoredRawsHoldNoLineBreakInsideAText: none of the three stored raw
 // XML files holds what TextMD refuses: a line break, or a part that would
 // show as an empty line, read from each HEAD's, <P>'s and CITA's character
-// data itself (encoding/xml), not through the parser, so 1024.31, which
-// doesn't parse yet, is checked too.
+// data itself (encoding/xml), not through the parser, so each file is
+// checked whatever form it is read in (1024.31 as definitions, ADR 0017).
 func TestStoredRawsHoldNoLineBreakInsideAText(t *testing.T) {
 	for _, raw := range []string{raw41, raw30, raw31} {
 		dec := xml.NewDecoder(bytes.NewReader(readRepo(t, raw)))
@@ -424,9 +424,10 @@ func TestBuildIsNotFor1024_41Only(t *testing.T) {
 	}
 }
 
-// TestBuildFailsWhereParseFails: Build returns the parser's error, with its
-// location, and nothing else.
-func TestBuildFailsWhereParseFails(t *testing.T) {
+// TestBuildFailsWhereParseFailsAsALabeledSection: Build, the labeled
+// form, returns the parser's error, with its location, and nothing else:
+// 1024.31 read as labeled paragraphs fails at its introductory paragraph.
+func TestBuildFailsWhereParseFailsAsALabeledSection(t *testing.T) {
 	d, err := anchors.Build(readRepo(t, raw31))
 	var pe *parse.Error
 	if !errors.As(err, &pe) || pe.Line != 4 || pe.Column != 4 || pe.Reason != parse.Unlabeled || d != nil {

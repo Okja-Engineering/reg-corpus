@@ -31,9 +31,14 @@ func rawOf(root rootElement, content string, cites []meta.Citation) []byte {
 		`<CITA TYPE="N">[` + note + "]</CITA>\n</" + root.Name + ">\n")
 }
 
-// sectionContent is a section's, and commentsContent an appendix's, whose
+// sectionContent is a section's of labeled paragraphs, definitionsContent
+// one of definitions (an introductory paragraph and one definition, as
+// 1024.31's are read; ADR 0017), and commentsContent an appendix's, whose
 // comments are on section.
-const sectionContent = "<HEAD>Head.</HEAD>\n<P>(a) Text.</P>\n"
+const (
+	sectionContent     = "<HEAD>Head.</HEAD>\n<P>(a) Text.</P>\n"
+	definitionsContent = "<HEAD>Head.</HEAD>\n<P>For purposes of this subpart:</P>\n<P><I>Day</I> means calendar day.</P>\n"
+)
 
 func commentsContent(section string) string {
 	_, num, _ := strings.Cut(section, ".")
@@ -53,11 +58,16 @@ func regulation(t *testing.T, section string) *parse.Tree {
 
 // forge makes raw the raw XML of the source named name in root, and its
 // tree.json, text.md and meta.yaml's hashes what raw derives to against on
-// (nil: as a section), so it is consistent with itself: only what the
-// source table says of the source can refuse it.
+// (in the comments form; nil: as a labeled section), so it is consistent
+// with itself: only what the source table says of the source can refuse
+// it.
 func forge(t *testing.T, root, name string, raw []byte, on *parse.Tree) {
 	t.Helper()
-	d, err := anchors.BuildOn(raw, on)
+	as := parse.As{}
+	if on != nil {
+		as = parse.As{Form: parse.Comments, On: on}
+	}
+	d, err := anchors.BuildAs(raw, as)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,35 +157,46 @@ func TestNoReaderTakesARawFileOfAnotherKind(t *testing.T) {
 	}
 }
 
-// TestTheCheckReadsOnlyWhatTheTableSays: for every source in the table,
-// the one check's derivation (anchors.Write, parse's) takes raw XML whose
-// root is the one the table gives (Source.root: the one fetch accepts from
-// eCFR) around the source's own content, and its tree.json then names the
-// section and what it interprets as the table does. It tries DIV8 and
-// DIV9, TYPE SECTION and APPENDIX, each in lower case too (round 4, N1),
-// each upper-case TYPE with one space before it or one after it too (round
-// 5, S2), the source's N and two others (1024.99 and Supplement I to Part
-// 1026), and a section's content and 1024.41's comments: every other
-// pairing of these is a conflict, with nothing written.
+// TestTheCheckReadsOnlyWhatTheTableSays: every source in the table says
+// one thing of its kind (an appendix, the comments form, an Interprets and
+// a stored section to resolve against, all or none; ADR 0017), and passes
+// its form on (stored); and the one check's derivation (anchors.Write,
+// parse's) takes raw XML whose root is the one the table gives
+// (Source.root: the one fetch accepts from eCFR) around the source's own
+// content, read in its form, and its tree.json then names the section and
+// what it interprets as the table does. It tries DIV8 and DIV9, TYPE
+// SECTION and APPENDIX, each in lower case too (round 4, N1), each
+// upper-case TYPE with one space before it or one after it too (round 5,
+// S2), the source's N and two others (1024.99 and Supplement I to Part
+// 1026), and a section's content of labeled paragraphs, one of
+// definitions and 1024.41's comments: every other pairing of these is a
+// conflict, with nothing written.
 func TestTheCheckReadsOnlyWhatTheTableSays(t *testing.T) {
 	for _, s := range sources {
 		st := s.stored()
-		if (s.Kind == KindAppendix) != s.isSlice() || (st.Interprets != nil) != s.isSlice() || s.isSlice() && st.Interprets.Section != s.Interprets {
-			t.Errorf("%s: Kind %s, Interprets %q, stored against %+v: the table says two things of one source", s.Name, s.Kind, s.Interprets, st.Interprets)
+		slice := s.Kind == KindAppendix
+		if s.isSlice() != slice || (s.Form == l0.FormComments) != slice || (s.Interprets != "") != slice || (st.Interprets != nil) != slice || slice && st.Interprets.Section != s.Interprets {
+			t.Errorf("%s: Kind %s, Form %d, Interprets %q, stored against %+v: the table says two things of one source", s.Name, s.Kind, s.Form, s.Interprets, st.Interprets)
+		}
+		if st.Form != s.Form {
+			t.Errorf("%s: stored form %d, the table's %d", s.Name, st.Form, s.Form)
 		}
 		m, err := meta.Parse(repoFile(t, metaPath(s.Name)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		own := sectionContent
-		if s.isSlice() {
+		switch s.Form {
+		case l0.FormComments:
 			own = commentsContent(s.Interprets)
+		case l0.FormDefinitions:
+			own = definitionsContent
 		}
 		took := 0
 		for _, name := range []string{"DIV8", "DIV9", "div8", "div9"} {
 			for _, typ := range []string{"SECTION", "APPENDIX", "section", "appendix", " SECTION", "SECTION ", " APPENDIX", "APPENDIX "} {
 				for _, n := range []string{s.Identifier, "1024.99", "Supplement I to Part 1026"} {
-					for _, content := range []string{sectionContent, commentsContent("1024.41")} {
+					for _, content := range []string{sectionContent, definitionsContent, commentsContent("1024.41")} {
 						r := rootElement{name, typ, n}
 						root := corpusRoot(t)
 						if s.isSlice() {

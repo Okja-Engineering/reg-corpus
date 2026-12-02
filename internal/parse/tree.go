@@ -3,7 +3,9 @@ package parse
 import "fmt"
 
 // Tree is one parsed CFR section: the section's DIV8, with its HEAD and CITA
-// kept as character data and its labeled paragraphs as nodes. Or the slice
+// kept as character data and its labeled paragraphs, or for 1024.31 its
+// introductory paragraph, definitions and their labeled paragraphs (plan
+// step 9, ADR 0017), as nodes. Or the slice
 // of Supplement I that holds the official comments on one section (plan
 // step 8, ADR 0016): the appendix's DIV9, sliced from the heading that
 // opens that section's comments to the next that opens the comments on
@@ -18,8 +20,8 @@ type Tree struct {
 	Interprets string  `json:"interprets,omitempty"`
 	Heading    string  `json:"heading"`            // the HEAD's character data, or the slice's opening heading's, its closing layout deleted
 	Citation   string  `json:"citation,omitempty"` // the CITA's character data, verbatim
-	Children   []*Node `json:"children"`           // top-level nodes (letters, or comment headings), in document order
-	// HeadingFrom is, for a slice of Supplement I as ParseOn read it, the
+	Children   []*Node `json:"children"`           // top-level nodes (letters, comment headings, or 1024.31's introductory paragraph and definitions), in document order
+	// HeadingFrom is, for a slice of Supplement I as ParseAs read it, the
 	// heading element Heading is from and its line, counted as a parse
 	// error counts one: "<HD2> at line 352". It is not in tree.json, so a tree
 	// read back from it has none, nor does a section, whose Heading is its
@@ -42,22 +44,28 @@ func (t *Tree) AnchorSection() string {
 const Interp = "interp"
 
 // Node is one labeled unit of a section at any depth, or, in a slice of
-// Supplement I, a comment heading (Kind Heading), a comment or a sub-item.
+// Supplement I, a comment heading (Kind Heading), a comment or a sub-item,
+// or, in 1024.31, its introductory paragraph (Intro) or a definition
+// (Definition; plan step 9, ADR 0017).
 type Node struct {
 	// Path is the anchor ID's segments after the section: label values
 	// from the top level down, e.g. ["b", "2", "i", "B"]; for a comment
 	// heading, the path of the paragraph it resolves to, which is not an
 	// anchor of the slice (the owner's F5); for a comment, its heading's
 	// path, Interp and its number, and for a sub-item that and its roman
-	// numeral: ["b", "2", "i", "interp", "1", "i"].
+	// numeral: ["b", "2", "i", "interp", "1", "i"]; for a definition, its
+	// slug, and for a label under it the slug then the label values:
+	// ["successor-in-interest", "1"]; for the introductory paragraph,
+	// empty, no anchor (the owner's F3).
 	Path    []string `json:"path"`
-	Kind    Kind     `json:"kind"`              // the level kind of the last label; Heading for a comment heading
+	Kind    Kind     `json:"kind"`              // the level kind of the last label; Heading for a comment heading, Definition or Intro for 1024.31's
 	Para    int      `json:"para"`              // the <P> its own text is in, counted from 1 in document order, among the section's or the slice's
-	Heading string   `json:"heading,omitempty"` // the italic heading right after the label, if any
-	Text    string   `json:"text"`              // own text: label and heading included, children excluded, verbatim; a comment heading's, its whole <P>
+	Heading string   `json:"heading,omitempty"` // the italic heading right after the label, if any, or a definition's term as written inside its <I>
+	Text    string   `json:"text"`              // own text: label and heading included, children excluded, verbatim; a comment heading's, an introductory paragraph's and a definition's, its whole <P>
 	// SHA256 is the sha256 of the normalized own text; empty until
-	// internal/anchors fills it (plan step 5), and for a comment heading,
-	// which has none of its own (the owner's F5).
+	// internal/anchors fills it (plan step 5), and for a node that is no
+	// anchor (Kind.Anchor: a comment heading or the introductory
+	// paragraph), which has none of its own (the owner's F5 and F3).
 	SHA256   string  `json:"sha256,omitempty"`
 	Children []*Node `json:"children,omitempty"`
 }
@@ -65,10 +73,13 @@ type Node struct {
 // Kind is a label's level kind. Depth follows from it: a letter is always
 // at the top level, a number under a letter, and so on down to the italic
 // number. In a slice of Supplement I a comment heading is at the top
-// level, a comment ("1.") under it and a sub-item ("i.") under that.
+// level, a comment ("1.") under it and a sub-item ("i.") under that. In
+// 1024.31 the introductory paragraph and each definition are at the top
+// level, and a definition's labels under it, from the number down.
 type Kind int
 
-// The level kinds, in depth order: the regulation's, then Supplement I's.
+// The level kinds, in depth order: the regulation's, then Supplement I's,
+// then 1024.31's two top-level kinds.
 const (
 	Letter     Kind = iota // (a)
 	Number                 // (1)

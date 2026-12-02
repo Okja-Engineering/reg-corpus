@@ -37,7 +37,7 @@ func readSupp(t *testing.T) []byte {
 // against 1024.41's tree, parsed from its stored raw XML.
 func parseSupp(t *testing.T, data []byte) (*parse.Tree, error) {
 	t.Helper()
-	return parse.ParseOn(data, parseRaw(t))
+	return parse.ParseAs(data, parse.As{Form: parse.Comments, On: parseRaw(t)})
 }
 
 // cite writes a node of the slice as Supplement I cites it: a heading's
@@ -376,7 +376,7 @@ func TestSupplementFixtures(t *testing.T) {
 			}
 			tree, err := parseSupp(t, bytes.Replace(raw, []byte(c.old), []byte(c.new), 1))
 			if err == nil {
-				t.Fatalf("ParseOn succeeded with %d headings, want a %s error", len(tree.Children), c.reason)
+				t.Fatalf("ParseAs succeeded with %d headings, want a %s error", len(tree.Children), c.reason)
 			}
 			var pe *parse.Error
 			if !errors.As(err, &pe) {
@@ -450,7 +450,7 @@ func TestAnItalicNumberBeforeASubItem(t *testing.T) {
 		return doc(`<DIV9 N="Supplement I to Part 1024" TYPE="APPENDIX"><HEAD>Head.</HEAD><HD2>§ 1024.41—Head</HD2><P><I>41(a) Head.</I></P>` + p + "</DIV9>")
 	}
 	for _, p := range []string{"<P><I>1.</I> i. Text.</P>", "<P><I>1. </I>i. Text.</P>"} {
-		tree, err := parse.ParseOn(appendix(p), on)
+		tree, err := parse.ParseAs(appendix(p), parse.As{Form: parse.Comments, On: on})
 		if err != nil {
 			t.Errorf("%s: %v, want it read", p, err)
 			continue
@@ -462,7 +462,7 @@ func TestAnItalicNumberBeforeASubItem(t *testing.T) {
 		}
 	}
 	var pe *parse.Error
-	if _, err := parse.ParseOn(appendix("<P><I>1.</I> Text.</P>"), on); !errors.As(err, &pe) || pe.Reason != parse.Malformed ||
+	if _, err := parse.ParseAs(appendix("<P><I>1.</I> Text.</P>"), parse.As{Form: parse.Comments, On: on}); !errors.As(err, &pe) || pe.Reason != parse.Malformed ||
 		!strings.Contains(err.Error(), "an italic comment number 1. is followed by one space and its heading, in the same <I>") {
 		t.Errorf("an italic number, then text: %v, want Malformed, for its heading", err)
 	}
@@ -508,19 +508,22 @@ func slicesWithout(s []string, v string) []string {
 }
 
 // TestTheCallerSaysWhichKindIsRead (PR #13's round 3, §1): the caller, not
-// the XML, says whether a section or a slice is read. With no section to
-// interpret only a <DIV8 TYPE="SECTION"> is read, and its tree interprets
-// nothing; with one, only a <DIV9 TYPE="APPENDIX">, and its tree
-// interprets exactly that section. Each kind is tried with DIV8 and DIV9,
-// each in lower case too, paired with TYPE SECTION and APPENDIX, each in
+// the XML, says whether a section or a slice is read. In the labeled and
+// the definitions forms (plan step 9, ADR 0017) only a <DIV8
+// TYPE="SECTION"> is read, and its tree interprets nothing; in the
+// comments form, against a section's tree, only a <DIV9 TYPE="APPENDIX">,
+// and its tree interprets exactly that section. Each kind is tried with
+// DIV8 and DIV9, each in lower case too, paired with TYPE SECTION and
+// APPENDIX, each in
 // lower case too (round 4, N1) and, in upper case, with one space before
 // it or one after it (round 5, S2). A pairing that isn't the kind's own is
 // refused around each kind's content, by the message that names the root
 // wanted; the kind's own is read around its own content.
 func TestTheCallerSaysWhichKindIsRead(t *testing.T) {
 	const (
-		sectionBody  = `<HEAD>Head.</HEAD><P>(a) Text.</P>`
-		appendixBody = `<HEAD>Head.</HEAD><HD2>§ 1024.41—Head</HD2><P><I>41(a) Head.</I></P><P>1. Text.</P>`
+		sectionBody     = `<HEAD>Head.</HEAD><P>(a) Text.</P>`
+		appendixBody    = `<HEAD>Head.</HEAD><HD2>§ 1024.41—Head</HD2><P><I>41(a) Head.</I></P><P>1. Text.</P>`
+		definitionsBody = `<HEAD>Head.</HEAD><P>For purposes of this subpart:</P><P><I>Day</I> means calendar day.</P>`
 	)
 	root := func(name, typ, body string) []byte {
 		return doc("<" + name + ` N="Supplement I to Part 1024" TYPE="` + typ + `">` + body + "</" + name + ">")
@@ -531,15 +534,16 @@ func TestTheCallerSaysWhichKindIsRead(t *testing.T) {
 	}
 	for _, kind := range []struct {
 		name, root, typ, interprets string
-		on                          *parse.Tree
+		as                          parse.As
 	}{
-		{"a section", "DIV8", "SECTION", "", nil},
-		{"a slice", "DIV9", "APPENDIX", "1024.41", on},
+		{"a section", "DIV8", "SECTION", "", parse.As{}},
+		{"a definitions section", "DIV8", "SECTION", "", parse.As{Form: parse.Definitions}},
+		{"a slice", "DIV9", "APPENDIX", "1024.41", parse.As{Form: parse.Comments, On: on}},
 	} {
 		for _, name := range []string{"DIV8", "DIV9", "div8", "div9"} {
 			for _, typ := range []string{"SECTION", "APPENDIX", "section", "appendix", " SECTION", "SECTION ", " APPENDIX", "APPENDIX "} {
-				for content, body := range map[string]string{"a section": sectionBody, "a slice": appendixBody} {
-					tree, err := parse.ParseOn(root(name, typ, body), kind.on)
+				for content, body := range map[string]string{"a section": sectionBody, "a slice": appendixBody, "a definitions section": definitionsBody} {
+					tree, err := parse.ParseAs(root(name, typ, body), kind.as)
 					what := fmt.Sprintf("<%s TYPE=%q> holding %s, read as %s", name, typ, content, kind.name)
 					if name != kind.root || typ != kind.typ {
 						want := fmt.Sprintf("parse: line 2, column 1: malformed: the root element is not <%s TYPE=%q>", kind.root, kind.typ)
@@ -565,11 +569,13 @@ func TestTheCallerSaysWhichKindIsRead(t *testing.T) {
 // section element" or "the appendix element": three for what is before it
 // (one "text outside" it, a byte order mark), five for what is wrong with
 // it or directly in it, and two for what is after it. The section's are as
-// before plan step 8.
+// before plan step 8, and a definitions section's are a section's (plan
+// step 9, ADR 0017).
 func TestMessagesNameTheRootElement(t *testing.T) {
 	const (
-		sectionBody  = `<HEAD>Head.</HEAD><P>(a) Text.</P>`
-		appendixBody = `<HEAD>Head.</HEAD><HD2>§ 1024.41—Head</HD2><P><I>41(a) Head.</I></P><P>1. Text.</P>`
+		sectionBody     = `<HEAD>Head.</HEAD><P>(a) Text.</P>`
+		appendixBody    = `<HEAD>Head.</HEAD><HD2>§ 1024.41—Head</HD2><P><I>41(a) Head.</I></P><P>1. Text.</P>`
+		definitionsBody = `<HEAD>Head.</HEAD><P>For purposes of this subpart:</P><P><I>Day</I> means calendar day.</P>`
 	)
 	on, err := parse.Parse(doc(`<DIV8 N="1024.41" TYPE="SECTION">` + sectionBody + "</DIV8>"))
 	if err != nil {
@@ -577,13 +583,14 @@ func TestMessagesNameTheRootElement(t *testing.T) {
 	}
 	for _, kind := range []struct {
 		element, open, noN, body, end string
-		on                            *parse.Tree
+		as                            parse.As
 	}{
-		{"the section element", `<DIV8 N="1024.41" TYPE="SECTION">`, `<DIV8 TYPE="SECTION">`, sectionBody, "</DIV8>", nil},
-		{"the appendix element", `<DIV9 N="Supplement I to Part 1024" TYPE="APPENDIX">`, `<DIV9 TYPE="APPENDIX">`, appendixBody, "</DIV9>", on},
+		{"the section element", `<DIV8 N="1024.41" TYPE="SECTION">`, `<DIV8 TYPE="SECTION">`, sectionBody, "</DIV8>", parse.As{}},
+		{"the section element", `<DIV8 N="1024.31" TYPE="SECTION">`, `<DIV8 TYPE="SECTION">`, definitionsBody, "</DIV8>", parse.As{Form: parse.Definitions}},
+		{"the appendix element", `<DIV9 N="Supplement I to Part 1024" TYPE="APPENDIX">`, `<DIV9 TYPE="APPENDIX">`, appendixBody, "</DIV9>", parse.As{Form: parse.Comments, On: on}},
 	} {
 		root := kind.open + kind.body + kind.end
-		if _, err := parse.ParseOn(doc(root), kind.on); err != nil {
+		if _, err := parse.ParseAs(doc(root), kind.as); err != nil {
 			t.Fatalf("%s: %v, want the control read", kind.element, err)
 		}
 		in := fmt.Sprintf("line 2, column %d", len(kind.open)+1)
@@ -601,7 +608,7 @@ func TestMessagesNameTheRootElement(t *testing.T) {
 			{in, "unexpected comment in " + kind.element, decl + kind.open + "<!-- c -->" + kind.body + kind.end},
 		} {
 			want := "parse: " + tc.at + ": malformed: " + tc.msg
-			if _, err := parse.ParseOn([]byte(tc.xml), kind.on); err == nil || err.Error() != want {
+			if _, err := parse.ParseAs([]byte(tc.xml), kind.as); err == nil || err.Error() != want {
 				t.Errorf("%v, want %s", err, want)
 			}
 		}

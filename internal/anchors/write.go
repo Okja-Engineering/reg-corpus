@@ -14,7 +14,7 @@ type Written struct {
 }
 
 // Stale names, by slash path, each of s's stored derived values under root
-// that isn't d's, d being what BuildOn derived from s's stored raw XML: its
+// that isn't d's, d being what BuildAs derived from s's stored raw XML: its
 // tree.json and text.md as Read found them (st; l0.State.Stale: missing,
 // or other bytes), then meta.yaml's sha256_text ("<meta.yaml>'s
 // sha256_text", missing or another hash). None means the stored L0 is
@@ -38,20 +38,20 @@ func (d *Derived) Stale(root string, s l0.Source, st l0.State) ([]string, error)
 // through l0.Update (ADRs 0010, 0013): under s's lock, after the
 // stored-state check (l0's Stored), it derives the source from the raw XML
 // that check has just read, as Check does, steps 2 to 5 (derive: no
-// overrides.yaml, a build as s's kind, a slice's against the section it
+// overrides.yaml, a build in s's form, a slice's against the section it
 // interprets, checked too, s's section and what s interprets, the cited
 // version_fr_citations), sets sha256_text, and hands Update
 // tree.json's and text.md's bytes, which Update alone writes. Update keeps
 // every other field of meta.yaml but verified_on, which, if present, it
 // sets to null when sha256_text changes (the owner's call Q5, 2026-11-28,
 // on the chief of staff's round-2 ruling §1; ADR 0015). A file that already
-// holds what BuildOn makes is left as it is, so a second run changes nothing.
+// holds what BuildAs makes is left as it is, so a second run changes nothing.
 //
 // Refused (an *l0.Conflict, with nothing written): what Update refuses
 // (Stored's check, a name like meta.yaml, tree.json, text.md or
 // overrides.yaml, or like a directory on the way, in another case, anything
 // but a regular file where tree.json or text.md goes) and what derive
-// refuses, its overrides and BuildOn refusals of s in parse's own words
+// refuses, its overrides and BuildAs refusals of s in parse's own words
 // (parseEnding; round 3, §1), and those of the section a slice interprets
 // in CheckStored's (checkEnding). An error while writing returns, in Written,
 // the files replaced before it, and names the file it was writing; a re-run

@@ -220,15 +220,18 @@
 // 1024.41, the source supplement-i/41 (the chief of staff's F13), second in
 // the source table: Kind appendix (KindAppendix, root <DIV9
 // TYPE="APPENDIX">), Identifier "Supplement I to Part 1024", tier
-// regulator_interpretation, role inventoried, and Interprets 1024.41, whose
-// stored source its comment headings resolve against (Source.stored gives
-// l0.Source.Interprets). Interprets set is the one predicate of a slice
-// (Source.isSlice): it alone picks govinfo's URL and reader and every other
-// choice between a slice and a section (PR #13's round 1, §8, N5b), while
-// what eCFR is asked for and what its XML must be, the query key
-// (Source.query) and the root element (Source.root), follow Kind. What a
-// stored raw file is read as follows Interprets, through the one check
-// (anchors, parse.ParseOn); a test checks, for every source, that it reads
+// regulator_interpretation, role inventoried, the comments form, and
+// Interprets 1024.41, whose stored source its comment headings resolve
+// against (Source.stored gives l0.Source.Interprets). The comments form is
+// the one predicate of a slice (Source.isSlice; plan step 9, ADR 0017): it
+// alone picks govinfo's URL and reader and every other choice between a
+// slice and a section (PR #13's round 1, §8, N5b), while what eCFR is
+// asked for and what its XML must be, the query key (Source.query) and the
+// root element (Source.root), follow Kind; a test checks that a source's
+// Kind, Form and Interprets agree. What a stored raw file is read as
+// follows its Form, and the section a slice's headings resolve against its
+// Interprets, through the one check (anchors, parse.ParseAs); a test
+// checks, for every source, that it reads
 // only Source.root's of the roots it lists, among them each element and
 // TYPE in lower case, and each upper-case TYPE with one space before it or
 // one after it (PR #13's round 3, §1; round 4, N1; round 5, S2).

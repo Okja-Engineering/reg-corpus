@@ -44,7 +44,8 @@ var src41 = l0.Source{Dir: dir41, CFR: "12 CFR 1024.41", Tier: meta.TierLaw, Rol
 // them (plan step 8, ADR 0016).
 var srcSupp = l0.Source{
 	Dir: dirSupp, CFR: "12 CFR Part 1024, Supplement I, Section 1024.41", Tier: meta.TierRegulatorInterpretation,
-	Role: meta.RoleInventoried, Section: "Supplement I to Part 1024", Name: "supplement-i/41", Interprets: &src41,
+	Role: meta.RoleInventoried, Section: "Supplement I to Part 1024", Name: "supplement-i/41",
+	Form: l0.FormComments, Interprets: &src41,
 }
 
 // corpus is a source table as internal/ecfr passes one: 1024.41 built,
@@ -57,7 +58,7 @@ func corpus(root string) lookup.Corpus {
 		{Name: "1024.41", Stored: src41, Comments: &lookup.Source{Name: "supplement-i/41", Stored: srcSupp, Pending: "a later plan step"}},
 		{Name: "1024.30", Stored: l0.Source{Dir: sourcesDir + "/1024.30", CFR: "12 CFR 1024.30", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.30", Name: "1024.30"},
 			Pending: "plan step 9"},
-		{Name: "1024.31", Stored: l0.Source{Dir: sourcesDir + "/1024.31", CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.31", Name: "1024.31"},
+		{Name: "1024.31", Stored: l0.Source{Dir: sourcesDir + "/1024.31", CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.31", Name: "1024.31", Form: l0.FormDefinitions},
 			Pending: "plan step 9"},
 	}}
 }
@@ -624,6 +625,23 @@ func TestAnchorErrorsAreTyped(t *testing.T) {
 	if err != nil || a.ID != "1024-41-b-2" || a.Text != n.Text || a.SHA256 != n.SHA256 || strings.Join(a.Children, " ") != "1024-41-b-2-i 1024-41-b-2-ii" ||
 		a.MetaPath != metaPath || a.Meta.SHA256Text != committedMeta(t).SHA256Text {
 		t.Errorf("Anchor(1024-41-b-2): %+v, %v", a, err)
+	}
+}
+
+// TestTextRefusesASourceReadInAnInconsistentForm (plan step 9, ADR 0017;
+// the chief of staff's M2 ruling): TextMain takes a Corpus, so it can be
+// handed a source whose form and Interprets don't go together, here
+// 1024.41 in the comments form with no Interprets. Its stored files are
+// refused as raw XML that doesn't build in that form: exit 1, nothing
+// printed, and stderr names the raw file, with no panic.
+func TestTextRefusesASourceReadInAnInconsistentForm(t *testing.T) {
+	c := corpus(stored(t))
+	c.Sources[0].Stored.Form = l0.FormComments
+	for _, args := range [][]string{{"1024-41-a"}, {"--json", "1024-41-a"}} {
+		code, stdout, stderr, _ := run(c, args...)
+		if code != 1 || stdout != "" || !strings.Contains(stderr, rawPath(t)+": ") || !strings.Contains(stderr, "the comments form is read against a section's tree, and none was given") {
+			t.Errorf("text %v: exit %d, stdout %q, stderr %q; want 1, nothing printed, and %s and the form's refusal", args, code, stdout, stderr, rawPath(t))
+		}
 	}
 }
 

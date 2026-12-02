@@ -119,7 +119,8 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 // (round 2 of PR #11, §2). verified_on vouches for the stored L0 as a
 // whole, so it vouches only for what it derives again (worklist round 1,
 // §1): an overrides.yaml, for a slice a refusal of the section it
-// interprets, raw XML BuildOn refuses (another kind's root among it) or of
+// interprets, raw XML BuildAs refuses in s's form (another kind's root
+// among it) or of
 // another section, or that interprets another, a version_fr_citations its
 // <CITA> doesn't cite, and a stored tree.json, text.md or sha256_text that
 // isn't what it derives are each refused, an *l0.Conflict before any
@@ -137,8 +138,9 @@ func storedVersion(root string, s Source, raw []byte, st l0.State, say func(stri
 // freshVersion asks eCFR's version list where the stored version stands
 // (standOf): eCFR's latest must be it, dated m's source_version_date. Then
 // it fetches that version, builds it as regcorpus parse does
-// (anchors.BuildOn: a slice of Supplement I against the section its
-// headings resolved against in the stored version, sd.On), and compares
+// (anchors.BuildAs, with sd.As: in the stored version's form, and a slice
+// of Supplement I against the section its headings resolved against in
+// the stored version), and compares
 // it with sd's tree and m's sha256_text (F6: i, T2), naming what differs.
 // The normalized text is the version (F1: A): raw bytes that differ are
 // information only. Any difference is a *Finding.
@@ -161,7 +163,7 @@ func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, sd *a
 	if err != nil {
 		return err
 	}
-	d, err := anchors.BuildOn(body, sd.On)
+	d, err := anchors.BuildAs(body, sd.As)
 	if err != nil {
 		return findingf("eCFR's fresh XML at %s doesn't build as regcorpus parse builds the stored version: %v; nothing is written", st.latest, err)
 	}
@@ -203,9 +205,11 @@ func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, sd *a
 // its anchor ID, or the heading on one) whose sha256 differs ("changed"),
 // that only stored has ("removed") or that only fresh has ("added"), or
 // says the nodes are the same in another order; it is empty when both have
-// the same nodes in the same order with the same sha256s. A comment
-// heading of Supplement I, which has no sha256 of its own (the owner's
-// F5), is compared by the Hash of its own text, the sha256 it would have.
+// the same nodes in the same order with the same sha256s. A node that is
+// no anchor, a comment heading of Supplement I or 1024.31's introductory
+// paragraph, which has no sha256 of its own (the owner's F5 and F3;
+// parse.Kind.Anchor), is compared by the Hash of its own text, the sha256
+// it would have.
 // rawOnly names the nodes whose own text differs while their sha256 is the
 // same: raw differences, information only (F1: A). An error is a text
 // that Hash refuses.
@@ -215,7 +219,7 @@ func compareTrees(stored, fresh *parse.Tree) (changed, rawOnly []string, err err
 		var out []node
 		for _, n := range anchors.NewDocument(t).Nodes() {
 			sum := n.SHA256
-			if n.Kind == parse.Heading {
+			if !n.Kind.Anchor() {
 				if sum, err = anchors.Hash(n.Text); err != nil {
 					return nil, err
 				}
