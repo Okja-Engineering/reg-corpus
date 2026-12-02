@@ -23,8 +23,12 @@ level. No other form is read: not 1024.41(b)(2)(i)(B), not 1024-41-B for
 comments on them (plan step 8, ADR 0016): the paragraph's ID, "interp" and
 the comment's number, e.g. 1024-41-b-2-i-interp-1, and for a sub-item its
 roman numeral, e.g. 1024-41-b-interp-1-ii, read from supplement-i/41. A
-comment heading is no anchor. 1024.30's and 1024.31's anchors are plan
-step 9's.
+comment heading is no anchor. 1024.30's anchors resolve, and 1024.31's
+(plan step 9, ADR 0017): a definition's ID is the section's, then its
+term's slug, the term in lowercase with a hyphen for each space, e.g.
+1024-31-day (never 1024-31-Day), and a labeled paragraph under it adds its
+labels, e.g. 1024-31-successor-in-interest-1. 1024.31's introductory
+paragraph is no anchor.
 
 It prints, a line each:
   the anchor ID
@@ -57,7 +61,7 @@ tree.json and text.md, and nothing under registry/ or staging/, nothing
 from the network, and writes nothing. Before printing it checks the
 source as regcorpus parse and fetch --verify check it, deriving it again
 from its raw XML, so the anchor ID resolves only to the own text parse
-derives for that label path: meta.yaml is in the spec's schema; there is
+derives for the node it names: meta.yaml is in the spec's schema; there is
 no overrides.yaml (applying overrides isn't built yet, R1a); the raw XML
 builds as the source's kind (a section, or Supplement I's appendix), is
 the source's section (its root's N) and interprets what the source does,
@@ -84,21 +88,21 @@ either refuses.
 Exit 0: printed. Exit 1, with nothing printed: no such anchor in the
 source the ID names or, for a comment's, in supplement-i/41 (an unknown
 label, another case, a section's own ID such as 1024-41 or 1024-31, an
-"interp" segment under 1024.30 or 1024.31); the anchor is a later plan
-step's (above); or a stored file refuses: the check above fails (a stored
-file that isn't what parse derives says to run regcorpus parse; no
-meta.yaml, to run regcorpus fetch first), a symlink, a directory or
-another non-regular file is where meta.yaml, the raw file, tree.json or
-text.md goes, a symlink or a file is where a directory on the way should
-be, or a name differs only in case from meta.yaml, tree.json, text.md or
-overrides.yaml, or from a directory on the way. Exit 2: a usage error
-(no anchor, more than one, a flag but --json and -h), an argument that
-names no source (an anchor ID starts with its section's: 1024-41, 1024-30
-or 1024-31, which the message lists), no sources/ecfr/title-12/ (not the
-corpus root), a file that can't be read, or a write to stdout that
-fails. A reader that closes the pipe before text writes ends the process
-by SIGPIPE, as with any Go program (141 in a shell), and a stdout closed
-with >&- is /dev/null to Go's runtime, so that run exits 0.
+"interp" segment under 1024.30 or 1024.31); or a stored file refuses: the
+check above fails (a stored file that isn't what parse derives says to
+run regcorpus parse; no meta.yaml, to run regcorpus fetch first), a
+symlink, a directory or another non-regular file is where meta.yaml, the
+raw file, tree.json or text.md goes, a symlink or a file is where a
+directory on the way should be, or a name differs only in case from
+meta.yaml, tree.json, text.md or overrides.yaml, or from a directory on
+the way. Exit 2: a usage error (no anchor, more than one, a flag but
+--json and -h), an argument that names no source (an anchor ID starts
+with its section's: 1024-41, 1024-30 or 1024-31, which the message
+lists), no sources/ecfr/title-12/ (not the corpus root), a file that
+can't be read, or a write to stdout that fails. A reader that closes the
+pipe before text writes ends the process by SIGPIPE, as with any Go
+program (141 in a shell), and a stdout closed with >&- is /dev/null to
+Go's runtime, so that run exits 0.
 `
 
 // TextMain runs `regcorpus text [--json] <anchor>` in c with args

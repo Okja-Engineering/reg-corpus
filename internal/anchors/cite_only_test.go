@@ -6,9 +6,11 @@
 package anchors_test
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/okja-engineering/reg-corpus/internal/anchors"
+	"github.com/okja-engineering/reg-corpus/internal/meta"
 	"github.com/okja-engineering/reg-corpus/internal/parse"
 )
 
@@ -178,6 +180,35 @@ func TestTheIntroductoryParagraph(t *testing.T) {
 	}
 	if h, err := anchors.Hash(anchors.JoinSection(d.Tree.Heading, paras)); err != nil || h != oracle31Text {
 		t.Errorf("the introductory paragraph and the anchors joined hash to %s, %v; want sha256_text %s", h, err, oracle31Text)
+	}
+}
+
+// TestCommittedCiteOnlyFilesAreTheBuild: 1024.30's and 1024.31's committed
+// tree.json and text.md are, byte for byte, what BuildAs makes from the
+// stored raw XML in the form the source table reads each in, and each
+// meta.yaml's sha256_text is BuildAs's (M6).
+func TestCommittedCiteOnlyFilesAreTheBuild(t *testing.T) {
+	for _, c := range []struct {
+		dir, raw string
+		as       parse.As
+	}{
+		{dir30, raw30, as30},
+		{dir31, raw31, as31},
+	} {
+		d := buildAs(t, c.raw, c.as)
+		if got := readRepo(t, c.dir+"/tree.json"); !bytes.Equal(got, d.TreeJSON) {
+			t.Errorf("%s/tree.json is not what BuildAs makes from %s", c.dir, c.raw)
+		}
+		if got := readRepo(t, c.dir+"/text.md"); !bytes.Equal(got, d.TextMD) {
+			t.Errorf("%s/text.md is not what BuildAs makes from %s", c.dir, c.raw)
+		}
+		m, err := meta.Parse(readRepo(t, c.dir+"/meta.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.SHA256Text != d.SHA256Text {
+			t.Errorf("%s/meta.yaml sha256_text = %q, want %q", c.dir, m.SHA256Text, d.SHA256Text)
+		}
 	}
 }
 

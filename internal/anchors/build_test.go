@@ -399,7 +399,8 @@ func TestStoredRawsHoldNoLineBreakInsideAText(t *testing.T) {
 }
 
 // TestBuildIsNotFor1024_41Only: 1024.30 builds too (9 nodes, 8 operative:
-// all but (c), a heading then its children). Its files are plan step 9's.
+// all but (c), a heading then its children). TestCommittedCiteOnlyFilesAreTheBuild
+// checks its committed files.
 func TestBuildIsNotFor1024_41Only(t *testing.T) {
 	d, err := anchors.Build(readRepo(t, raw30))
 	if err != nil {

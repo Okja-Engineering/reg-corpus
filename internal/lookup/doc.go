@@ -45,10 +45,9 @@
 //     writes each line in one Write to the sink cmd/regcorpus gives it
 //     (internal/sink), which keeps a write's error for cmd/regcorpus to exit
 //     2 on. Exit codes: 0 printed; 1 no such anchor, one a later plan step
-//     builds (1024.30's and 1024.31's anchors, plan step 9), or a stored
-//     file that refuses; 2 usage, not the corpus root, an ID that names no
-//     source, or a file it can't read (the chief of staff's F4 and F5;
-//     round 1, §2 and §5).
+//     builds (a source's Pending), or a stored file that refuses; 2
+//     usage, not the corpus root, an ID that names no source, or a file
+//     it can't read (the chief of staff's F4 and F5; round 1, §2 and §5).
 //
 // Built (plan step 8; ADR 0016): Supplement I's official comments on
 // 1024.41.
@@ -102,6 +101,5 @@
 //
 // Not built here: show and its --staging (plan step 15), topics, with
 // exact, case-insensitive term matching and no fuzzy search (plan step
-// 20), 1024.30's and 1024.31's anchors (plan step 9), reading an embedded
-// snapshot (plan step 25).
+// 20), reading an embedded snapshot (plan step 25).
 package lookup

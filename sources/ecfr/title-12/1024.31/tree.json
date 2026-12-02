@@ -1,0 +1,247 @@
+{
+  "section": "1024.31",
+  "heading": "§ 1024.31 Definitions.",
+  "citation": "[78 FR 10876, Feb. 14, 2013, as amended at 81 FR 72370, Oct. 19, 2016; 86 FR 34899, June 30, 2021; 90 FR 20792, May 16, 2025]\n",
+  "children": [
+    {
+      "path": [],
+      "kind": "intro",
+      "para": 1,
+      "text": "For purposes of this subpart:"
+    },
+    {
+      "path": [
+        "confirmed-successor-in-interest"
+      ],
+      "kind": "definition",
+      "para": 2,
+      "heading": "Confirmed successor in interest",
+      "text": "Confirmed successor in interest means a successor in interest once a servicer has confirmed the successor in interest's identity and ownership interest in a property that secures a mortgage loan subject to this subpart.",
+      "sha256": "96b01018a6ba9a4e0fb5305c7fe5fac5a8ba52678d346b92f39c30e4e30f35d9"
+    },
+    {
+      "path": [
+        "consumer-reporting-agency"
+      ],
+      "kind": "definition",
+      "para": 3,
+      "heading": "Consumer reporting agency",
+      "text": "Consumer reporting agency has the meaning set forth in section 603 of the Fair Credit Reporting Act, 15 U.S.C. 1681a.",
+      "sha256": "720874ee1f37ff2d0f6800f0b56bef23e61bf048b573814ee5e723af86c01e82"
+    },
+    {
+      "path": [
+        "day"
+      ],
+      "kind": "definition",
+      "para": 4,
+      "heading": "Day",
+      "text": "Day means calendar day.",
+      "sha256": "f6858bc548238c03c1e8803f9cf28a3b893cfcc76a091805989ba4b08fef679f"
+    },
+    {
+      "path": [
+        "delinquency"
+      ],
+      "kind": "definition",
+      "para": 5,
+      "heading": "Delinquency",
+      "text": "Delinquency means a period of time during which a borrower and a borrower's mortgage loan obligation are delinquent. A borrower and a borrower's mortgage loan obligation are delinquent beginning on the date a periodic payment sufficient to cover principal, interest, and, if applicable, escrow becomes due and unpaid, until such time as no periodic payment is due and unpaid.",
+      "sha256": "23337ce08a027717543f25b2ac3900779b2a4fea4a2300aeca65493f44195c55"
+    },
+    {
+      "path": [
+        "hazard-insurance"
+      ],
+      "kind": "definition",
+      "para": 6,
+      "heading": "Hazard insurance",
+      "text": "Hazard insurance means insurance on the property securing a mortgage loan that protects the property against loss caused by fire, wind, flood, earthquake, theft, falling objects, freezing, and other similar hazards for which the owner or assignee of such loan requires insurance.",
+      "sha256": "7ee1e17af8c6c53f42547e739e5ef37489885d2df3ba35e0e26a1ed84ff6b20d"
+    },
+    {
+      "path": [
+        "loss-mitigation-application"
+      ],
+      "kind": "definition",
+      "para": 7,
+      "heading": "Loss mitigation application",
+      "text": "Loss mitigation application means an oral or written request for a loss mitigation option that is accompanied by any information required by a servicer for evaluation for a loss mitigation option.",
+      "sha256": "72c0d877055d3b109fc1aec36c778ec88b570a820617918b1a2d4ee1badf0d2b"
+    },
+    {
+      "path": [
+        "loss-mitigation-option"
+      ],
+      "kind": "definition",
+      "para": 8,
+      "heading": "Loss mitigation option",
+      "text": "Loss mitigation option means an alternative to foreclosure offered by the owner or assignee of a mortgage loan that is made available through the servicer to the borrower.",
+      "sha256": "d6646d92f7cb7714d385e8224f027969cdd7a7be8b02e09eb43b0310f0ed6261"
+    },
+    {
+      "path": [
+        "master-servicer"
+      ],
+      "kind": "definition",
+      "para": 9,
+      "heading": "Master servicer",
+      "text": "Master servicer means the owner of the right to perform servicing. A master servicer may perform the servicing itself or do so through a subservicer.",
+      "sha256": "a068b3c31800fc4275bc895f78f69e2b8466f4cd15aed4971b3c140ad37d023b"
+    },
+    {
+      "path": [
+        "mortgage-loan"
+      ],
+      "kind": "definition",
+      "para": 10,
+      "heading": "Mortgage loan",
+      "text": "Mortgage loan means any federally related mortgage loan, as that term is defined in § 1024.2 subject to the exemptions in § 1024.5(b), but does not include open-end lines of credit (home equity plans).",
+      "sha256": "7432ef45162f111438c2f7db1d475303ae5ec450087dd8c6ac724c9a8f89607d"
+    },
+    {
+      "path": [
+        "qualified-written-request"
+      ],
+      "kind": "definition",
+      "para": 11,
+      "heading": "Qualified written request",
+      "text": "Qualified written request means a written correspondence from the borrower to the servicer that includes, or otherwise enables the servicer to identify, the name and account of the borrower, and either:",
+      "sha256": "06d48bfec7896ef3e561704b7b0dd86b65268735afd66e26f904e822394d3d06",
+      "children": [
+        {
+          "path": [
+            "qualified-written-request",
+            "1"
+          ],
+          "kind": "number",
+          "para": 12,
+          "text": "(1) States the reasons the borrower believes the account is in error; or",
+          "sha256": "63ffc94f4cc56176f6b858230155a6bbe0344a6f6dd02b3630a1678a072833f8"
+        },
+        {
+          "path": [
+            "qualified-written-request",
+            "2"
+          ],
+          "kind": "number",
+          "para": 13,
+          "text": "(2) Provides sufficient detail to the servicer regarding information relating to the servicing of the mortgage loan sought by the borrower.",
+          "sha256": "ed0a04fb5f2c6afd8e9286b6e5f1fb99522b636aece77bc06fae7024e98954c1"
+        }
+      ]
+    },
+    {
+      "path": [
+        "reverse-mortgage-transaction"
+      ],
+      "kind": "definition",
+      "para": 14,
+      "heading": "Reverse mortgage transaction",
+      "text": "Reverse mortgage transaction has the meaning set forth in 12 CFR 1026.33(a).",
+      "sha256": "61fdc0ad57f901fc1828acddce93f2d4deffc5b01ba9bf080b3b5c17da81195c"
+    },
+    {
+      "path": [
+        "service-provider"
+      ],
+      "kind": "definition",
+      "para": 15,
+      "heading": "Service provider",
+      "text": "Service provider means any party retained by a servicer that interacts with a borrower or provides a service to the servicer for which a borrower may incur a fee.",
+      "sha256": "869a90eb91f03c8a07362a68f280e8d46175422df28ab8e8efb2c624e6351d60"
+    },
+    {
+      "path": [
+        "subservicer"
+      ],
+      "kind": "definition",
+      "para": 16,
+      "heading": "Subservicer",
+      "text": "Subservicer means a servicer that does not own the right to perform servicing, but that performs servicing on behalf of the master servicer.",
+      "sha256": "e64a0e213e9f040d0ba2309bee1ce2576cef5371c30988ede91a3be636f9ffcf"
+    },
+    {
+      "path": [
+        "successor-in-interest"
+      ],
+      "kind": "definition",
+      "para": 17,
+      "heading": "Successor in interest",
+      "text": "Successor in interest means a person to whom an ownership interest in a property securing a mortgage loan subject to this subpart is transferred from a borrower, provided that the transfer is:",
+      "sha256": "d90546b79a037e3a14bf6a2a96ae16e4d62bf6cff1ae35e3acf86e504fd175c9",
+      "children": [
+        {
+          "path": [
+            "successor-in-interest",
+            "1"
+          ],
+          "kind": "number",
+          "para": 18,
+          "text": "(1) A transfer by devise, descent, or operation of law on the death of a joint tenant or tenant by the entirety;",
+          "sha256": "7e39b3607c6289ae1f578d18241698a33fddd3430c50b894940f4374763f5a09"
+        },
+        {
+          "path": [
+            "successor-in-interest",
+            "2"
+          ],
+          "kind": "number",
+          "para": 19,
+          "text": "(2) A transfer to a relative resulting from the death of a borrower;",
+          "sha256": "458e03cf942604585549a7250c0faf7c29e2e95f3876638496b4d1236ce8b72d"
+        },
+        {
+          "path": [
+            "successor-in-interest",
+            "3"
+          ],
+          "kind": "number",
+          "para": 20,
+          "text": "(3) A transfer where the spouse or children of the borrower become an owner of the property;",
+          "sha256": "f9f440215f13edf0f4bb8e28fb2aae7bf925dc4f4205074be4ec9b1a121fe723"
+        },
+        {
+          "path": [
+            "successor-in-interest",
+            "4"
+          ],
+          "kind": "number",
+          "para": 21,
+          "text": "(4) A transfer resulting from a decree of a dissolution of marriage, legal separation agreement, or from an incidental property settlement agreement, by which the spouse of the borrower becomes an owner of the property; or",
+          "sha256": "73b065a1865bd2084a5dc931bca2fc126ff5f2d24f8eb828de9a99d4bfed2953"
+        },
+        {
+          "path": [
+            "successor-in-interest",
+            "5"
+          ],
+          "kind": "number",
+          "para": 22,
+          "text": "(5) A transfer into an inter vivos trust in which the borrower is and remains a beneficiary and which does not relate to a transfer of rights of occupancy in the property.",
+          "sha256": "e1005238756dda1e1b83413754febf346cd1888350be04870e1cc919642e25f6"
+        }
+      ]
+    },
+    {
+      "path": [
+        "transferee-servicer"
+      ],
+      "kind": "definition",
+      "para": 23,
+      "heading": "Transferee servicer",
+      "text": "Transferee servicer means a servicer that obtains or will obtain the right to perform servicing pursuant to an agreement or understanding.",
+      "sha256": "8defd11e65366fe4d7554dfee1712921ae23828a7462b94641a1ef00c3017be3"
+    },
+    {
+      "path": [
+        "transferor-servicer"
+      ],
+      "kind": "definition",
+      "para": 24,
+      "heading": "Transferor servicer",
+      "text": "Transferor servicer means a servicer, including a table-funding mortgage broker or dealer on a first- lien dealer loan, that transfers or will transfer the right to perform servicing pursuant to an agreement or understanding.",
+      "sha256": "8e2a3c2bea29949d777c2725900a52d338a5d7be64580f55f58977c64851c3d7"
+    }
+  ]
+}

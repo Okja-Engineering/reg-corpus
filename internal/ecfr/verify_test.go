@@ -89,13 +89,15 @@ func withVerifiedOn(t *testing.T, b, line string) string {
 	return b[:i] + line + "\n" + b[i:]
 }
 
-// verifyFake is newFake serving 1024.41's committed raw XML at its stored
-// date and govinfo's committed 2026 granule of 1024.41 behind the link
-// service, as govinfo served them.
+// verifyFake is newFake serving 1024.41's, 1024.30's and 1024.31's
+// committed raw XML at their stored dates and govinfo's committed 2026
+// granule of 1024.41 behind the link service, as govinfo served them.
 func verifyFake(t *testing.T) (*fakeECFR, *Client) {
 	t.Helper()
 	f, c := newFake(t)
 	f.set(xmlURI("2025-07-15", "1024.41"), reply{body: string(repoFile(t, rawPath("1024.41")))})
+	f.set(xmlURI("2018-04-19", "1024.30"), reply{body: string(repoFile(t, rawPath("1024.30")))})
+	f.set(xmlURI("2025-07-15", "1024.31"), reply{body: string(repoFile(t, rawPath("1024.31")))})
 	f.set(govLink41, govRedirect(govContent41))
 	f.set(govContent41, reply{body: string(repoFile(t, granule41))})
 	return f, c
@@ -395,8 +397,8 @@ func TestVerifyGovinfoErrorsWriteNothing(t *testing.T) {
 
 // TestVerifyRefusalsWriteNothingAndAskNothing: a stored state verify
 // can't compare (an overrides.yaml, no sha256_text, no tree.json, no
-// meta.yaml) and the sources whose tree is plan step 9's exit 1 with
-// nothing written, before any request but titles.json.
+// meta.yaml) exits 1 with nothing written, before any request but
+// titles.json.
 func TestVerifyRefusalsWriteNothingAndAskNothing(t *testing.T) {
 	noText := func(t *testing.T, root string) {
 		m, err := meta.Parse([]byte(stored41(t, root, nil)))
@@ -425,8 +427,6 @@ func TestVerifyRefusalsWriteNothingAndAskNothing(t *testing.T) {
 			}
 		}, "1024.41", "tree.json"},
 		{"no meta.yaml", func(t *testing.T, root string) {}, "1024.41", "regcorpus fetch first"},
-		{"1024.30", func(t *testing.T, root string) { storedSource(t, root, "1024.30") }, "1024.30", "tree and sha256_text are plan step 9's"},
-		{"1024.31", func(t *testing.T, root string) { storedSource(t, root, "1024.31") }, "1024.31", "tree and sha256_text are plan step 9's"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, c := verifyFake(t)
@@ -451,8 +451,10 @@ func TestVerifyRefusalsWriteNothingAndAskNothing(t *testing.T) {
 
 // TestVerifyEverySourceExitsOneUntilStepNine: with no section, --verify
 // covers every source: 1024.41 is verified and written, supplement-i/41,
-// not stored here, is refused, and so are 1024.30 and 1024.31, so it exits
-// 1 (stage 01's end check, F10).
+// not stored here, is refused, and so are 1024.30 and 1024.31, stored here
+// without the files regcorpus parse derives, so it exits 1 (stage 01's end
+// check, F10). Plan step 9's govinfo granules of 1024.30 and 1024.31,
+// committed with its live run, make every source pass.
 func TestVerifyEverySourceExitsOneUntilStepNine(t *testing.T) {
 	_, c := verifyFake(t)
 	root := corpusRoot(t)
@@ -465,12 +467,121 @@ func TestVerifyEverySourceExitsOneUntilStepNine(t *testing.T) {
 	}
 	for _, refusal := range []string{
 		"supplement-i/41: " + metaPath("supplement-i/41") + " does not exist: run regcorpus fetch first",
-		"1024.30: tree and sha256_text are plan step 9's",
-		"1024.31: tree and sha256_text are plan step 9's",
+		"1024.30: sources/ecfr/title-12/1024.30/tree.json",
+		"1024.31: sources/ecfr/title-12/1024.31/tree.json",
 	} {
 		if !strings.Contains(stderr, "regcorpus fetch: "+refusal) {
 			t.Errorf("stderr %q lacks the refusal %q", stderr, refusal)
 		}
+	}
+	for _, id := range []string{"1024.30", "1024.31"} {
+		if advice := "run regcorpus parse " + id + " to regenerate them"; !strings.Contains(stderr, advice) {
+			t.Errorf("stderr %q lacks %q", stderr, advice)
+		}
+	}
+}
+
+// storedCommitted puts section id's committed raw XML, tree.json, text.md
+// and meta.yaml into root, as committed (plan step 9 for 1024.30 and
+// 1024.31).
+func storedCommitted(t *testing.T, root, id string) {
+	t.Helper()
+	dir := "sources/ecfr/title-12/" + id + "/"
+	for _, p := range []string{rawPath(id), dir + "tree.json", dir + "text.md", metaPath(id)} {
+		writeFile(t, root, p, string(repoFile(t, p)))
+	}
+}
+
+// TestVerifyBuildsTheCiteOnlySectionsInTheirForm (plan step 9, ADR 0017;
+// M3): with no govinfo granule of 1024.30 or 1024.31 served, a fresh
+// fetch equal to the stored raw XML builds in the source table's form
+// and its tree is equal, 9 nodes for 1024.30 and 24 for 1024.31, its
+// introductory paragraph among them, compared by its own text's hash; the
+// run then stops at govinfo, whose link the fake doesn't serve (404): exit
+// 2, nothing written. A fresh rebuild that dropped 1024.31's form would
+// stop before, at "doesn't build".
+func TestVerifyBuildsTheCiteOnlySectionsInTheirForm(t *testing.T) {
+	for _, tc := range []struct{ id, link, nodes string }{
+		{"1024.30", "/link/cfr/12/1024?link-type=xml&sectionnum=30&year=2026", "9"},
+		{"1024.31", "/link/cfr/12/1024?link-type=xml&sectionnum=31&year=2026", "24"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			f, c := verifyFake(t)
+			root := corpusRoot(t)
+			storedCommitted(t, root, tc.id)
+			before := tree(t, root)
+			code, stdout, stderr := verifyAt(t, root, c, "2026-11-25", tc.id)
+			want := tc.id + ": tree: equal (" + tc.nodes + " nodes: the same paths in the same order, each with the same sha256)\n"
+			if code != 2 || !strings.Contains(stdout, want) || !strings.Contains(stdout, tc.id+": sha256_text: equal, ") || !strings.Contains(stderr, "404") || strings.Contains(stdout, "wrote") {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 2 at govinfo's 404 after %q", code, stdout, stderr, want)
+			}
+			if !equalTrees(before, tree(t, root)) {
+				t.Errorf("files changed")
+			}
+			if !asked(f, "/link/cfr/12/1024") {
+				t.Errorf("govinfo was not asked")
+			}
+			for _, r := range f.requests() {
+				if strings.HasPrefix(r.URL.Path, "/link/") && r.URL.RequestURI() != tc.link {
+					t.Errorf("asked govinfo %s; want %s", r.URL.RequestURI(), tc.link)
+				}
+			}
+		})
+	}
+}
+
+// TestVerifyFindsAChangedCiteOnlySection (plan step 9, ADR 0017): a fresh
+// fetch of 1024.30 or 1024.31 that differs from the stored raw XML is a
+// finding, exit 1, with nothing written and govinfo never asked: a changed
+// paragraph of each, named by its anchor ID; 1024.31's introductory
+// paragraph changed, named so; and a 1024.31 with no introductory
+// paragraph, which doesn't build as definitions (I1 at line 4, column 7;
+// F8).
+func TestVerifyFindsAChangedCiteOnlySection(t *testing.T) {
+	const intro = "<P>For purposes of this subpart:</P>\n"
+	raw30, raw31 := string(repoFile(t, rawPath("1024.30"))), string(repoFile(t, rawPath("1024.31")))
+	if strings.Count(raw31, intro) != 1 {
+		t.Fatalf("1024.31's raw XML does not hold %q once", intro)
+	}
+	for _, tc := range []struct {
+		name, id, uri, fresh string
+		say                  []string
+	}{
+		{"a word of 1024.30 changed", "1024.30", xmlURI("2018-04-19", "1024.30"),
+			strings.Replace(raw30, "only applies to reverse mortgage transactions", "only applies to forward mortgage transactions", 1),
+			[]string{"1024.30: tree: differs: 1024-30-c-1 changed\n", "1024.30: sha256_text: differs, fresh "}},
+		{"a word of 1024.31 changed", "1024.31", xmlURI("2025-07-15", "1024.31"),
+			strings.Replace(raw31, "<I>Day</I> means calendar day.", "<I>Day</I> means business day.", 1),
+			[]string{"1024.31: tree: differs: 1024-31-day changed\n", "1024.31: sha256_text: differs, fresh "}},
+		{"1024.31's introductory paragraph changed", "1024.31", xmlURI("2025-07-15", "1024.31"),
+			strings.Replace(raw31, intro, "<P>For purposes of this part:</P>\n", 1),
+			[]string{"1024.31: tree: differs: the introductory paragraph of 1024.31 changed\n", "1024.31: sha256_text: differs, fresh "}},
+		{"1024.31 with no introductory paragraph", "1024.31", xmlURI("2025-07-15", "1024.31"),
+			strings.Replace(raw31, intro, "", 1),
+			[]string{`doesn't build as regcorpus parse builds the stored version: parse: line 4, column 7: unlabeled paragraph: the first paragraph of a definitions section is its introductory paragraph: no <I>, starting "For purposes of " and ending ":"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c := verifyFake(t)
+			f.set(tc.uri, reply{body: tc.fresh})
+			root := corpusRoot(t)
+			storedCommitted(t, root, tc.id)
+			before := tree(t, root)
+			code, stdout, stderr := verifyAt(t, root, c, "2026-11-25", tc.id)
+			if code != 1 || !strings.HasPrefix(stderr, "regcorpus fetch: "+tc.id+": ") || strings.Contains(stdout, "wrote") || strings.Contains(stdout, "govinfo") {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 1, a finding for %s, nothing written", code, stdout, stderr, tc.id)
+			}
+			for _, w := range tc.say {
+				if !strings.Contains(stdout+stderr, w) {
+					t.Errorf("stdout %q, stderr %q lack %q", stdout, stderr, w)
+				}
+			}
+			if !equalTrees(before, tree(t, root)) {
+				t.Errorf("files changed")
+			}
+			if asked(f, "/link/") || asked(f, "/content/") {
+				t.Errorf("govinfo was asked after an eCFR finding")
+			}
+		})
 	}
 }
 
@@ -541,7 +652,6 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		"writes verified_on: null and exits 1",
 		"Supplement I",
 		"plan step 8",
-		"plan step 9",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("fetch -h lacks %q", want)
@@ -564,7 +674,6 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		// Worklist round 2, §1 and §7 (R-N8): what is compared with
 		// govinfo, and where the lock starts and ends.
 		"must equal the stored version's, one for one",
-		"1024.30 and 1024.31 are refused first, before the lock",
 		"It holds the source's lock from the stored-state check through the write of verified_on",
 		"After the lock is released it keeps the granule",
 		// Worklist round 3, §4 (N-b): a <P> of nothing but White_Space is
@@ -576,7 +685,7 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		// in full in its summary and Exit 0 too.
 		"check that eCFR's latest version of each stored section is the stored one, or for supplement-i/41 a newer one that removed nothing, dated no later than the date eCFR is up to date as of, whose 41() slice hashes to the stored sha256_text (R1b); writes nothing",
 		"with --latest, eCFR's latest version is the stored one, or for supplement-i/41 a newer one that removed nothing, dated no later than the date eCFR is up to date as of, whose comments on 1024.41 hash to the stored sha256_text. Exit 1:",
-		"each with the same sha256 of its normalized own text, worked out for a Supplement I comment heading, which tree.json gives none) and the stored sha256_text",
+		"each with the same sha256 of its normalized own text, worked out for a Supplement I comment heading or 1024.31's introductory paragraph, which tree.json gives none) and the stored sha256_text",
 		"to the next that opens the comments on another section of part 1024 or on an appendix, or to the appendix's end (regcorpus parse -h)",
 		`Its form is a section granule's, but that its FDSYS may hold a TITLE, and that in place of the SECTION it has an APPENDIX: an EAR ("Pt. 1024, Supp. I"), then headings (HD), <P>s and any page breaks, in any order, then one citation note. Its VOL must be 8`,
 		"when eCFR's latest version is newer, removed nothing and is dated no later than the date eCFR is up to date as of, it is fetched and built as regcorpus parse builds the stored one, and its comments on 1024.41 decide (R1b; the owner's F11 call): fetched XML that doesn't build, or comments whose sha256_text, which is printed, isn't the stored one, exit 1; comments that hash to the stored one make that version information, each of its lines marked so",
@@ -589,15 +698,15 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 			t.Errorf("fetch -h lacks %q", want)
 		}
 	}
-	// Worklist round 3, §4 (N-a, N-c): the Exit 1 list names --verify's
-	// refusal of 1024.30 and 1024.31, and scopes a name in another case to
-	// sources/, since under .cache/ it is exit 2.
+	// Worklist round 3, §4 (N-c): the Exit 1 list scopes a name in another
+	// case to sources/, since under .cache/ it is exit 2. (N-a's refusal of
+	// 1024.30 and 1024.31 went with plan step 9, which built them.)
 	_, exit1, _ := strings.Cut(flat, "Exit 1:")
 	exit1, _, _ = strings.Cut(exit1, "Exit 2:")
 	for _, want := range []string{
 		" under sources/, a conflict with a stored file, a symlink or a file in place of a directory, or a name that differs only in case",
 		"(under .cache/ each is exit 2, below)",
-		"1024.30 and 1024.31, refused before the lock",
+		"With --verify, also a refusal or a finding, with nothing written: step 1 refuses;",
 		// PR #13's round 6, C-R3 and C-A11: --latest's refusal of
 		// supplement-i/41's stored files, and its findings.
 		"With --latest, also: for supplement-i/41, --verify's step 1 refuses; eCFR's latest version is newer than the stored one (for supplement-i/41, when it removed nothing, only if it is dated after the date eCFR is up to date as of, its fetched XML doesn't build, or its comments on 1024.41 have another sha256_text), older (eCFR no longer lists the stored version as latest), or removed the section",

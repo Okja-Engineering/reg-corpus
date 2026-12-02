@@ -112,15 +112,15 @@
 // if present, to null when sha256_text changes), printing meta.yaml's
 // sha256_text and verified_on. Sections are named, never defaulted, and it
 // writes only a source whose parser goldens are in (the table's Goldens is
-// empty): today 1024.41 and, since plan step 8, supplement-i/41. 1024.30
-// and 1024.31 are refused (exit 1, "goldens are plan step 9's"), with
-// nothing written. A source that fails the stored-state check, whose raw
-// XML doesn't parse (the parser's line and column) or holds a line break
-// or an empty line text.md can't show, is another kind's or section's,
-// interprets another, or doesn't cite a version_fr_citations, that is a
-// slice of Supplement I whose section refuses (below), that holds
-// an overrides.yaml, or a name like a source file's or a directory's on
-// the way in another case, exits 1 with nothing written for it; no
+// empty): today every source, 1024.41, supplement-i/41 since plan step 8,
+// and 1024.30 and 1024.31 since plan step 9 (ADR 0017). A source that
+// fails the stored-state check, whose raw XML doesn't parse (the parser's
+// line and column) or holds a line break or an empty line text.md can't
+// show, is another kind's or section's, interprets another, or doesn't
+// cite a version_fr_citations, that is a slice of Supplement I whose
+// section refuses (below), that holds an overrides.yaml, or a name like a
+// source file's or a directory's on the way in another case, exits 1 with
+// nothing written for it; no
 // section, an unknown one or a flag exits 2, as does a write that fails
 // part-way, after printing the files it wrote, its error naming the file
 // it was writing.
@@ -129,8 +129,8 @@
 // R1) and `regcorpus fetch --latest` (newer.go, R1b), flags of fetch that
 // exclude each other and --date. Both read titles.json first, as every
 // fetch does (exit 2 mid-import).
-//   - --verify refuses a source whose tree is a later plan step's (Goldens:
-//     1024.30 and 1024.31, plan step 9) before it takes the lock. Then,
+//   - --verify refuses a source whose tree is a later plan step's (Goldens;
+//     none since plan step 9) before it takes the lock. Then,
 //     under the source's lock (l0.Update), before any other request, it
 //     checks the stored source as parse and text do (anchors.Check, round 2
 //     of PR #11, §2): it refuses an overrides.yaml, for a slice of
@@ -207,14 +207,14 @@
 // (textcmd.go). Its handler is here, as parse's is, because the source
 // table is (the chief of staff's F7): TextMain passes the table to
 // internal/lookup as a lookup.Corpus, each section by its name, its stored
-// form, its Goldens as Pending (1024.30's and 1024.31's anchors are plan
-// step 9's) and, since plan step 8, the source holding Supplement I's
-// comments on it (commentsOn: supplement-i/41 for 1024.41; none for
-// 1024.30 or 1024.31), and internal/lookup resolves and prints, offline,
-// checking the source as --verify's first check (storedVersion) and parse
-// do, through the one check, anchors.Check (round 2 of PR #11, §2). The
-// corpus root check every command here makes is l0.CorpusRoot
-// (checkRoot), which internal/lookup shares.
+// form, its Goldens as Pending (none since plan step 9, which built
+// 1024.30's and 1024.31's anchors) and, since plan step 8, the source
+// holding Supplement I's comments on it (commentsOn: supplement-i/41 for
+// 1024.41; none for 1024.30 or 1024.31), and internal/lookup resolves and
+// prints, offline, checking the source as --verify's first check
+// (storedVersion) and parse do, through the one check, anchors.Check
+// (round 2 of PR #11, §2). The corpus root check every command here makes
+// is l0.CorpusRoot (checkRoot), which internal/lookup shares.
 //
 // Built (plan step 8; ADR 0016): Supplement I's official comments on
 // 1024.41, the source supplement-i/41 (the chief of staff's F13), second in

@@ -167,8 +167,7 @@
 // SectionText uses too).
 //
 // Not built here: applying overrides (the first source that needs one);
-// 1024.30's and 1024.31's derived files (plan step 9, which runs regcorpus
-// parse on them); C6's quote matching, within one run of a cite's Join, and
-// its hash checks (plan step 13); the conditional-lead-in test (plan step
-// 13); inventory --init (plan step 14).
+// C6's quote matching, within one run of a cite's Join, and its hash
+// checks (plan step 13); the conditional-lead-in test (plan step 13);
+// inventory --init (plan step 14).
 package anchors

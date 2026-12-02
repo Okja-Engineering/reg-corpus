@@ -1,8 +1,9 @@
 // Tests for `regcorpus text [--json] <anchor>` (R8; plan step 7, ADR 0015)
 // on corpus roots made in t.TempDir(): from 1024.41's committed raw XML,
-// meta.yaml, tree.json and text.md (read, never written), or from raw XML
-// built here as regcorpus parse builds it (anchors.Build). What it refuses
-// and with which exit code; that an anchor ID resolves only to the own
+// meta.yaml, tree.json and text.md, with 1024.30's and 1024.31's for
+// their anchors (storedAll; read, never written), or from raw XML built
+// here as regcorpus parse builds it (anchors.Build). What it refuses and
+// with which exit code; that an anchor ID resolves only to the own
 // text regcorpus parse derives for it from the stored raw XML, so every
 // forged tree.json or text.md is refused, whatever it agrees with (round 1
 // of PR #11, §1); that the resolver's errors are typed (§2, §5); that every
@@ -48,18 +49,23 @@ var srcSupp = l0.Source{
 	Form: l0.FormComments, Interprets: &src41,
 }
 
+// src30 and src31 are the cite-only sections as the source table stores
+// them (plan step 9, ADR 0017): 1024.31 read as definitions.
+var (
+	src30 = l0.Source{Dir: sourcesDir + "/1024.30", CFR: "12 CFR 1024.30", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.30", Name: "1024.30"}
+	src31 = l0.Source{Dir: sourcesDir + "/1024.31", CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.31", Name: "1024.31", Form: l0.FormDefinitions}
+)
+
 // corpus is a source table as internal/ecfr passes one: 1024.41 built,
 // Supplement I's comments on it a later plan step's, so 1024.41 alone is
-// read and a paragraph prints no comments line, and 1024.30 and 1024.31 a
-// later plan step's. withComments (comments_test.go) has the comments
+// read and a paragraph prints no comments line, and 1024.30 and 1024.31
+// built (plan step 9). withComments (comments_test.go) has the comments
 // built.
 func corpus(root string) lookup.Corpus {
 	return lookup.Corpus{Root: root, Dir: sourcesDir, Sources: []lookup.Source{
 		{Name: "1024.41", Stored: src41, Comments: &lookup.Source{Name: "supplement-i/41", Stored: srcSupp, Pending: "a later plan step"}},
-		{Name: "1024.30", Stored: l0.Source{Dir: sourcesDir + "/1024.30", CFR: "12 CFR 1024.30", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.30", Name: "1024.30"},
-			Pending: "plan step 9"},
-		{Name: "1024.31", Stored: l0.Source{Dir: sourcesDir + "/1024.31", CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.31", Name: "1024.31", Form: l0.FormDefinitions},
-			Pending: "plan step 9"},
+		{Name: "1024.30", Stored: src30},
+		{Name: "1024.31", Stored: src31},
 	}}
 }
 
@@ -133,6 +139,23 @@ func stored(t *testing.T) string {
 	root := t.TempDir()
 	for _, p := range []string{rawPath(t), metaPath, treePath, textPath} {
 		put(t, root, p, committed(t, p))
+	}
+	return root
+}
+
+// storedAll makes a corpus root as stored does, and also holding 1024.30's
+// and 1024.31's committed raw XML, meta.yaml, tree.json and text.md.
+func storedAll(t *testing.T) string {
+	t.Helper()
+	root := stored(t)
+	for _, s := range []l0.Source{src30, src31} {
+		m, err := meta.Parse(committed(t, s.Dir+"/meta.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range []string{s.RawPath(m.SourceVersionDate), s.Dir + "/meta.yaml", s.Dir + "/tree.json", s.Dir + "/text.md"} {
+			put(t, root, p, committed(t, p))
+		}
 	}
 	return root
 }
@@ -411,13 +434,12 @@ func TestTextRefuses(t *testing.T) {
 		{name: "another case", args: []string{"1024-41-B"}, code: 1, say: []string{`no anchor "1024-41-B" in 1024.41`}},
 		{name: "a trailing dash", args: []string{"1024-41-a-"}, code: 1, say: []string{`no anchor "1024-41-a-" in 1024.41`}},
 		{name: "the section itself", args: []string{"1024-41"}, code: 1, say: []string{`no anchor "1024-41" in 1024.41`}},
-		{name: "a later step's section itself", args: []string{"1024-31"}, code: 1, say: []string{`no anchor "1024-31" in 1024.31`}, not: []string{"plan step"}},
+		{name: "1024.31's own ID", args: []string{"1024-31"}, code: 1, say: []string{`no anchor "1024-31" in 1024.31`}, not: []string{"plan step"}},
 		{name: "an interp segment under 1024-30", args: []string{"1024-30-a-interp-1"}, code: 1,
 			say: []string{`no anchor "1024-30-a-interp-1" in 1024.30`}, not: []string{"plan step"}},
 		{name: "an interp segment under 1024-31", args: []string{"1024-31-interp-1"}, code: 1,
 			say: []string{`no anchor "1024-31-interp-1" in 1024.31`}, not: []string{"plan step"}},
 		// Not built yet (exit 1), saying whose they are (Pending).
-		{name: "a later step's source", args: []string{"1024-31-day"}, code: 1, say: []string{"anchors for 1024.31 are plan step 9's"}},
 		{name: "a comment anchor", args: []string{"1024-41-b-2-i-interp-1"}, code: 1, say: []string{"Supplement I comment anchors are a later plan step's"}},
 		// meta.yaml refuses (exit 1).
 		{name: "no meta.yaml", args: []string{"1024-41-a"}, code: 1,
@@ -601,7 +623,6 @@ func TestAnchorErrorsAreTyped(t *testing.T) {
 		{elsewhere, "1024-31-day", "ErrNotRoot"},
 		{linked, "1024-41-a", "Conflict"},
 		{good, "x", "ErrNoSource"},
-		{good, "1024-31-day", "ErrNotBuilt"},
 		{good, "1024-41-b-2-i-interp-1", "ErrNotBuilt"},
 		{good, "1024-41", "ErrNoAnchor"},
 		{good, "1024-31", "ErrNoAnchor"},
@@ -641,6 +662,50 @@ func TestTextRefusesASourceReadInAnInconsistentForm(t *testing.T) {
 		code, stdout, stderr, _ := run(c, args...)
 		if code != 1 || stdout != "" || !strings.Contains(stderr, rawPath(t)+": ") || !strings.Contains(stderr, "the comments form is read against a section's tree, and none was given") {
 			t.Errorf("text %v: exit %d, stdout %q, stderr %q; want 1, nothing printed, and %s and the form's refusal", args, code, stdout, stderr, rawPath(t))
+		}
+	}
+}
+
+// TestTextReadsTheCiteOnlySections (plan step 9, ADR 0017): on the
+// committed files of 1024.30 and 1024.31 (storedAll), text prints
+// 1024-30-c's and 1024-30-c-1's, 1024-31-day's own text and sha256 and
+// 1024-31-successor-in-interest's five children, with no comments line
+// and, with --json, no comments key, since the corpus keeps no comments
+// on either; a section's own ID, a term in another case,
+// 1024.31's introductory paragraph, a label with no term, an interp
+// segment and a label under a definition that has none are no anchor
+// (ErrNoAnchor, exit 1, nothing printed).
+func TestTextReadsTheCiteOnlySections(t *testing.T) {
+	root := storedAll(t)
+	for _, tc := range []struct{ id, want string }{
+		{"1024-30-c", "\nchildren: 1024-30-c-1 1024-30-c-2\nmeta.yaml: " + src30.Dir + "/meta.yaml\n"},
+		{"1024-30-c-1", "1024-30-c-1\n(1) "},
+		{"1024-31-day", "1024-31-day\nDay means calendar day.\n\nsha256: f6858bc548238c03c1e8803f9cf28a3b893cfcc76a091805989ba4b08fef679f\nchildren: none\nmeta.yaml: " + src31.Dir + "/meta.yaml\n"},
+		{"1024-31-successor-in-interest", "\nchildren: 1024-31-successor-in-interest-1 1024-31-successor-in-interest-2 1024-31-successor-in-interest-3 1024-31-successor-in-interest-4 1024-31-successor-in-interest-5\nmeta.yaml: "},
+	} {
+		code, stdout, stderr, _ := run(corpus(root), tc.id)
+		if code != 0 || stderr != "" || !strings.Contains(stdout, tc.want) || !strings.HasPrefix(stdout, tc.id+"\n") || strings.Contains(stdout, "\ncomments:") {
+			t.Errorf("text %s: exit %d, stderr %q, stdout:\n%s\nwant 0, %q and no comments line", tc.id, code, stderr, stdout, tc.want)
+		}
+		code, stdout, stderr, _ = run(corpus(root), "--json", tc.id)
+		if code != 0 || stderr != "" || strings.Contains(stdout, `"comments"`) || !strings.HasPrefix(stdout, `{"anchor":"`+tc.id+`",`) {
+			t.Errorf("text --json %s: exit %d, stderr %q, stdout %s; want 0 and no comments key", tc.id, code, stderr, stdout)
+		}
+	}
+	for _, id := range []string{
+		"1024-30", "1024-30-z", "1024-30-a-interp-1",
+		"1024-31", "1024-31-Day", "1024-31-intro", "1024-31-1", "1024-31-interp-1", "1024-31-day-1",
+	} {
+		name := "1024.30"
+		if strings.HasPrefix(id, "1024-31") {
+			name = "1024.31"
+		}
+		if a, err := corpus(root).Anchor(id); a != nil || !errors.Is(err, lookup.ErrNoAnchor) {
+			t.Errorf("Anchor(%s): %+v, %v; want ErrNoAnchor", id, a, err)
+		}
+		code, stdout, stderr, _ := run(corpus(root), id)
+		if code != 1 || stdout != "" || !strings.HasPrefix(stderr, fmt.Sprintf("regcorpus text: no anchor %q in %s", id, name)) {
+			t.Errorf("text %s: exit %d, stdout %q, stderr %q; want 1, nothing printed, no anchor in %s", id, code, stdout, stderr, name)
 		}
 	}
 }

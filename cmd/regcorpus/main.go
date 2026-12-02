@@ -117,13 +117,13 @@ commands:
 "regcorpus parse -h" and "regcorpus text -h" show their flags and their
 exit codes, which are the authority. In short: 0 ok, 1 violations, a
 command a stored file refuses (a conflict with it), an anchor text can't
-print (no such anchor, or one a later plan step builds), or a finding of
-fetch --verify or --latest, which writes nothing (the one exit 1 that
-writes is fetch --verify's govinfo mismatch, which writes verified_on:
-null), 2 anything that stops the command (usage, network, eCFR, govinfo,
-an argument that names no source, not the corpus root, a file it can't
-read or write, or a write to stdout that fails, whatever the command's own
-code). A missing or unknown command exits 2. regcorpus handles no signal:
+print (no such anchor), or a finding of fetch --verify or --latest,
+which writes nothing (the one exit 1 that writes is fetch --verify's
+govinfo mismatch, which writes verified_on: null), 2 anything that
+stops the command (usage, network, eCFR, govinfo, an argument that
+names no source, not the corpus root, a file it can't read or write, or
+a write to stdout that fails, whatever the command's own code).
+A missing or unknown command exits 2. regcorpus handles no signal:
 a reader that closes the pipe before it writes ends it by SIGPIPE (141
 in a shell), and a stdout closed with >&- is /dev/null to Go's runtime
 (exit 0).

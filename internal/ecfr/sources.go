@@ -104,8 +104,8 @@ var sources = []Source{
 		Kind: KindAppendix, Identifier: "Supplement I to Part 1024",
 		Form: l0.FormComments, Interprets: "1024.41",
 	},
-	section("1024.30", meta.RoleCiteOnly, l0.FormLabeled, "plan step 9"),
-	section("1024.31", meta.RoleCiteOnly, l0.FormDefinitions, "plan step 9"),
+	section("1024.30", meta.RoleCiteOnly, l0.FormLabeled, ""),
+	section("1024.31", meta.RoleCiteOnly, l0.FormDefinitions, ""),
 }
 
 func section(id string, role meta.Role, form l0.Form, goldens string) Source {

@@ -15,13 +15,11 @@ const parseUsage = `usage: regcorpus parse <section> ...
 Writes each named section's derived L0 files from its stored raw XML,
 offline, run from the corpus root (R1, R1a; plan step 5, ADR 0013).
 <section> is 1024.41, supplement-i/41, 1024.30 or 1024.31; name at least
-one. parse writes a section's files only once its parser goldens are in:
-today 1024.41's and supplement-i/41's. 1024.30 and 1024.31 are refused
-(their goldens are plan step 9's). In
-sources/ecfr/title-12/<section>/ it writes:
+one. In sources/ecfr/title-12/<section>/ it writes:
   tree.json   the parsed tree (internal/parse), each anchor's node with
               the sha256 of its normalized own text (a Supplement I
-              comment heading, no anchor, has none)
+              comment heading, or 1024.31's introductory paragraph, no
+              anchor, has none)
   text.md     the section, or supplement-i/41's slice, as it reads,
               generated from the tree: its heading (a section's HEAD, or
               the heading that opens the slice), each paragraph and a
@@ -67,36 +65,50 @@ each of those spaces are written as themselves, and no CR, so written,
 comes right before the LF; a CR is never layout, and a section's HEAD has
 no layout.
 
+1024.31 is read as definitions, as the source table says (plan step 9,
+ADR 0017); every other section refuses a paragraph that doesn't start
+with a label. Its first <P> must be its introductory paragraph, with no
+<I>, starting "For purposes of " and ending ":", or 1024.31 is refused:
+a node of tree.json with no ID or sha256 of its own (it counts in
+text.md and sha256_text). Each other unlabeled <P> is a definition: one
+<I> opening it holds the whole term, ASCII letters and single spaces
+only, then one space and "means " or "has the meaning ". It is anchored
+by the term in lowercase, a hyphen for each space (1024-31-day), and a
+labeled <P> after it is under it, anchored by that ID and its labels
+(1024-31-successor-in-interest-1); a letter label there is refused. A
+term holding the word "or" or "interp", or with another term's ID, is
+refused.
+
 Before writing, parse checks what is stored, as fetch --verify and text
 check it (internal/anchors): meta.yaml is in the spec's schema and names
 the section as the source table does (cfr, tier, role, source, official),
 raw/ holds exactly raw/<source_version_date>.xml, a regular file with
 sha256_raw's bytes, there is no overrides.yaml, for supplement-i/41 the
 stored 1024.41 passes the check text makes of it, the raw XML parses as
-the kind the source table says (a section only from <DIV8 TYPE="SECTION">,
-supplement-i/41 only from <DIV9 TYPE="APPENDIX">), it is the section's
-(its root's N) and interprets the section the table says (none but for
-supplement-i/41, whose comments interpret 1024.41), and its citation note
-(<CITA>) cites each of version_fr_citations, as meta set checks a
-citation. It reads nothing from the network.
+the kind and form the source table says (a section only from <DIV8
+TYPE="SECTION">, 1024.31 as definitions and every other section as
+labeled paragraphs, supplement-i/41 only from <DIV9 TYPE="APPENDIX">), it
+is the section's (its root's N) and interprets the section the table says
+(none but for supplement-i/41, whose comments interpret 1024.41), and its
+citation note (<CITA>) cites each of version_fr_citations, as meta set
+checks a citation. It reads nothing from the network.
 
 Exit 0: written, or already so. Exit 1: refused, with nothing written for
-that section: its goldens aren't in (1024.30, 1024.31); the check above
-fails, for supplement-i/41 its check of 1024.41 among it (no meta.yaml:
-run regcorpus fetch first); the raw XML doesn't parse, another kind's
-root among it (the message gives the parser's line and column), or holds
-a heading, a paragraph or a citation note to go in text.md (for
-supplement-i/41, only the slice's heading and paragraphs) that text.md
-can't show as it reads, on one line of its own: one with a line break in
-it (in the citation note, anywhere but one LF ending it), or one that
-shows as an empty line (nothing but whitespace); the raw XML is another
-section's, or interprets another; a citation in version_fr_citations its
-citation note doesn't cite; the source directory holds an overrides.yaml
-(applying overrides isn't built yet, R1a); a symlink, a directory or
-another non-regular file is where tree.json, text.md, meta.yaml or the
-raw file goes, or where a directory on the way should be; or a name
-differs only in case from meta.yaml, tree.json, text.md or
-overrides.yaml, or from a directory on the way.
+that section: the check above fails, for supplement-i/41 its check of
+1024.41 among it (no meta.yaml: run regcorpus fetch first); the raw XML
+doesn't parse, another kind's root among it (the message gives the
+parser's line and column), or holds a heading, a paragraph or a citation
+note to go in text.md (for supplement-i/41, only the slice's heading and
+paragraphs) that text.md can't show as it reads, on one line of its own:
+one with a line break in it (in the citation note, anywhere but one LF
+ending it), or one that shows as an empty line (nothing but whitespace);
+the raw XML is another section's, or interprets another; a citation in
+version_fr_citations its citation note doesn't cite; the source directory
+holds an overrides.yaml (applying overrides isn't built yet, R1a); a
+symlink, a directory or another non-regular file is where tree.json,
+text.md, meta.yaml or the raw file goes, or where a directory on the way
+should be; or a name differs only in case from meta.yaml, tree.json,
+text.md or overrides.yaml, or from a directory on the way.
 Exit 2: a usage error (no section, an unknown one, a flag), no
 sources/ecfr/title-12/ (not the corpus root), a file that can't be read or
 written, or a platform without the lock (darwin and linux have it). A
