@@ -107,9 +107,9 @@ Go's runtime, so that run exits 0.
 
 // TextMain runs `regcorpus text [--json] <anchor>` in c with args
 // (excluding the command name) and returns the exit code: 0 printed; 1 no
-// such anchor, one a later plan step builds, or a stored file that refuses
-// (*l0.Conflict); 2 usage, not the corpus root, an argument that names no
-// source, or a file it can't read (exitCode). It resolves and renders
+// such anchor or a stored file that refuses (*l0.Conflict); 2 usage, not
+// the corpus root, an argument that names no source, or a file it can't
+// read (exitCode). It resolves and renders
 // everything before it prints, so on an error stdout holds nothing; each
 // line it prints is one Write, and --json's one line one Write. A write to
 // stdout that fails is cmd/regcorpus's to decide, from the sink: exit 2
@@ -164,16 +164,15 @@ func TextMain(c Corpus, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// exitCode is 1 for an anchor a lookup can't print (no such anchor, or one
-// a later plan step builds) and for a stored file that refuses
-// (*l0.Conflict); 2 for a root that isn't the corpus root, an ID that
-// names no source and anything else.
+// exitCode is 1 for an anchor a lookup can't print (no such anchor) and
+// for a stored file that refuses (*l0.Conflict); 2 for a root that isn't
+// the corpus root, an ID that names no source and anything else.
 func exitCode(err error) int {
 	var c *l0.Conflict
 	switch {
 	case errors.Is(err, ErrNotRoot), errors.Is(err, ErrNoSource):
 		return 2
-	case errors.Is(err, ErrNoAnchor), errors.Is(err, ErrNotBuilt), errors.As(err, &c):
+	case errors.Is(err, ErrNoAnchor), errors.As(err, &c):
 		return 1
 	}
 	return 2

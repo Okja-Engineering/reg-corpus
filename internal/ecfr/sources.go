@@ -77,11 +77,6 @@ type Source struct {
 	// slice of Supplement I's comments. The table gives it, never the XML
 	// (ADR 0017), and stored passes it on.
 	Form l0.Form
-	// Goldens is the plan step that adds the source's parser goldens, empty
-	// once they are in. Until then `regcorpus parse` refuses the source and
-	// writes none of its derived files (stage 01: until a source's goldens
-	// exist, make test says nothing about R1a for it; ADR 0013).
-	Goldens string
 	// Interprets is, for a slice of Supplement I, the section whose official
 	// comments it keeps, e.g. "1024.41": its comment headings resolve against
 	// that section's stored tree (the chief of staff's F8), and its anchor
@@ -97,22 +92,22 @@ type Source struct {
 // whose 41() slice is kept (plan step 8; ADR 0016, the chief of staff's F13):
 // named for its directory, supplement-i/41, as each section is.
 var sources = []Source{
-	section("1024.41", meta.RoleInventoried, l0.FormLabeled, ""),
+	section("1024.41", meta.RoleInventoried, l0.FormLabeled),
 	{
 		Name: "supplement-i/41", Dir: "supplement-i/41", CFR: "12 CFR Part 1024, Supplement I, Section 1024.41",
 		Tier: meta.TierRegulatorInterpretation, Role: meta.RoleInventoried,
 		Kind: KindAppendix, Identifier: "Supplement I to Part 1024",
 		Form: l0.FormComments, Interprets: "1024.41",
 	},
-	section("1024.30", meta.RoleCiteOnly, l0.FormLabeled, ""),
-	section("1024.31", meta.RoleCiteOnly, l0.FormDefinitions, ""),
+	section("1024.30", meta.RoleCiteOnly, l0.FormLabeled),
+	section("1024.31", meta.RoleCiteOnly, l0.FormDefinitions),
 }
 
-func section(id string, role meta.Role, form l0.Form, goldens string) Source {
+func section(id string, role meta.Role, form l0.Form) Source {
 	return Source{
 		Name: id, Dir: id, CFR: "12 CFR " + id,
 		Tier: meta.TierLaw, Role: role, Kind: KindSection, Identifier: id,
-		Form: form, Goldens: goldens,
+		Form: form,
 	}
 }
 

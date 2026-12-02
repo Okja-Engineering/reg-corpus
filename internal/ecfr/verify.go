@@ -58,12 +58,8 @@ type granule struct {
 // date already (F5: V-a); null on a govinfo mismatch (F4 a), which is also
 // a *Finding. Then, the verdict written and the lock released, it keeps
 // the granule in the cache; a cache that can't keep it is a *cacheError
-// (exit 2) beside that verdict. A source whose tree is a later plan step's
-// (Goldens) is refused first, before the lock.
+// (exit 2) beside that verdict.
 func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
-	if s.Goldens != "" {
-		return nil, l0.Conflictf("tree and sha256_text are %s's: fetch --verify compares a source's tree and sha256_text, which it has only once its parser goldens are in (stage 01), so nothing is written", s.Goldens)
-	}
 	var lines []string
 	say := func(format string, a ...any) { lines = append(lines, s.Name+": "+fmt.Sprintf(format, a...)) }
 	today := meta.Date(f.now().UTC().Format(time.DateOnly))

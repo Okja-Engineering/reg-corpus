@@ -24,8 +24,8 @@ const (
 	textSupp = dirSupp + "/text.md"
 )
 
-// withComments is corpus with Supplement I's comments on 1024.41 built, as
-// the source table has them since plan step 8.
+// withComments is corpus with Supplement I's comments on 1024.41, as the
+// source table has them since plan step 8.
 func withComments(root string) lookup.Corpus {
 	c := corpus(root)
 	c.Sources[0].Comments = &lookup.Source{Name: "supplement-i/41", Stored: srcSupp}

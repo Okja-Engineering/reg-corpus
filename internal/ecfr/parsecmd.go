@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/okja-engineering/reg-corpus/internal/anchors"
-	"github.com/okja-engineering/reg-corpus/internal/l0"
 	"github.com/okja-engineering/reg-corpus/internal/sink"
 )
 
@@ -198,12 +197,8 @@ func parsedFields(b []byte) string {
 	return line
 }
 
-// parseSource writes s's derived files under root (anchors.Write), unless
-// its parser goldens aren't in yet: then it is refused, with nothing
-// written. On an error, the files written before it are in what it returns.
+// parseSource writes s's derived files under root (anchors.Write). On an
+// error, the files written before it are in what it returns.
 func parseSource(root string, s Source) (anchors.Written, error) {
-	if s.Goldens != "" {
-		return anchors.Written{}, l0.Conflictf("goldens are %s's: parse writes a source's files only once its parser goldens are in (stage 01), so nothing is written", s.Goldens)
-	}
 	return anchors.Write(root, s.stored())
 }

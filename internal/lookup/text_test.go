@@ -56,14 +56,13 @@ var (
 	src31 = l0.Source{Dir: sourcesDir + "/1024.31", CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.31", Name: "1024.31", Form: l0.FormDefinitions}
 )
 
-// corpus is a source table as internal/ecfr passes one: 1024.41 built,
-// Supplement I's comments on it a later plan step's, so 1024.41 alone is
-// read and a paragraph prints no comments line, and 1024.30 and 1024.31
-// built (plan step 9). withComments (comments_test.go) has the comments
-// built.
+// corpus is a source table as internal/ecfr passes one, less Supplement
+// I's comments on 1024.41, so 1024.41 alone is read and a paragraph prints
+// no comments line; and 1024.30 and 1024.31 (plan step 9).
+// withComments (comments_test.go) adds the comments.
 func corpus(root string) lookup.Corpus {
 	return lookup.Corpus{Root: root, Dir: sourcesDir, Sources: []lookup.Source{
-		{Name: "1024.41", Stored: src41, Comments: &lookup.Source{Name: "supplement-i/41", Stored: srcSupp, Pending: "a later plan step"}},
+		{Name: "1024.41", Stored: src41},
 		{Name: "1024.30", Stored: src30},
 		{Name: "1024.31", Stored: src31},
 	}}
@@ -439,8 +438,6 @@ func TestTextRefuses(t *testing.T) {
 			say: []string{`no anchor "1024-30-a-interp-1" in 1024.30`}, not: []string{"plan step"}},
 		{name: "an interp segment under 1024-31", args: []string{"1024-31-interp-1"}, code: 1,
 			say: []string{`no anchor "1024-31-interp-1" in 1024.31`}, not: []string{"plan step"}},
-		// Not built yet (exit 1), saying whose they are (Pending).
-		{name: "a comment anchor", args: []string{"1024-41-b-2-i-interp-1"}, code: 1, say: []string{"Supplement I comment anchors are a later plan step's"}},
 		// meta.yaml refuses (exit 1).
 		{name: "no meta.yaml", args: []string{"1024-41-a"}, code: 1,
 			root: func(t *testing.T) string { root := stored(t); remove(t, root, metaPath); return root },
@@ -600,12 +597,12 @@ func unreadable(p string) func(t *testing.T) string {
 
 // TestAnchorErrorsAreTyped: the resolver's errors mean the same to every
 // caller (§2): outside the corpus root, ErrNotRoot first, whatever the ID;
-// an ID that names no source ErrNoSource; one a later plan step builds
-// ErrNotBuilt; a source's own ID, an interp segment under a section
-// Supplement I's comments aren't on, and an unknown label ErrNoAnchor; a
-// stored file that refuses an *l0.Conflict; each only its own.
+// an ID that names no source ErrNoSource; a source's own ID, an interp
+// segment under a section Supplement I's comments aren't on, and an
+// unknown label ErrNoAnchor; a stored file that refuses an *l0.Conflict;
+// each only its own.
 func TestAnchorErrorsAreTyped(t *testing.T) {
-	kinds := map[string]error{"ErrNotRoot": lookup.ErrNotRoot, "ErrNoSource": lookup.ErrNoSource, "ErrNotBuilt": lookup.ErrNotBuilt, "ErrNoAnchor": lookup.ErrNoAnchor}
+	kinds := map[string]error{"ErrNotRoot": lookup.ErrNotRoot, "ErrNoSource": lookup.ErrNoSource, "ErrNoAnchor": lookup.ErrNoAnchor}
 	elsewhere := t.TempDir()
 	good, forgery := stored(t), forged(t, func(t *testing.T, tr *parse.Tree) {
 		a, b := node(t, tr, "1024-41-b-2-i-A"), node(t, tr, "1024-41-b-2-i-B")
@@ -623,7 +620,6 @@ func TestAnchorErrorsAreTyped(t *testing.T) {
 		{elsewhere, "1024-31-day", "ErrNotRoot"},
 		{linked, "1024-41-a", "Conflict"},
 		{good, "x", "ErrNoSource"},
-		{good, "1024-41-b-2-i-interp-1", "ErrNotBuilt"},
 		{good, "1024-41", "ErrNoAnchor"},
 		{good, "1024-31", "ErrNoAnchor"},
 		{good, "1024-30-a-interp-1", "ErrNoAnchor"},
@@ -710,8 +706,8 @@ func TestTextReadsTheCiteOnlySections(t *testing.T) {
 	}
 }
 
-// TestTextPrintsTheAnchor: on the committed files, with the comments on
-// 1024.41 pending (corpus), so with no comments line or key, text prints
+// TestTextPrintsTheAnchor: on the committed files, with no comments on
+// 1024.41 (corpus), so with no comments line or key, text prints
 // the anchor ID, its own text, an empty line, its sha256, its children's
 // IDs and its source's meta.yaml path and lines, as stored; each line in
 // one Write. --json prints one line in one Write, a JSON object with the

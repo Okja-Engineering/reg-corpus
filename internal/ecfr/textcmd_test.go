@@ -83,18 +83,17 @@ func commentsByParagraph(t *testing.T) (by map[string][]string, tr *parse.Tree, 
 }
 
 // TestTextReadsTheSourceTable: text's corpus is the source table's
-// sections, each by its name and stored form, its anchors pending until its
-// parser goldens are in (the table's Goldens), with the source holding
+// sections, each by its name and stored form, with the source holding
 // Supplement I's comments on it, if any (commentsOn: supplement-i/41 for
-// 1024.41, built), under sources/ecfr/title-12. The slice itself is
-// reached through 1024.41 only.
+// 1024.41), under sources/ecfr/title-12. The slice itself is reached
+// through 1024.41 only.
 func TestTextReadsTheSourceTable(t *testing.T) {
 	c := corpus("r")
 	if c.Root != "r" || c.Dir != sourcesDir || len(c.Sources) != len(sources)-1 {
 		t.Fatalf("corpus: %+v", c)
 	}
 	supp, ok := sourceNamed("supplement-i/41")
-	if !ok || supp.Interprets != "1024.41" || supp.Goldens != "" {
+	if !ok || supp.Interprets != "1024.41" {
 		t.Fatalf("supplement-i/41: %+v, %v", supp, ok)
 	}
 	i := 0
@@ -102,7 +101,7 @@ func TestTextReadsTheSourceTable(t *testing.T) {
 		if s.Interprets != "" {
 			continue
 		}
-		want := lookup.Source{Name: s.Name, Stored: s.stored(), Pending: s.Goldens}
+		want := lookup.Source{Name: s.Name, Stored: s.stored()}
 		if s.Name == "1024.41" {
 			want.Comments = &lookup.Source{Name: supp.Name, Stored: supp.stored()}
 		}

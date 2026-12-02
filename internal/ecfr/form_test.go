@@ -29,7 +29,7 @@ const commentsWithNoTree = "the comments form is read against a section's tree, 
 // fetcher.verify: a conflict, exit 1, naming the raw file, with no file
 // changed and no request made.
 func TestParseAndVerifyRefuseACommentsSectionWithNoInterprets(t *testing.T) {
-	s := section("1024.41", meta.RoleInventoried, l0.FormComments, "")
+	s := section("1024.41", meta.RoleInventoried, l0.FormComments)
 	if st := s.stored(); st.Interprets != nil || st.Form != l0.FormComments {
 		t.Fatalf("stored() = %+v; want the comments form and no Interprets", st)
 	}

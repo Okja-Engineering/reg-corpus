@@ -1,9 +1,8 @@
 // Tests for `regcorpus parse` (R1, R1a; plan step 5, ADR 0013): offline, it
 // writes each named section's tree.json and text.md and sets sha256_text
-// in its meta.yaml through internal/anchors and internal/l0, for a source
-// whose parser goldens are in; the exit codes are 0 ok, 1 refused (nothing
-// written), 2 usage or a file it can't read or write, the larger across
-// sections.
+// in its meta.yaml through internal/anchors and internal/l0; the exit
+// codes are 0 ok, 1 refused (nothing written), 2 usage or a file it can't
+// read or write, the larger across sections.
 package ecfr
 
 import (
