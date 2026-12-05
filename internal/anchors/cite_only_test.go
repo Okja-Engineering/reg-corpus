@@ -221,3 +221,67 @@ func TestKindAnchor(t *testing.T) {
 		}
 	}
 }
+
+// TestNameAndOperativeAskKindAnchor: parse.Kind.Anchor is the one test of
+// an anchor (ADR 0017). For a node of every kind, with a path and own text
+// that fit it, Name gives its anchor ID exactly when its kind is an
+// anchor's, and Operative gives a verdict exactly then; a node of another
+// kind is named for what it is, a comment heading by the ID of the
+// paragraph it names and the introductory paragraph by its section.
+func TestNameAndOperativeAskKindAnchor(t *testing.T) {
+	tree := &parse.Tree{Section: "1024.31"}
+	for k := parse.Letter; k <= parse.Intro; k++ {
+		n := &parse.Node{Kind: k, Path: []string{"b"}, Text: k.Label("b") + " Text."}
+		if k == parse.Definition {
+			n.Heading, n.Text = "Day", "Day means x."
+		}
+		id := anchors.ID(tree.AnchorSection(), n.Path)
+		name := anchors.Name(tree, n)
+		_, err := anchors.Operative(n)
+		if (name == id) != k.Anchor() || (err == nil) != k.Anchor() {
+			t.Errorf("a %s node: Name %q, Operative's error %v; Anchor() %v", k, name, err, k.Anchor())
+		}
+		switch k {
+		case parse.Heading:
+			if name != "the heading on "+id {
+				t.Errorf("a comment heading's Name = %q", name)
+			}
+		case parse.Intro:
+			if name != "the introductory paragraph of 1024.31" {
+				t.Errorf("an introductory paragraph's Name = %q", name)
+			}
+		}
+	}
+}
+
+// TestOperativeOfADefinition: a definition, built by hand, is operative
+// only when something follows its term and the one space or dash after it
+// (spec "Definitions", Operative anchor; ADR 0017), and Operative refuses
+// one with no term, or whose own text doesn't start with its term.
+func TestOperativeOfADefinition(t *testing.T) {
+	def := func(term, text string) *parse.Node {
+		return &parse.Node{Kind: parse.Definition, Path: []string{"day"}, Heading: term, Text: text}
+	}
+	for _, c := range []struct {
+		n    *parse.Node
+		want bool
+	}{
+		{def("Day", "Day means calendar day."), true},
+		{def("Day", "Day"), false},
+		{def("Day", "Day "), false},
+		{def("Day", "Day-"), false},
+		{def("Day", "Day --"), true},
+	} {
+		if got, err := anchors.Operative(c.n); err != nil || got != c.want {
+			t.Errorf("Operative(term %q, text %q) = %v, %v; want %v", c.n.Heading, c.n.Text, got, err, c.want)
+		}
+	}
+	for _, n := range []*parse.Node{
+		def("", "Day means x."),
+		def("Night", "Day means x."),
+	} {
+		if got, err := anchors.Operative(n); err == nil {
+			t.Errorf("Operative(term %q, text %q) = %v, nil; want an error", n.Heading, n.Text, got)
+		}
+	}
+}

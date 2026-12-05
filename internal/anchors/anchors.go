@@ -22,21 +22,23 @@ func ID(section string, path []string) string {
 	return strings.Join(append([]string{strings.ReplaceAll(section, ".", "-")}, path...), "-")
 }
 
-// Name is how a message names n, a node of t: its anchor ID, under the
-// section t's anchors are under (parse.Tree.AnchorSection), so a comment of
-// Supplement I is 1024-41-b-2-i-interp-1; a comment heading, no anchor of
-// its own (the owner's F5), is "the heading on" the ID of the paragraph it
-// names; and 1024.31's introductory paragraph, no anchor (the owner's F3),
-// is "the introductory paragraph of" its section (the chief of staff's Q5).
+// Name is how a message names n, a node of t: an anchor (parse.Kind.Anchor)
+// by its anchor ID, under the section t's anchors are under
+// (parse.Tree.AnchorSection), so a comment of Supplement I is
+// 1024-41-b-2-i-interp-1. A node that is no anchor is named by its kind:
+// 1024.31's introductory paragraph (the owner's F3) is "the introductory
+// paragraph of" its section (the chief of staff's Q5), and a comment
+// heading (the owner's F5) "the heading on" the ID of the paragraph it
+// names.
 func Name(t *parse.Tree, n *parse.Node) string {
 	id := ID(t.AnchorSection(), n.Path)
-	switch n.Kind {
-	case parse.Heading:
-		return "the heading on " + id
-	case parse.Intro:
+	switch {
+	case n.Kind.Anchor():
+		return id
+	case n.Kind == parse.Intro:
 		return "the introductory paragraph of " + t.Section
 	}
-	return id
+	return "the heading on " + id
 }
 
 // headingName is how a message names t's Heading: a section's HEAD
@@ -115,10 +117,8 @@ func Operative(n *parse.Node) (bool, error) {
 // introductory paragraph (the owner's F3).
 func lead(n *parse.Node) (string, error) {
 	switch {
-	case n.Kind == parse.Heading:
-		return "", fmt.Errorf("anchors: node %s is a comment heading, not an anchor: it is neither operative nor not", strings.Join(n.Path, "-"))
 	case !n.Kind.Anchor():
-		return "", fmt.Errorf("anchors: a node of kind %s, own text %q, is not an anchor: it is neither operative nor not", n.Kind, n.Text)
+		return "", fmt.Errorf("anchors: a node of kind %s, path %q, own text %q, is not an anchor: it is neither operative nor not", n.Kind, n.Path, n.Text)
 	case len(n.Path) == 0:
 		return "", fmt.Errorf("anchors: a node with no label path, own text %q", n.Text)
 	case n.Kind == parse.Definition && n.Heading == "":

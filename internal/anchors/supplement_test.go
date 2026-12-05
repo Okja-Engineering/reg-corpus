@@ -190,7 +190,10 @@ func TestASliceIsCheckedAgainstTheStoredSection(t *testing.T) {
 // it derives against the section handed over, so nothing else refuses. A
 // check with no tree is refused before anything is built: the slice's
 // tree would interpret nothing (the chief of staff's M-B ruling, ADR
-// 0017). Its stored files are a section's, which interprets nothing too.
+// 0017). It is tried with a section's stored files, which interpret
+// nothing too, and with the appendix's, built against 1024.41, whose
+// refusal before plan step 9 was the build's (its root is no section's):
+// either way the refusal is that the tree interprets nothing.
 func TestASliceInterpretsTheSourcesSection(t *testing.T) {
 	const cita = `<CITA TYPE="N">[90 FR 20793, May 16, 2025]</CITA>`
 	reg := func(n string) []byte {
@@ -210,14 +213,20 @@ func TestASliceInterpretsTheSourcesSection(t *testing.T) {
 		name, refusal string
 		raw           []byte
 		on            *anchors.Derived
+		built         *anchors.Derived // the check the stored files are derived against, if not on
 	}{
-		{"1024.41's check", "", appendix, on("1024.41")},
-		{"1024.30's check", `interprets "1024.30", not "1024.41"`, appendix, on("1024.30")},
-		{"a check with no tree", `interprets "", not "1024.41"`, reg("Supplement I to Part 1024"), &anchors.Derived{}},
+		{"1024.41's check", "", appendix, on("1024.41"), nil},
+		{"1024.30's check", `interprets "1024.30", not "1024.41"`, appendix, on("1024.30"), nil},
+		{"a check with no tree", `interprets "", not "1024.41"`, reg("Supplement I to Part 1024"), &anchors.Derived{}, nil},
+		{"a check with no tree, the appendix stored", `interprets "", not "1024.41"`, appendix, &anchors.Derived{}, on("1024.41")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			as := parse.As{Form: parse.Comments, On: tc.on.Tree}
-			if tc.on.Tree == nil {
+			built := tc.built
+			if built == nil {
+				built = tc.on
+			}
+			as := parse.As{Form: parse.Comments, On: built.Tree}
+			if built.Tree == nil {
 				as = parse.As{}
 			}
 			d, err := anchors.BuildAs(tc.raw, as)
