@@ -25,15 +25,17 @@ for a record into `registry/`. A person also signs off the inventory, by hand (R
 
 ## Outputs
 - `registry/records/RX-*.yaml`, each with a complete `verification` block
-  (`level`, `by`, `on`, `method`, `source_hashes`).
+  (`level`, `by`, `on`, `method`, `source_hashes`, and for a `blind_rederive`
+  record `disagreed`; ADR 0020).
 - One appended line per verification in `registry/verify.log`:
   `ID, rev, record sha256, by, on, method` (R2a). The log is append-only.
 - `reviewed: {by, on}` on every inventory entry, a person's sign-off that every
   duty in that anchor has a record or an `na` with a reason (R3).
 - The blind re-derive disagreement rate (R2/R3 acceptance). The blind records
   are those logged with `method: blind_rederive`; the person compares each
-  re-derivation with the proposal during `verify`. How `verify` records a
-  disagreement is built in plan step 19; `check --complete` reports the rate.
+  re-derivation with the proposal during `verify`. `verify` records it in the
+  record's `verification.disagreed` (ADR 0020), built in plan step 19;
+  `check --complete` reports the rate.
 
 ## Check that ends it
 - Per record and per commit: `regcorpus check --corpus` exits 0 (C6). CI, the
