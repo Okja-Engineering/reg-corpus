@@ -62,7 +62,11 @@ func (f fetcher) newer(ctx context.Context, s Source, asOf Date) ([]string, erro
 		if err != nil {
 			return nil, err
 		}
-		if _, err := st.Stored(f.root, s.stored()); err != nil {
+		raw, err := st.Stored(f.root, s.stored())
+		if err != nil {
+			return nil, err
+		}
+		if err := storedRoot(s, s.stored().RawPath(st.Meta.SourceVersionDate), raw); err != nil {
 			return nil, err
 		}
 		m = st.Meta

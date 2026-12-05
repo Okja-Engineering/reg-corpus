@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/okja-engineering/reg-corpus/internal/govinfo"
+	"github.com/okja-engineering/reg-corpus/internal/l0"
 	"github.com/okja-engineering/reg-corpus/internal/meta"
 	"github.com/okja-engineering/reg-corpus/internal/parse"
 )
@@ -380,8 +381,9 @@ func firstInvalid(b []byte) int {
 // element is want; otherwise an error completing "body is ...". The
 // well-formedness check is parse.WellFormed, the one Parse also runs first, so
 // fetch and Parse refuse the same malformed XML; see its doc for what it
-// checks beyond encoding/xml's strict parse. The root element is fetch's to
-// check: it is the source asked for.
+// checks beyond encoding/xml's strict parse. fetch checks a body with it
+// before storing it, and storedRoot checks a stored raw file with it for
+// meta set and a section's --latest (ADR 0018).
 func document(b []byte, want rootElement) error {
 	return parse.WellFormed(b, func(t xml.StartElement) error {
 		if got := rootOf(t); got != want {
@@ -389,6 +391,18 @@ func document(b []byte, want rootElement) error {
 		}
 		return nil
 	})
+}
+
+// storedRoot returns nil when raw, s's stored raw XML at rawPath, is what
+// fetch would have stored for s: one well-formed XML document whose root
+// element, TYPE and N are s's (document, the check of a body eCFR serves).
+// Otherwise a *l0.Conflict naming rawPath (exit 1, nothing written).
+func storedRoot(s Source, rawPath string, raw []byte) error {
+	if err := document(raw, s.root()); err != nil {
+		return l0.Conflictf("%s: %v; fetch stores only a well-formed document with %s's root element, %s, so nothing is written (R1)",
+			rawPath, err, s.Name, s.root())
+	}
+	return nil
 }
 
 // rootOf is start's name and TYPE and N attributes. A namespaced element or

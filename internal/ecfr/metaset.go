@@ -161,7 +161,11 @@ func parseSetting(key string, vals []string) (setting, error) {
 // with the field's line.
 func (st setting) apply(root string, s Source) (string, error) {
 	b, w, err := l0.Update(root, s.stored(), func(m *meta.Meta, raw []byte, _ l0.State) (*l0.Derived, error) {
-		return nil, st.set(m, raw, s.stored().RawPath(m.SourceVersionDate))
+		rawPath := s.stored().RawPath(m.SourceVersionDate)
+		if err := storedRoot(s, rawPath, raw); err != nil {
+			return nil, err
+		}
+		return nil, st.set(m, raw, rawPath)
 	})
 	if err != nil {
 		return "", err
