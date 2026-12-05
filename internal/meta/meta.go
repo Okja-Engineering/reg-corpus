@@ -516,8 +516,6 @@ func (m Meta) Binding() error {
 		return nil
 	case m.VerifiedSHA256Text == "":
 		return fmt.Errorf("verified_on %q has no verified_sha256_text, so it names no text a fetch --verify match checked", m.VerifiedOn.Date)
-	case m.SHA256Text == "":
-		return fmt.Errorf("verified_on %q is bound to verified_sha256_text %q, not to sha256_text, which is absent", m.VerifiedOn.Date, m.VerifiedSHA256Text)
 	}
 	return fmt.Errorf("verified_on %q is bound to verified_sha256_text %q, not to sha256_text %q", m.VerifiedOn.Date, m.VerifiedSHA256Text, m.SHA256Text)
 }

@@ -335,8 +335,9 @@ func TestFieldsAreTheSpecsInItsOrder(t *testing.T) {
 const otherSum = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
 
 // bindingStates are the seven pairings of verified_on (V), verified_sha256_text
-// (H) and sha256_text (T) (ADR 0018): each a meta.yaml Parse reads and
-// Marshal writes, whatever the writer's rule makes of it.
+// (H) and sha256_text (T) (ADR 0018), S2 and S3 also with T absent: each a
+// meta.yaml Parse reads and Marshal writes, whatever the writer's rule
+// makes of it.
 func bindingStates() []struct {
 	name string
 	m    Meta
@@ -353,6 +354,7 @@ func bindingStates() []struct {
 	}{
 		{"S1 a date bound to sha256_text", with(date, textSum, textSum)},
 		{"S2 a date with no hash", with(date, "", textSum)},
+		{"S2 a date with no hash, sha256_text absent", with(date, "", "")},
 		{"S3 a date bound to another sha256_text", with(date, otherSum, textSum)},
 		{"S3 a date bound to a hash, sha256_text absent", with(date, textSum, "")},
 		{"S4 null, no hash", with(&NullDate{}, "", textSum)},
@@ -387,7 +389,8 @@ func TestParseAcceptsEveryBindingState(t *testing.T) {
 }
 
 // TestBinding (ADR 0018): Dated is a verified_on date; Verified a date
-// bound to sha256_text, verified_sha256_text equal to it (S1); Binding an
+// bound to a present sha256_text, verified_sha256_text equal to it (S1;
+// no hash beside no sha256_text binds nothing); Binding an
 // error for a date not so bound (S2, S3) and nil for every other state, a
 // hash beside no date included (the owner's Q8); Unbind sets a date or null
 // to null, leaves an absent verified_on absent, and removes the hash.
@@ -399,10 +402,12 @@ func TestBinding(t *testing.T) {
 		"S1 a date bound to sha256_text": {true, true, ""},
 		"S2 a date with no hash": {true, false,
 			`verified_on "2026-11-26" has no verified_sha256_text, so it names no text a fetch --verify match checked`},
+		"S2 a date with no hash, sha256_text absent": {true, false,
+			`verified_on "2026-11-26" has no verified_sha256_text, so it names no text a fetch --verify match checked`},
 		"S3 a date bound to another sha256_text": {true, false,
 			`verified_on "2026-11-26" is bound to verified_sha256_text "` + otherSum + `", not to sha256_text "` + textSum + `"`},
 		"S3 a date bound to a hash, sha256_text absent": {true, false,
-			`verified_on "2026-11-26" is bound to verified_sha256_text "` + textSum + `", not to sha256_text, which is absent`},
+			`verified_on "2026-11-26" is bound to verified_sha256_text "` + textSum + `", not to sha256_text ""`},
 		"S4 null, no hash":        {false, false, ""},
 		"S5 null beside a hash":   {false, false, ""},
 		"S6 absent beside a hash": {false, false, ""},
