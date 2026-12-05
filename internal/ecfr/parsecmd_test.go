@@ -395,7 +395,8 @@ func TestParseUsageGivesExitCodes(t *testing.T) {
 		"or holds a heading, a paragraph or a citation note to go in text.md (for supplement-i/41, only the slice's heading and paragraphs) that text.md can't show as it reads",
 		// ADR 0018: the binding.
 		"keeping every other field but verified_on and verified_sha256_text: when sha256_text changes, or verified_on is a date not bound to sha256_text (verified_sha256_text absent or another), verified_on is set to null in the same write, since it vouches for no text this sha256_text names (only fetch --verify sets a date); and a verified_sha256_text beside no date is removed (ADR 0018).",
-		"meta.yaml's line gives its sha256_text and, when it has one, its verified_on and verified_sha256_text.",
+		// The ship gate's R4: the line says what the writer's rule changed, as meta set's does.
+		"meta.yaml's line gives its sha256_text and, when it has one, its verified_on and verified_sha256_text; when the write set a verified_on date to null or removed a verified_sha256_text beside no date, it says so instead, in meta set's words.",
 	} {
 		if !strings.Contains(usage, want) {
 			t.Errorf("usage lacks %q:\n%s", want, stdout)

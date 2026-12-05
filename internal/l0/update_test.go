@@ -166,7 +166,10 @@ func TestUpdateWritesOnlyTheSourcesOwnFiles(t *testing.T) {
 // and removes a verified_sha256_text beside no date (the owner's Q8). It
 // keeps a bound date in a write whose sha256_text is the stored one. A
 // verified_on that is absent (no run has vouched) stays absent. A call that
-// changes nothing else still writes when the rule changes the file.
+// changes nothing else still writes when the rule changes the file. Wrote
+// says what the rule changed of what set left, so each command can say it
+// in the same words: a date it set to null (Nulled), or a
+// verified_sha256_text beside no date it removed (Removed).
 func TestUpdateKeepsOnlyABoundVerifiedOn(t *testing.T) {
 	const (
 		old   = meta.SHA256("1111111111111111111111111111111111111111111111111111111111111111")
@@ -184,19 +187,21 @@ func TestUpdateKeepsOnlyABoundVerifiedOn(t *testing.T) {
 		want     *meta.NullDate
 		wantH    meta.SHA256
 		wantMeta bool
+		cleared  string // what Wrote says the rule changed: "", "date" (Nulled) or "hash" (Removed)
 	}{
-		{"S1, the same sha256_text", date, old, old, false, "", date, old, false},
-		{"S1, another sha256_text", date, old, other, false, "", null, "", true},
-		{"S1, sha256_text removed", date, old, "", false, "", null, "", true},
-		{"S2, the same sha256_text", date, "", old, false, "", null, "", true},
-		{"S3, the same sha256_text", date, other, old, false, "", null, "", true},
-		{"S5, the same sha256_text", null, old, old, false, "", null, "", true},
-		{"S6, the same sha256_text", nil, old, old, false, "", nil, "", true},
-		{"S4, another sha256_text", null, "", other, false, "", null, "", true},
-		{"S7, another sha256_text", nil, "", other, false, "", nil, "", true},
-		{"a date set with another sha256_text", nil, "", other, true, other, null, "", true},
-		{"a date set bound to the same sha256_text", nil, "", old, true, old, date, old, true},
-		{"a date set with no verified_sha256_text", nil, "", old, true, "", null, "", true},
+		{"S1, the same sha256_text", date, old, old, false, "", date, old, false, ""},
+		{"S1, another sha256_text", date, old, other, false, "", null, "", true, "date"},
+		{"S1, sha256_text removed", date, old, "", false, "", null, "", true, "date"},
+		{"S2, the same sha256_text", date, "", old, false, "", null, "", true, "date"},
+		{"S3, the same sha256_text", date, other, old, false, "", null, "", true, "date"},
+		{"S5, the same sha256_text", null, old, old, false, "", null, "", true, "hash"},
+		{"S5, another sha256_text", null, old, other, false, "", null, "", true, "hash"},
+		{"S6, the same sha256_text", nil, old, old, false, "", nil, "", true, "hash"},
+		{"S4, another sha256_text", null, "", other, false, "", null, "", true, ""},
+		{"S7, another sha256_text", nil, "", other, false, "", nil, "", true, ""},
+		{"a date set with another sha256_text", nil, "", other, true, other, null, "", true, "date"},
+		{"a date set bound to the same sha256_text", nil, "", old, true, old, date, old, true, ""},
+		{"a date set with no verified_sha256_text", nil, "", old, true, "", null, "", true, "date"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -221,6 +226,9 @@ func TestUpdateKeepsOnlyABoundVerifiedOn(t *testing.T) {
 			})
 			if err != nil || w.Meta != tc.wantMeta {
 				t.Fatalf("Update: %+v, %v; want meta.yaml written %t", w, err, tc.wantMeta)
+			}
+			if w.Nulled != (tc.cleared == "date") || w.Removed != (tc.cleared == "hash") {
+				t.Errorf("Update: %+v; want the rule's change %q", w, tc.cleared)
 			}
 			got, err := meta.Parse(b)
 			if err != nil {

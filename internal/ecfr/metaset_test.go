@@ -850,14 +850,10 @@ func TestMetaSetClearsAnUnboundDateOrAStrayHash(t *testing.T) {
 		h    meta.SHA256
 		want string
 	}{
-		{"S2 a date with no hash", date, "", strings.Replace(line, "%s", "wrote", 1) +
-			"; verified_on: null (it was a date not bound to sha256_text; ADR 0018)\n"},
-		{"S3 a date bound to another sha256_text", date, otherText, strings.Replace(line, "%s", "wrote", 1) +
-			"; verified_on: null (it was a date not bound to sha256_text; ADR 0018)\n"},
-		{"S5 null beside a hash", &meta.NullDate{}, meta.SHA256(text41), strings.Replace(line, "%s", "wrote", 1) +
-			"; verified_sha256_text removed (it stood beside no verified_on date; ADR 0018)\n"},
-		{"S6 absent beside a hash", nil, meta.SHA256(text41), strings.Replace(line, "%s", "wrote", 1) +
-			"; verified_sha256_text removed (it stood beside no verified_on date; ADR 0018)\n"},
+		{"S2 a date with no hash", date, "", strings.Replace(line, "%s", "wrote", 1) + nulledTail + "\n"},
+		{"S3 a date bound to another sha256_text", date, otherText, strings.Replace(line, "%s", "wrote", 1) + nulledTail + "\n"},
+		{"S5 null beside a hash", &meta.NullDate{}, meta.SHA256(text41), strings.Replace(line, "%s", "wrote", 1) + removedTail + "\n"},
+		{"S6 absent beside a hash", nil, meta.SHA256(text41), strings.Replace(line, "%s", "wrote", 1) + removedTail + "\n"},
 		{"S1 a date bound to sha256_text", date, meta.SHA256(text41), strings.Replace(line, "%s", "unchanged", 1) + "\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
