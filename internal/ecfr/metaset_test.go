@@ -762,6 +762,68 @@ func TestCitationsComeOnlyFromXMLFetchWouldStore(t *testing.T) {
 	}
 }
 
+// TestMetaSetRefusesARawFileWithAnotherRoot (ADR 0018, the owner's Q3):
+// meta set checks that the stored raw file, the one meta.yaml records, is
+// one well-formed document whose root element, TYPE and N are the
+// source's, as fetch checks a body before storing it, before it sets
+// either field. Each raw file here has sha256_raw's bytes and a note that
+// cites the citation set, so only the root check can refuse it: exit 1,
+// the raw file named, nothing printed or written.
+func TestMetaSetRefusesARawFileWithAnotherRoot(t *testing.T) {
+	const cite = "90 FR 1"
+	settings := [][]string{{keyEffective, "2001-01-01"}, {keyCitations, cite}}
+	for _, s := range sources {
+		r := s.root()
+		wrong := map[string]rootElement{
+			"element": {map[string]string{"DIV8": "DIV9", "DIV9": "DIV8"}[r.Name], r.Type, r.N},
+			"TYPE":    {r.Name, map[string]string{"SECTION": "APPENDIX", "APPENDIX": "SECTION"}[r.Type], r.N},
+			"N":       {r.Name, r.Type, "1024.99"},
+		}
+		for what, w := range wrong {
+			for _, set := range settings {
+				t.Run(s.Name+", another "+what+", "+set[0], func(t *testing.T) {
+					root := corpusRoot(t)
+					storedSourceBody(t, root, s.Name, rawOf(w, sectionContent, []meta.Citation{cite}))
+					before := tree(t, root)
+					code, stdout, stderr := metaAt(t, root, append([]string{"set", s.Name}, set...)...)
+					want := rawPath(s.Name) + ": not " + s.Identifier + "'s eCFR XML: root element " + w.String()
+					if code != 1 || stdout != "" || !strings.Contains(stderr, want) {
+						t.Errorf("exit %d, stdout %q, stderr %q; want 1, nothing printed, and %q", code, stdout, stderr, want)
+					}
+					if !equalTrees(before, tree(t, root)) {
+						t.Errorf("files changed")
+					}
+				})
+			}
+		}
+	}
+	// Another source's committed raw file, whose note cites the citation:
+	// 1024.30's, stored as 1024.41.
+	root := corpusRoot(t)
+	storedSourceBody(t, root, "1024.41", repoFile(t, rawPath("1024.30")))
+	before := tree(t, root)
+	code, stdout, stderr := metaAt(t, root, "set", "1024.41", keyCitations, "81 FR 72370")
+	if want := rawPath("1024.41") + `: not 1024.41's eCFR XML: root element <DIV8 TYPE="SECTION" N="1024.30">`; code != 1 || stdout != "" || !strings.Contains(stderr, want) {
+		t.Errorf("1024.30's raw XML as 1024.41: exit %d, stdout %q, stderr %q; want 1 and %q", code, stdout, stderr, want)
+	}
+	if !equalTrees(before, tree(t, root)) {
+		t.Errorf("1024.30's raw XML as 1024.41: files changed")
+	}
+	// Raw XML that isn't well-formed refuses either field. Citations were
+	// refused before (anchors.Cited): that row is a regression row.
+	for _, set := range settings {
+		root := notedCorpus(t, "<CITA TYPE=N>["+cite+", May 16, 2025]</CITA>")
+		before := tree(t, root)
+		code, stdout, stderr := metaAt(t, root, append([]string{"set", "1024.41"}, set...)...)
+		if want := rawPath("1024.41") + ": not well-formed XML: "; code != 1 || stdout != "" || !strings.Contains(stderr, want) {
+			t.Errorf("%s, not well-formed: exit %d, stdout %q, stderr %q; want 1 and %q", set[0], code, stdout, stderr, want)
+		}
+		if !equalTrees(before, tree(t, root)) {
+			t.Errorf("%s, not well-formed: files changed", set[0])
+		}
+	}
+}
+
 // TestEffectiveDateIsTakenAsGiven: version_effective_date is set as given,
 // whatever its relation to source_version_date (2025-07-15 here): only its
 // form is checked. eCFR also dates a version by a rule's publication, before
