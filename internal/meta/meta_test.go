@@ -334,10 +334,10 @@ func TestFieldsAreTheSpecsInItsOrder(t *testing.T) {
 // otherSum is a sha256_text other than textSum.
 const otherSum = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
 
-// bindingStates are the seven pairings of verified_on (V), verified_sha256_text
-// (H) and sha256_text (T) (ADR 0018), S2 and S3 also with T absent: each a
-// meta.yaml Parse reads and Marshal writes, whatever the writer's rule
-// makes of it.
+// bindingStates are the seven pairings of verified_on (V),
+// verified_sha256_text (H) and sha256_text (T) (ADR 0018), S2 and S3 also
+// with T absent: each a meta.yaml Parse reads and Marshal writes, whatever
+// the writer's rule makes of it.
 func bindingStates() []struct {
 	name string
 	m    Meta
@@ -389,11 +389,11 @@ func TestParseAcceptsEveryBindingState(t *testing.T) {
 }
 
 // TestBinding (ADR 0018): Dated is a verified_on date; Verified a date
-// bound to a present sha256_text, verified_sha256_text equal to it (S1;
-// no hash beside no sha256_text binds nothing); Binding an
-// error for a date not so bound (S2, S3) and nil for every other state, a
-// hash beside no date included (the owner's Q8); Unbind sets a date or null
-// to null, leaves an absent verified_on absent, and removes the hash.
+// bound to a present sha256_text, verified_sha256_text equal to it (S1; no
+// hash beside no sha256_text binds nothing); Binding an error for a date
+// not so bound (S2, S3) and nil for every other state, a hash beside no
+// date included (the owner's Q8); Unbind sets a date or null to null,
+// leaves an absent verified_on absent, and removes the hash.
 func TestBinding(t *testing.T) {
 	want := map[string]struct {
 		dated, verified bool

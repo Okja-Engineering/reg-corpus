@@ -1,10 +1,10 @@
 // Tests for round 2 of PR #11 (ADR 0015): parse, fetch --verify and text
-// derive a stored source through one function (§2), and a parse that
-// changes sha256_text sets verified_on, if present, to null (§1); since ADR
-// 0018, verified_sha256_text binds a date to the sha256_text a matching run
-// saw: parse and meta set clear a date not bound to it, and text refuses
-// one. Offline: fetch --verify runs against the package's fakes, and every
-// refusal here comes before any request but titles.json.
+// derive a stored source through one function (§2), and a parse that changes
+// sha256_text sets verified_on, if present, to null (§1); since ADR 0018,
+// verified_sha256_text binds a date to the sha256_text a matching run saw:
+// parse and meta set clear a date not bound to it, and text refuses one.
+// Offline: fetch --verify runs against the package's fakes, and every refusal
+// here comes before any request but titles.json.
 package ecfr
 
 import (
@@ -344,8 +344,8 @@ func TestParseClearsAnUnboundDateOrAStrayHash(t *testing.T) {
 // verified_on date not bound to sha256_text (no verified_sha256_text, S2,
 // or another, S3), or, for a paragraph of 1024.41, when supplement-i/41's
 // does, naming that meta.yaml. A comment checks only supplement-i/41's.
-// Every other state prints, a verified_sha256_text beside no date (S5,
-// S6) as stored.
+// Every other state prints, a verified_sha256_text beside no date (S5, S6)
+// as stored.
 func TestTextRefusesAnUnboundDate(t *testing.T) {
 	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
 	ids := []string{"1024-41-b-2-i-B", "1024-41-a", "1024-41-b-2-i-interp-1"}

@@ -468,8 +468,8 @@ func TestMetaSetWriteFailureExitsTwo(t *testing.T) {
 // note of the committed raw XML meta.yaml describes. It is a no-op unless
 // the copy holds a verified_sha256_text beside no date, which the writer's
 // rule removes (the owner's Q8: the merge check ignores one). A date not
-// bound to sha256_text is no exception: the writer sets it to null, so
-// this test fails on it (R1), as TestCommittedVerifiedDatesAreBound does.
+// bound to sha256_text is no exception: the writer sets it to null, so this
+// test fails on it (R1), as TestCommittedVerifiedDatesAreBound does.
 // Needs the repository.
 func TestCommittedSourcesCarryStep3Fields(t *testing.T) {
 	top := repoTop(t)

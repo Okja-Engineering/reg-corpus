@@ -42,9 +42,9 @@
 //     supplement-i/41). document() checks the form with
 //     parse.WellFormed, the one well-formedness check, which Parse also runs
 //     first; storedRoot runs document on the stored raw file for meta set
-//     and a section's --latest (ADR 0018), and anchors.Cited runs
-//     WellFormed on the raw XML meta set reads citations from (WellFormed's
-//     doc says what it checks); document checks the root element itself.
+//     and a section's --latest (ADR 0018), and anchors.Cited runs WellFormed
+//     on the raw XML meta set reads citations from (WellFormed's doc says
+//     what it checks); document checks the root element itself.
 //     WellFormed lives in internal/parse because fetch may import parse but
 //     parse must not import this package, which holds the network client. An
 //     HTTP error, malformed JSON or a bad body is an error naming the URL;
@@ -159,43 +159,42 @@
 //     appendix's), normalized by decision 13 alone, must be the stored raw
 //     XML's, a note on one side only differing (the owner's Q2 and Q6, ADR
 //     0018). The normalized text is the version (F1: A): sha256_raw, fresh
-//     and stored, and, when compareTrees finds no change, the nodes whose
-//     raw text differs
-//     are printed as information only. Then, only if that passes (F4 c),
-//     govinfo: Client.Granule asks govinfo's link service for the section's
-//     2026-edition granule (F2: G1), on govinfo's own origin, through the
-//     same get as eCFR, an error naming the URL that failed; internal/govinfo
-//     reads it (its closed grammar and the layout rule, F3: C1). Its heading
-//     and each paragraph, each side normalized by decision 13 alone, nothing
-//     trimmed, must equal the stored version's, the one derived again, one
-//     for one, never the fresh fetch's (worklist round 2, §1), and joined
-//     and hashed as sha256_text is (anchors.JoinSection), give the stored
-//     sha256_text; what differs is printed by paragraph, aligned (align, a
-//     longest common subsequence) so a split, merged, added or removed
-//     paragraph shows alone. --verify sets only verified_on and
-//     verified_sha256_text: the run's UTC date and the sha256_text it
-//     checked on a match, unless a date bound to sha256_text is there
-//     already (F5: V-a; ADR 0018); null, the hash removed, on a mismatch,
-//     over any date (F4 a), and a *Finding (exit 1 that writes;
-//     F8: E-a). The lock is held from the stored-state check through that
-//     write. Only after it is released is the granule kept under
-//     .cache/govinfo/ by its sha256 (l0.StoreOnce): a cache, not evidence,
-//     which nothing reads back (§2); if it can't be kept, exit 2 after the
-//     verdict is written. Every other refusal or finding writes nothing; a
-//     network, eCFR or govinfo error is exit 2.
+//     and stored, and, when compareTrees finds no change, the nodes whose raw
+//     text differs are printed as information only. Then, only if that passes
+//     (F4 c), govinfo: Client.Granule asks govinfo's link service for the
+//     section's 2026-edition granule (F2: G1), on govinfo's own origin,
+//     through the same get as eCFR, an error naming the URL that failed;
+//     internal/govinfo reads it (its closed grammar and the layout rule, F3:
+//     C1). Its heading and each paragraph, each side normalized by decision
+//     13 alone, nothing trimmed, must equal the stored version's, the one
+//     derived again, one for one, never the fresh fetch's (worklist round 2,
+//     §1), and joined and hashed as sha256_text is (anchors.JoinSection),
+//     give the stored sha256_text; what differs is printed by paragraph,
+//     aligned (align, a longest common subsequence) so a split, merged, added
+//     or removed paragraph shows alone. --verify sets only verified_on and
+//     verified_sha256_text: the run's UTC date and the sha256_text it checked
+//     on a match, unless a date bound to sha256_text is there already (F5:
+//     V-a; ADR 0018); null, the hash removed, on a mismatch, over any date
+//     (F4 a), and a *Finding (exit 1 that writes; F8: E-a). The lock is held
+//     from the stored-state check through that write. Only after it is
+//     released is the granule kept under .cache/govinfo/ by its sha256
+//     (l0.StoreOnce): a cache, not evidence, which nothing reads back (§2);
+//     if it can't be kept, exit 2 after the verdict is written. Every other
+//     refusal or finding writes nothing; a network, eCFR or govinfo error is
+//     exit 2.
 //   - --latest reads each source's meta.yaml, after the stored-state check
 //     and, for a section, the root check (storedRoot, ADR 0018), and its
-//     version list, and writes nothing. eCFR's latest is the list's
-//     own (standOf): one newer than source_version_date is a *Finding, exit
-//     1 (F7: L1, report only; a slice of Supplement I, below); one older
-//     (the list ends before it), or one that removed the source, is one too, by the chief of staff's rulings
-//     (F8; worklist round 1, §5). An entry for the stored date whose
-//     issue_date (Version.IssueDate, read only here) is on or after
-//     retrieved_at's day, a possible reissue, or isn't a YYYY-MM-DD date
-//     (but not "" or null), is printed as information only, a date as a
-//     date and anything else quoted, whatever else --latest finds once it
-//     has read the list (reissueNotes; PR #13's round 6, 1b). R1b's
-//     Supplement I clause is built in plan step 8 (below).
+//     version list, and writes nothing. eCFR's latest is the list's own
+//     (standOf): one newer than source_version_date is a *Finding, exit 1
+//     (F7: L1, report only; a slice of Supplement I, below); one older (the
+//     list ends before it), or one that removed the source, is one too, by
+//     the chief of staff's rulings (F8; worklist round 1, §5). An entry for
+//     the stored date whose issue_date (Version.IssueDate, read only here)
+//     is on or after retrieved_at's day, a possible reissue, or isn't a
+//     YYYY-MM-DD date (but not "" or null), is printed as information only,
+//     a date as a date and anything else quoted, whatever else --latest
+//     finds once it has read the list (reissueNotes; PR #13's round 6, 1b).
+//     R1b's Supplement I clause is built in plan step 8 (below).
 //   - No upstream byte reaches the output unescaped. The guarantee is the
 //     sink (internal/sink; worklist round 3, §1): every line fetch writes,
 //     to stdout or stderr, a say line or an error, goes through the Writer

@@ -23,8 +23,8 @@ import (
 // text differs.
 // It is reported and the command exits 1, as for an *l0.Conflict. It writes
 // nothing, but for a govinfo mismatch, which writes verified_on: null and
-// removes verified_sha256_text (spec "L0 meta.yaml"; ADR 0014, F8: E-a;
-// ADR 0018).
+// removes verified_sha256_text (spec "L0 meta.yaml"; ADR 0014, F8: E-a; ADR
+// 0018).
 type Finding struct{ msg string }
 
 func (e *Finding) Error() string { return e.msg }

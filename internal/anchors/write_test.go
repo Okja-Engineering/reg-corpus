@@ -75,10 +75,10 @@ func get(t *testing.T, root, slash string) (string, bool) {
 // sha256_text, after sha256_raw, and, since that is a new sha256_text, sets
 // the verified_on date it holds to null (the owner's call Q5, 2026-11-28,
 // on the chief of staff's round-2 ruling §1 of PR #11; ADR 0015), removing
-// any verified_sha256_text, and says so, by that rule (Nulled: NewText;
-// ADR 0018); it returns
-// that meta.yaml. A second run changes nothing, and returns the same. The
-// date is the fixture's, whatever the committed meta.yaml holds.
+// any verified_sha256_text, and says so, by that rule (Nulled: NewText; ADR
+// 0018); it returns that meta.yaml. A second run changes nothing, and
+// returns the same. The date is the fixture's, whatever the committed
+// meta.yaml holds.
 func TestWriteDerivesThenChangesNothing(t *testing.T) {
 	root, before := stored(t, dir41, raw41)
 	dated, err := meta.Parse(before)

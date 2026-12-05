@@ -4,16 +4,16 @@ import "fmt"
 
 // Tree is one parsed CFR section: the section's DIV8, with its HEAD and CITA
 // kept as character data (the CITA, for every form, also as Note) and its
-// labeled paragraphs, or for 1024.31 its introductory paragraph,
-// definitions and their labeled paragraphs (plan step 9, ADR 0017), as
-// nodes. Or the slice of Supplement I that holds the official comments on
-// one section (plan step 8, ADR 0016): the appendix's DIV9, sliced from
-// the heading that opens that section's comments to the next that opens
-// the comments on another section of its part or on an appendix, or to the
-// appendix's end (EndsComments; PR #13's rounds 1 and 2, §1), its comment
-// headings, comments and sub-items as nodes, and no Citation (the
-// appendix's one note is outside the slice, so text.md shows none); Note
-// holds that note, for fetch --verify to compare (ADR 0018).
+// labeled paragraphs, or for 1024.31 its introductory paragraph, definitions
+// and their labeled paragraphs (plan step 9, ADR 0017), as nodes. Or the
+// slice of Supplement I that holds the official comments on one section
+// (plan step 8, ADR 0016): the appendix's DIV9, sliced from the heading that
+// opens that section's comments to the next that opens the comments on
+// another section of its part or on an appendix, or to the appendix's end
+// (EndsComments; PR #13's rounds 1 and 2, §1), its comment headings,
+// comments and sub-items as nodes, and no Citation (the appendix's one note
+// is outside the slice, so text.md shows none); Note holds that note, for
+// fetch --verify to compare (ADR 0018).
 type Tree struct {
 	Section string `json:"section"` // the root's N attribute, e.g. "1024.41", or "Supplement I to Part 1024"
 	// Interprets is, for a slice of Supplement I, the section whose
@@ -31,8 +31,8 @@ type Tree struct {
 	// Note is the root's citation note (<CITA>) as ParseAs read it, verbatim:
 	// a section's, which Citation also holds, or for a slice of Supplement I
 	// the whole appendix's one note, which the slice leaves out. nil when the
-	// root holds none. It is not in tree.json, so a tree read back from it has
-	// none: only trees ParseAs built are compared by it (fetch --verify,
+	// root holds none. It is not in tree.json, so a tree read back from it
+	// has none: only trees ParseAs built are compared by it (fetch --verify,
 	// ADR 0018).
 	Note *string `json:"-"`
 }

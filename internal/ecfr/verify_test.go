@@ -227,8 +227,8 @@ func TestVerifyWritesOneLineThenChangesNothing(t *testing.T) {
 const otherText = "2222222222222222222222222222222222222222222222222222222222222222"
 
 // setBinding sets verified_on to v (nil: absent) and verified_sha256_text to
-// h ("": absent) in source id's meta.yaml in root, whatever the pairing
-// (ADR 0018's states S1 to S7), and returns that meta.yaml.
+// h ("": absent) in source id's meta.yaml in root, whatever the pairing (ADR
+// 0018's states S1 to S7), and returns that meta.yaml.
 func setBinding(t *testing.T, root, id string, v *meta.NullDate, h meta.SHA256) string {
 	t.Helper()
 	m, err := meta.Parse([]byte(readFile(t, root, metaPath(id))))
@@ -571,8 +571,8 @@ func TestVerifyEcfrMismatchesWriteNothing(t *testing.T) {
 }
 
 // unbound is meta.yaml b, whose verified_on line is date and which binds it
-// by verified_sha256_text, with verified_on null and no verified_sha256_text:
-// what a govinfo mismatch writes (ADR 0018).
+// by verified_sha256_text, with verified_on null and no
+// verified_sha256_text: what a govinfo mismatch writes (ADR 0018).
 func unbound(t *testing.T, b, date string) string {
 	t.Helper()
 	i := strings.Index(b, "verified_sha256_text: ")
@@ -584,9 +584,9 @@ func unbound(t *testing.T, b, date string) string {
 
 // TestVerifyGovinfoMismatchWritesNull: a granule whose normalized text
 // differs by one word writes verified_on: null over an earlier date, bound
-// to sha256_text, and removes verified_sha256_text (ADR 0018), prints
-// each differing paragraph, and exits 1 (F4 a, b; F8: E-a); a re-run that
-// still differs leaves null as it is.
+// to sha256_text, and removes verified_sha256_text (ADR 0018), prints each
+// differing paragraph, and exits 1 (F4 a, b; F8: E-a); a re-run that still
+// differs leaves null as it is.
 func TestVerifyGovinfoMismatchWritesNull(t *testing.T) {
 	f, c := verifyFake(t)
 	g := strings.Replace(string(repoFile(t, granule41)), "application 45 days or more", "application 46 days or more", 1)
@@ -863,8 +863,8 @@ func TestVerifyMatchesTheCiteOnlyGranules(t *testing.T) {
 // TestVerifyGovinfoMismatchWritesNullForTheCiteOnlySections (plan step 9):
 // a granule of 1024.30 or 1024.31 whose normalized text differs by one
 // word writes verified_on: null over an earlier date, bound to sha256_text,
-// removing verified_sha256_text (ADR 0018), and exits 1, naming
-// the differing paragraph (F4 a, b).
+// removing verified_sha256_text (ADR 0018), and exits 1, naming the
+// differing paragraph (F4 a, b).
 func TestVerifyGovinfoMismatchWritesNullForTheCiteOnlySections(t *testing.T) {
 	for _, tc := range []struct {
 		id, old, new, differs string

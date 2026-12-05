@@ -23,8 +23,8 @@
 // body before storing it and on the stored raw file meta set or a section's
 // --latest reads (ADR 0018), anchors.Cited on the raw XML meta set reads
 // citations from, and internal/govinfo on each granule it reads, so they
-// refuse the same malformed XML and can't drift apart. What it refuses
-// fails as Malformed with its message: XML that is not well-formed, an XML
+// refuse the same malformed XML and can't drift apart. What it refuses fails
+// as Malformed with its message: XML that is not well-formed, an XML
 // declaration that breaks its grammar, a duplicate attribute on any element
 // (the root's too), text or a second element outside the root, and a
 // declaration such as <!DOCTYPE>; such text, declaration or PI is named as
@@ -32,11 +32,11 @@
 // here because fetch may import parse but parse must not import internal/ecfr,
 // which holds the network client, and a package of its own isn't needed for
 // one function. The root element is left to the caller: fetch checks it is the
-// source's, of every body and, for meta set and a section's --latest, of
-// the stored raw file (ADR 0018), Parse that it is a <DIV8
-// TYPE="SECTION"> with an N (ParseAs, in the definitions form a <DIV8
-// TYPE="SECTION"> too, and in the comments form, given a section to
-// interpret, a <DIV9 TYPE="APPENDIX">, below).
+// source's, of every body and, for meta set and a section's --latest, of the
+// stored raw file (ADR 0018), Parse that it is a <DIV8 TYPE="SECTION"> with
+// an N (ParseAs, in the definitions form a <DIV8 TYPE="SECTION"> too, and in
+// the comments form, given a section to interpret, a <DIV9 TYPE="APPENDIX">,
+// below).
 //
 // Parse reads in three passes and reports one failure, from the first pass
 // that fails: the XML's form, WellFormed's and then the rules above, each the

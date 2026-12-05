@@ -135,14 +135,14 @@ func missf(kind error, format string, a ...any) error {
 //     section just made (anchors.CheckStoredOn). So a paragraph the
 //     section holds fails when its comments source refuses, and one it
 //     doesn't hold fails without reading that source.
-//   - Last, after every check above, so each keeps the order and words
-//     it had before ADR 0018 (the architect's "Where text checks", which for
-//     a comment is the owner's Q9): the verified_on of the source's
-//     meta.yaml, then, for a paragraph with Comments, theirs. A date not
-//     bound to sha256_text (meta.Binding) is a *l0.Conflict (bound; ADR
-//     0018, the owner's Q5). A comment checks only its own source's date,
-//     the meta.yaml it prints (the owner's Q9); a verified_sha256_text
-//     beside no date passes (the owner's Q8).
+//   - Last, after every check above, so each keeps the order and words it
+//     had before ADR 0018 (the architect's "Where text checks", which for a
+//     comment is the owner's Q9): the verified_on of the source's meta.yaml,
+//     then, for a paragraph with Comments, theirs. A date not bound to
+//     sha256_text (meta.Binding) is a *l0.Conflict (bound; ADR 0018, the
+//     owner's Q5). A comment checks only its own source's date, the
+//     meta.yaml it prints (the owner's Q9); a verified_sha256_text beside no
+//     date passes (the owner's Q8).
 func (c Corpus) Anchor(id string) (*Anchor, error) {
 	if err := l0.CorpusRoot(c.Root, c.Dir, "regcorpus"); err != nil {
 		return nil, err

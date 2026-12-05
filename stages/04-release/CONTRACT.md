@@ -32,9 +32,8 @@ govinfo, which the cloud workspace can't reach); each must exit 0:
    decision 16).
 2. `regcorpus fetch --verify` (R1; spec decision 14). Exit 0 means each
    stored source's normalized text still matches a fresh fetch and the
-   govinfo 2026 edition, its citation note, normalized, is the fresh
-   fetch's, and its `verified_on` is set and bound to its `sha256_text`
-   (ADR 0018).
+   govinfo 2026 edition, its citation note, normalized, is the fresh fetch's,
+   and its `verified_on` is set and bound to its `sha256_text` (ADR 0018).
 3. `regcorpus check --corpus --complete` (R5, C6; plan step 13). Exit 0 means
    the per-commit C6 rules pass, including ID continuity (every ID in the
    previous release still exists, active or superseded or withdrawn), every

@@ -29,8 +29,8 @@
 //     version_effective_date and version_fr_citations (plan step 3,
 //     `regcorpus meta set`), sha256_text (plan step 5, `regcorpus parse`,
 //     internal/anchors), verified_on (plan step 6, `fetch --verify`) and
-//     verified_sha256_text (`fetch --verify`, ADR 0018), the sha256_text
-//     the match that set verified_on checked, the last field.
+//     verified_sha256_text (`fetch --verify`, ADR 0018), the sha256_text the
+//     match that set verified_on checked, the last field.
 //   - Dated, Verified, Binding and Unbind read and clear that binding:
 //     Verified is a verified_on date bound to sha256_text (the hash equal
 //     to it); Binding is an error for a date not so bound and nil for any
