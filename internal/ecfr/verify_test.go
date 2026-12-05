@@ -1074,6 +1074,12 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		// Round 7, T4: the issue_dates --latest prints, whatever else it
 		// finds (round 6, 1b).
 		"An entry for the stored date whose issue_date is on or after retrieved_at's day, a possible reissue, or isn't a date (but not \"\" or null), is printed as information and doesn't change the exit code, whatever else --latest finds: --verify compares its text",
+		// ADR 0018: the binding, the note and the root.
+		"the govinfo 2026 edition, and set verified_on with verified_sha256_text (R1)",
+		"Its citation note (<CITA>; for supplement-i/41 the whole appendix's), normalized by decision 13 alone, a final line break included, must be the stored raw XML's; a note on one side only differs.",
+		`writes only verified_on and verified_sha256_text in meta.yaml (through internal/l0), keeping every other field. On a match it sets the run's UTC date and verified_sha256_text, the sha256_text it checked, unless verified_on is a date bound to sha256_text already (verified_sha256_text equal to it), which stays, so a re-run that still matches changes nothing ("unchanged"); a date not so bound is replaced (ADR 0018). On a govinfo mismatch it prints what differs, each paragraph normalized, writes verified_on: null over any date and removes verified_sha256_text.`,
+		"--latest (plan step 6, ADR 0014) reads each section's meta.yaml, checked as above, checks that a section's raw XML is one well-formed document with the section's root element, TYPE and N, as fetch checks a body before storing it (ADR 0018), and reads eCFR's version list",
+		"Exit 0: ok; with --verify, matched, verified_on set with verified_sha256_text, or kept while bound;",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("fetch -h lacks %q", want)
@@ -1090,7 +1096,9 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		"With --verify, also a refusal or a finding, with nothing written: step 1 refuses;",
 		// PR #13's round 6, C-R3 and C-A11: --latest's refusal of
 		// supplement-i/41's stored files, and its findings.
-		"With --latest, also: for supplement-i/41, --verify's step 1 refuses; eCFR's latest version is newer than the stored one (for supplement-i/41, when it removed nothing, only if it is dated after the date eCFR is up to date as of, its fetched XML doesn't build, or its comments on 1024.41 have another sha256_text), older (eCFR no longer lists the stored version as latest), or removed the section",
+		"its tree or sha256_text differs, or its citation note differs.",
+		// ADR 0018: a section's raw root.
+		"With --latest, also: for a section, a stored raw file that isn't well-formed or whose root element isn't the section's; for supplement-i/41, --verify's step 1 refuses; eCFR's latest version is newer than the stored one (for supplement-i/41, when it removed nothing, only if it is dated after the date eCFR is up to date as of, its fetched XML doesn't build, or its comments on 1024.41 have another sha256_text), older (eCFR no longer lists the stored version as latest), or removed the section",
 	} {
 		if !strings.Contains(exit1, want) {
 			t.Errorf("fetch -h's Exit 1 list lacks %q: %q", want, exit1)

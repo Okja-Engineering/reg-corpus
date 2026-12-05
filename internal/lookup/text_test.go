@@ -845,7 +845,11 @@ func TestTextHelp(t *testing.T) {
 			// PR #14's owner-approved help (items 2b and 6), pinned so the
 			// wording before PR #14 fails.
 			"Before printing it checks the source as fetch --verify checks it, deriving it again from its raw XML",
-			"or a stored file refuses: the check above refuses (a stored file that isn't what parse derives says to run regcorpus parse"} {
+			"or a stored file refuses: the check above refuses (a stored file that isn't what parse derives says to run regcorpus parse",
+			// ADR 0018: the binding.
+			"and verified_on and verified_sha256_text, which fetch --verify writes together and only it vouches for (a date, or null) by comparing govinfo's text, once text has checked that a verified_on date is bound to sha256_text, verified_sha256_text being equal to it (ADR 0018). A verified_sha256_text beside no date is printed as stored; the next write of meta.yaml removes it.",
+			"so a paragraph of 1024.41 prints nothing while either refuses or holds a verified_on date not bound to its sha256_text; a comment checks only supplement-i/41's date.",
+			"or from a directory on the way; or the meta.yaml it would print, or for a paragraph of 1024.41 supplement-i/41's, holds a verified_on date not bound to its sha256_text (run regcorpus fetch --verify to renew it, or regcorpus parse to clear it). Exit 2:"} {
 			if !strings.Contains(flat, want) {
 				t.Errorf("%s: usage lacks %q", h, want)
 			}
