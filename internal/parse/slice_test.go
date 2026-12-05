@@ -184,7 +184,7 @@ func TestSliceFixturesFail(t *testing.T) {
 			line, column := at(t, data, c.marker)
 			tree, err := parseSupp(t, data)
 			if err == nil {
-				t.Fatalf("ParseOn succeeded with %d headings, want a %s error at %d:%d", len(tree.Children), c.reason, line, column)
+				t.Fatalf("ParseAs succeeded with %d headings, want a %s error at %d:%d", len(tree.Children), c.reason, line, column)
 			}
 			var pe *parse.Error
 			if !errors.As(err, &pe) {

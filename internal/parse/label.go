@@ -10,16 +10,19 @@ import (
 )
 
 // lead is one label of a paragraph's lead, with its heading and own text;
-// or, in a slice of Supplement I, a comment heading: a whole <P> naming
-// one paragraph of the section the comments interpret.
+// or a whole <P> placed at the top level as itself (top): in a slice of
+// Supplement I, a comment heading naming one paragraph of the section the
+// comments interpret; in a definitions section, a definition or the
+// introductory paragraph.
 type lead struct {
 	label   label
 	para    int  // the <P> it is in, from 1, among a section's or a slice's
 	chained bool // it follows another label of the same lead
 	heading string
-	text    string   // own text: from its label up to the next lead label or the end of the <P>; a comment heading's, the whole <P>
-	head    bool     // a comment heading; label is its label as written, e.g. "41(b)(2)(i)"
-	path    []string // the paragraph a comment heading names, e.g. ["b", "2", "i"]
+	text    string   // own text: from its label up to the next lead label or the end of the <P>; a top-level <P>'s, the whole <P>
+	top     bool     // a comment heading, a definition or the introductory paragraph, of kind kind
+	kind    Kind     // Heading, Definition or Intro, when top
+	path    []string // the paragraph a comment heading names, e.g. ["b", "2", "i"]; a definition's slug, e.g. ["day"]
 }
 
 // label is a label as the text shows it, with its readings: "(" token ")",
@@ -42,12 +45,23 @@ type reading struct {
 // start, then whatever follow decides comes after each label and heading.
 // In a slice of Supplement I a paragraph is a comment heading, told by its
 // text (headingLead), or a lead whose labels are a comment's "1." and a
-// sub-item's "i." (commentAt; the chief of staff's F9).
+// sub-item's "i." (commentAt; the chief of staff's F9). In a definitions
+// section (plan step 9, ADR 0017) the first paragraph is the introductory
+// paragraph, whatever its shape (introLead; the owner's Q1). Any other is
+// read for a label first, as in every section: one that starts with a
+// label is a lead, and one that starts with "(", italic or not, is one or
+// fails as Unplaceable (the chief of staff's M-A, and the ruling on PR
+// #16's code review, round 1). An unlabeled paragraph that opens with an
+// <I> is a definition (termLead). Any other paragraph fails as Unlabeled.
 func (p *parser) leads(pa *para, n int) ([]lead, error) {
 	if p.appendix() {
 		if ld, ok, err := p.headingLead(pa, n); ok || err != nil {
 			return []lead{ld}, err
 		}
+	}
+	if p.definitions() && n == 1 {
+		ld, err := p.introLead(pa, n)
+		return []lead{ld}, err
 	}
 	l, ok, err := p.tokenAt(pa, 0)
 	switch {
@@ -57,6 +71,11 @@ func (p *parser) leads(pa *para, n int) ([]lead, error) {
 		return nil, p.fail(pa.offset(0), Unlabeled, "", "the paragraph does not start with a comment heading, a comment number (\"1.\") or a sub-item number (\"i.\")")
 	case !ok && strings.HasPrefix(pa.text, "("):
 		return nil, p.broken(pa, 0)
+	case !ok && p.definitions() && len(pa.opens) > 0 && pa.opens[0].at == 0:
+		ld, err := p.termLead(pa, n)
+		return []lead{ld}, err
+	case !ok && p.definitions():
+		return nil, p.fail(pa.offset(0), Unlabeled, "", "the paragraph does not start with a label or a term in one <I>; only the first paragraph is introductory")
 	case !ok:
 		return nil, p.fail(pa.offset(0), Unlabeled, "", "the paragraph does not start with a label")
 	}
@@ -333,7 +352,119 @@ func (p *parser) headingLead(pa *para, n int) (lead, bool, error) {
 	if q := strings.IndexByte(s[pos:], '('); q >= 0 {
 		return lead{}, true, p.fail(pa.offset(pos+q), Unplaceable, l.text, "a comment heading names one paragraph: a second label, a range or a parenthesis after its label is not read")
 	}
-	return lead{label: l, para: n, text: s, head: true, path: path}, true, nil
+	return lead{label: l, para: n, text: s, top: true, kind: Heading, path: path}, true, nil
+}
+
+// The wordings that follow a definition's term, past one space (the
+// owner's F4).
+var wordings = []string{"means ", "has the meaning "}
+
+// introDetail is the detail of a first paragraph of a definitions section
+// that isn't its introductory paragraph.
+const introDetail = `the first paragraph of a definitions section is its introductory paragraph: no <I>, starting "For purposes of " and ending ":"`
+
+// introLead reads the first paragraph of a definitions section, which must
+// be its introductory paragraph, whatever its shape (the owner's F4 and
+// Q1), checked in this order, the first failure winning: it starts "For
+// purposes of " (else Unlabeled at its first character, or its <P> tag if
+// it is empty), it holds no <I> (else Malformed at the first <I>'s start
+// tag), and its last character is ":" (else Unlabeled at that character's
+// first byte, a character reference at its "&"). It is a top-level node of
+// kind Intro, with an empty path, no heading and its whole <P> as own text:
+// no anchor (the owner's F3).
+func (p *parser) introLead(pa *para, n int) (lead, error) {
+	s := pa.text
+	if !strings.HasPrefix(s, "For purposes of ") {
+		return lead{}, p.fail(pa.offset(0), Unlabeled, "", introDetail)
+	}
+	if len(pa.opens) > 0 {
+		return lead{}, p.fail(pa.opens[0].offset, Malformed, "", "an introductory paragraph has no <I>")
+	}
+	if r, size := utf8.DecodeLastRuneInString(s); r != ':' {
+		return lead{}, p.fail(pa.offset(len(s)-size), Unlabeled, "", introDetail)
+	}
+	return lead{para: n, text: s, top: true, kind: Intro, path: []string{}}, nil
+}
+
+// termLead reads a paragraph of a definitions section, not its first, that
+// opens with an <I> and with no label or "(" (leads): a definition (the
+// owner's F1 and F4). Its term is the italic run the <I> opens,
+// text[:end]; the checks run in this order, the first failure winning, D3
+// and D4 together, byte by byte:
+//
+//	D1 the term is one <I>: no other starts inside it or right after it
+//	   (Malformed, at that <I>'s start tag);
+//	D2 text follows the term outside its <I> (Unrecognized, at the <P> tag);
+//	D3 the term holds only ASCII letters and spaces (Unrecognized, at the
+//	   first other byte);
+//	D4 no space in it is its first byte, follows another or is its last
+//	   (Unrecognized, at that space);
+//	D5 no word of it is "or" or "interp", in any case (Unrecognized, at
+//	   that word's first byte);
+//	D6 exactly one space, U+0020, follows the term (Unrecognized, at the
+//	   byte after the term if it isn't one, else at the second space);
+//	D7 "means " or "has the meaning " follows that space (Unrecognized,
+//	   at the byte after the space, or at the <P> tag if none follows it);
+//	D8 none of that wording is italic (Malformed, at the start tag of the
+//	   <I> that opens inside it);
+//	D9 no earlier definition has its slug (Repeated, at its first
+//	   character).
+//
+// Its slug is the term in lowercase, a hyphen for each space. It is a
+// top-level node of kind Definition, with the path [slug], the term as
+// written as its heading, and its whole <P> as own text. No label is read
+// in it: the term and wording end its lead (decision 12), and a later <I>
+// is running text.
+func (p *parser) termLead(pa *para, n int) (lead, error) {
+	s := pa.text
+	end := 0
+	for end < len(s) && pa.italic[end] {
+		end++
+	}
+	if o := pa.opened(0, end+1); o != nil {
+		return lead{}, p.fail(o.offset, Malformed, "", "a term is one <I> element")
+	}
+	wording := `a term is followed by one space and "means " or "has the meaning "`
+	if end == len(s) {
+		return lead{}, p.fail(pa.offset(end), Unrecognized, "", wording)
+	}
+	term := s[:end]
+	for i := range len(term) {
+		c := term[i]
+		letter := c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+		if !letter && (c != ' ' || i == 0 || term[i-1] == ' ' || i == end-1) {
+			return lead{}, p.fail(pa.offset(i), Unrecognized, "", "a term holds only ASCII letters and single spaces")
+		}
+	}
+	slug := strings.ReplaceAll(strings.ToLower(term), " ", "-")
+	at := 0
+	for _, w := range strings.Split(slug, "-") {
+		switch w {
+		case "or":
+			return lead{}, p.fail(pa.offset(at), Unrecognized, "", `a term holding the word "or" may be two terms`)
+		case Interp:
+			return lead{}, p.fail(pa.offset(at), Unrecognized, "", `a term holding the word "interp" would read as a comment's ID`)
+		}
+		at += len(w) + 1
+	}
+	switch {
+	case s[end] != ' ':
+		return lead{}, p.fail(pa.offset(end), Unrecognized, "", "one space, outside its <I>, follows a term")
+	case end+1 < len(s) && s[end+1] == ' ':
+		return lead{}, p.fail(pa.offset(end+1), Unrecognized, "", "one space, outside its <I>, follows a term")
+	}
+	i := slices.IndexFunc(wordings, func(w string) bool { return strings.HasPrefix(s[end+1:], w) })
+	if i < 0 {
+		return lead{}, p.fail(pa.offset(end+1), Unrecognized, "", wording)
+	}
+	if o := pa.opened(end, end+1+len(wordings[i])); o != nil {
+		return lead{}, p.fail(o.offset, Malformed, "", "the words after a term are not in <I>")
+	}
+	if k, ok := p.terms[slug]; ok {
+		return lead{}, p.fail(pa.offset(0), Repeated, "", fmt.Sprintf("its slug, %q, is the term's in paragraph %d", slug, k))
+	}
+	p.terms[slug] = n
+	return lead{para: n, heading: term, text: s, top: true, kind: Definition, path: []string{slug}}, nil
 }
 
 // oneElement fails at the first <I> start tag inside the italic text from
@@ -561,11 +692,14 @@ func value(k Kind, v int) string {
 }
 
 // The numbering schemes, each a list of kinds by depth: a section's
-// labels, and the comments under one comment heading of Supplement I
-// (comments "1.", then sub-items "i."; spec R1a, the chief of staff's F6).
+// labels, the comments under one comment heading of Supplement I
+// (comments "1.", then sub-items "i."; spec R1a, the chief of staff's F6),
+// and the labels under one definition of a definitions section, the
+// regulation's levels below the letter (the chief of staff's C4, ADR 0017).
 var (
 	regulation = []Kind{Letter, Number, Roman, Capital, Italic}
 	commentary = []Kind{Comment, SubItem}
+	definition = []Kind{Number, Roman, Capital, Italic}
 )
 
 // levels is the open levels of one numbering scheme: at[d] is the value of
@@ -573,7 +707,9 @@ var (
 // at depth d is a child of the open level d-1 and a sibling of the open
 // level d, which closes the levels below it. The open levels are the
 // tree's last node at each depth, below under: nothing for a section, the
-// comment heading the comments are under for Supplement I ("41(b)(2)(i)").
+// comment heading the comments are under for Supplement I ("41(b)(2)(i)"),
+// and the definition's term, quoted, in a definitions section
+// ("\"Successor in interest\"").
 type levels struct {
 	scheme []Kind
 	at     []int
@@ -585,7 +721,8 @@ func (v levels) depth(k Kind) int { return slices.Index(v.scheme, k) }
 
 // path writes the open levels as they are cited: "(b)(2)(i)" for a
 // section, "41(b)(2)(ii)-2.iii" for comments, as Supplement I cites a
-// sub-item ("comment 41(b)(1)-4.iii").
+// sub-item ("comment 41(b)(1)-4.iii"), and "\"Successor in interest\"(1)"
+// under a definition.
 func (v levels) path() string {
 	var b strings.Builder
 	b.WriteString(v.under)
@@ -650,21 +787,26 @@ func (v levels) with(r reading) levels {
 	return levels{v.scheme, append(slices.Clone(v.at[:v.depth(r.kind)]), r.value), v.under}
 }
 
-// place puts each lead's label in the tree, in document order. In a slice
-// of Supplement I a comment heading opens a new top-level node and new
-// levels of the commentary scheme under it (placeHeading), and a comment
-// before the first heading has none to go under: it fails as Unplaceable
-// (the spec gives it no ID; the chief of staff's F7).
+// place puts each lead's label in the tree, in document order. A top-level
+// <P> is placed as itself (placeTop). In a slice of Supplement I a comment
+// heading, and in a definitions section a definition, opens new levels of
+// its scheme under it, and a label before the first has none to go under:
+// it fails as Unplaceable (the spec gives a comment there no ID, the chief
+// of staff's F7; a label there is under no term, ADR 0017). A node's path
+// is the prefix of the node it is under, then the open levels' values.
 func (p *parser) place(leads []lead) error {
 	for i, ld := range leads {
-		if ld.head {
-			if err := p.placeHeading(ld); err != nil {
+		if ld.top {
+			if err := p.placeTop(ld); err != nil {
 				return err
 			}
 			continue
 		}
-		if p.appendix() && p.current == nil {
+		switch {
+		case p.appendix() && p.current == nil:
 			return p.fail(ld.label.offset, Unplaceable, ld.label.text, "a comment before the first comment heading of the comments on "+p.on.Section+" is on no paragraph")
+		case p.definitions() && p.current == nil:
+			return p.fail(ld.label.offset, Unplaceable, ld.label.text, "a label before the first definition is under no term")
 		}
 		r, err := p.choose(leads, i)
 		if err != nil {
@@ -674,10 +816,9 @@ func (p *parser) place(leads []lead) error {
 			return p.fail(ld.label.offset, reason, ld.label.text, why)
 		}
 		p.open = p.open.with(r)
-		n := &Node{Kind: r.kind, Para: ld.para, Heading: ld.heading, Text: ld.text}
+		n := &Node{Path: slices.Clone(p.prefix), Kind: r.kind, Para: ld.para, Heading: ld.heading, Text: ld.text}
 		siblings := &p.tree.Children
 		if p.current != nil {
-			n.Path = append(slices.Clone(p.current.Path), Interp)
 			siblings = &p.current.Children
 		}
 		for d, val := range p.open.at {
@@ -692,29 +833,43 @@ func (p *parser) place(leads []lead) error {
 	return nil
 }
 
-// placeHeading places a comment heading (the chief of staff's F7 and F8):
-// it must name a node of the section the comments interpret, the tree
-// ParseOn was given, and come after the last heading in that tree's
-// document order; else it fails as Unplaceable (no such node), Repeated
-// (the last heading's) or OutOfOrder (one before it). Any node may have
-// no heading: a sibling, a subtree or an ancestor of one that has. It is
-// a top-level node of kind Heading, with the path of the node it names
-// and the comments under it as its children.
-func (p *parser) placeHeading(ld lead) error {
-	sec := p.on.Section
-	at, ok := p.order[strings.Join(ld.path, "-")]
-	switch {
-	case !ok:
-		return p.fail(ld.label.offset, Unplaceable, ld.label.text, "it names no paragraph of "+sec+"'s stored tree")
-	case at == p.last:
-		return p.fail(ld.label.offset, Repeated, ld.label.text, "it repeats the heading before it, on the same paragraph of "+sec)
-	case at < p.last:
-		return p.fail(ld.label.offset, OutOfOrder, ld.label.text, "it names a paragraph of "+sec+" before the one the heading before it names")
+// placeTop places a top-level <P> as a node of its own kind (ld.kind),
+// with its path, heading and whole <P> as own text. The introductory
+// paragraph of a definitions section, path [], has nothing under it. A
+// definition, path [slug], opens the definition scheme's levels under its
+// term. A comment heading (the chief of staff's F7 and F8) must name a
+// node of the section the comments interpret, the tree ParseAs was given,
+// and come after the last heading in that tree's document order; else it
+// fails as Unplaceable (no such node), Repeated (the last heading's) or
+// OutOfOrder (one before it). Any node may have no heading: a sibling, a
+// subtree or an ancestor of one that has. A heading's path is the node's
+// it names, and it opens the commentary scheme's levels, its comments'
+// paths being that path and Interp, then their numbers.
+func (p *parser) placeTop(ld lead) error {
+	switch ld.kind {
+	case Definition:
+		p.prefix = slices.Clone(ld.path)
+		p.open = levels{scheme: definition, under: strconv.Quote(ld.heading)}
+	case Heading:
+		sec := p.on.Section
+		at, ok := p.order[strings.Join(ld.path, "-")]
+		switch {
+		case !ok:
+			return p.fail(ld.label.offset, Unplaceable, ld.label.text, "it names no paragraph of "+sec+"'s stored tree")
+		case at == p.last:
+			return p.fail(ld.label.offset, Repeated, ld.label.text, "it repeats the heading before it, on the same paragraph of "+sec)
+		case at < p.last:
+			return p.fail(ld.label.offset, OutOfOrder, ld.label.text, "it names a paragraph of "+sec+" before the one the heading before it names")
+		}
+		p.last = at
+		p.prefix = append(slices.Clone(ld.path), Interp)
+		p.open = levels{scheme: commentary, under: ld.label.text}
 	}
-	p.last = at
-	p.current = &Node{Path: ld.path, Kind: Heading, Para: ld.para, Text: ld.text}
-	p.tree.Children = append(p.tree.Children, p.current)
-	p.open = levels{scheme: commentary, under: ld.label.text}
+	n := &Node{Path: ld.path, Kind: ld.kind, Para: ld.para, Heading: ld.heading, Text: ld.text}
+	p.tree.Children = append(p.tree.Children, n)
+	if ld.kind != Intro {
+		p.current = n
+	}
 	return nil
 }
 

@@ -11,24 +11,34 @@ import (
 
 // ID is the anchor ID of the node at path in section (spec "Definitions"):
 // the section with each "." made "-", then each part of path after a "-":
-// the label values, and for a Supplement I comment "interp" before its
-// number. ID("1024.41", ["b", "2", "i", "B"]) is "1024-41-b-2-i-B"; an
-// italic label is its number, so (c)(2)(v)(A)(1) is "1024-41-c-2-v-A-1".
+// the label values, for a Supplement I comment "interp" before its
+// number, and for a definition of 1024.31 its slug, the term in lowercase
+// with a hyphen for each space, before any label values (ADR 0017).
+// ID("1024.41", ["b", "2", "i", "B"]) is "1024-41-b-2-i-B"; an italic label
+// is its number, so (c)(2)(v)(A)(1) is "1024-41-c-2-v-A-1";
+// ID("1024.31", ["successor-in-interest", "1"]) is
+// "1024-31-successor-in-interest-1".
 func ID(section string, path []string) string {
 	return strings.Join(append([]string{strings.ReplaceAll(section, ".", "-")}, path...), "-")
 }
 
-// Name is how a message names n, a node of t: its anchor ID, under the
-// section t's anchors are under (parse.Tree.AnchorSection), so a comment of
-// Supplement I is 1024-41-b-2-i-interp-1; a comment heading, no anchor of
-// its own (the owner's F5), is "the heading on" the ID of the paragraph it
+// Name is how a message names n, a node of t: an anchor (parse.Kind.Anchor)
+// by its anchor ID, under the section t's anchors are under
+// (parse.Tree.AnchorSection), so a comment of Supplement I is
+// 1024-41-b-2-i-interp-1. A node that is no anchor is named by its kind:
+// 1024.31's introductory paragraph (the owner's F3) is "the introductory
+// paragraph of" its section (the chief of staff's Q5), and a comment
+// heading (the owner's F5) "the heading on" the ID of the paragraph it
 // names.
 func Name(t *parse.Tree, n *parse.Node) string {
 	id := ID(t.AnchorSection(), n.Path)
-	if n.Kind == parse.Heading {
-		return "the heading on " + id
+	switch {
+	case n.Kind.Anchor():
+		return id
+	case n.Kind == parse.Intro:
+		return "the introductory paragraph of " + t.Section
 	}
-	return id
+	return "the heading on " + id
 }
 
 // headingName is how a message names t's Heading: a section's HEAD
@@ -63,11 +73,12 @@ func headingName(t *parse.Tree) string {
 // normalized own text get the same verdict. Nothing else is taken away: two dashes after a
 // heading leave one, a space after a label with no heading is text, and
 // text that NFC joins with the heading's last character (a combining mark)
-// is text. An error means n has no label path or is a comment heading,
-// which is no anchor, or
-// n's own text does not start with its label, and one space and its
-// heading if it has one, as every other node the parser makes does, or
-// that text or its heading is not valid UTF-8.
+// is text. A definition of 1024.31 has no label and no space before its
+// heading, which is its term, so the term and the one space or dash after
+// it are taken away (ADR 0017). An error means n has no label path or is
+// no anchor (a comment heading, or 1024.31's introductory paragraph), or
+// n's own text does not start with its lead (lead), as every other node
+// the parser makes does, or that text or its heading is not valid UTF-8.
 func Operative(n *parse.Node) (bool, error) {
 	l, err := lead(n)
 	if err != nil {
@@ -99,15 +110,19 @@ func Operative(n *parse.Node) (bool, error) {
 // lead is the start of n's own text, verbatim, that the operative test
 // takes away before the separator: its label ("(b)", or a Supplement I
 // comment's "1." or sub-item's "i.": parse.Kind.Label) and, if n has a
-// heading, one space and the heading. An error means n has no label path,
-// n's own text doesn't start so, or n is a comment heading, which is no
-// anchor (the owner's F5).
+// heading, one space and the heading; for a definition, which has no
+// label, its heading, the term, alone (ADR 0017). An error means n has no
+// label path, n's own text doesn't start so, a definition has no term, or
+// n is no anchor (parse.Kind.Anchor): a comment heading (the owner's F5)
+// or 1024.31's introductory paragraph (the owner's F3).
 func lead(n *parse.Node) (string, error) {
-	if len(n.Path) == 0 {
+	switch {
+	case !n.Kind.Anchor():
+		return "", fmt.Errorf("anchors: a node of kind %s, path %q, own text %q, is not an anchor: it is neither operative nor not", n.Kind, n.Path, n.Text)
+	case len(n.Path) == 0:
 		return "", fmt.Errorf("anchors: a node with no label path, own text %q", n.Text)
-	}
-	if n.Kind == parse.Heading {
-		return "", fmt.Errorf("anchors: node %s is a comment heading, not an anchor: it is neither operative nor not", strings.Join(n.Path, "-"))
+	case n.Kind == parse.Definition && n.Heading == "":
+		return "", fmt.Errorf("anchors: node %s is a definition with no term", strings.Join(n.Path, "-"))
 	}
 	label := n.Kind.Label(n.Path[len(n.Path)-1])
 	if !strings.HasPrefix(n.Text, label) {
@@ -115,6 +130,12 @@ func lead(n *parse.Node) (string, error) {
 	}
 	if n.Heading == "" {
 		return label, nil
+	}
+	if label == "" { // a definition
+		if !strings.HasPrefix(n.Text, n.Heading) {
+			return "", fmt.Errorf("anchors: node %s: own text %q does not start with its term %q", strings.Join(n.Path, "-"), n.Text, n.Heading)
+		}
+		return n.Heading, nil
 	}
 	if !strings.HasPrefix(n.Text, label+" "+n.Heading) {
 		return "", fmt.Errorf("anchors: node %s: own text %q does not hold its heading %q one space after its label", strings.Join(n.Path, "-"), n.Text, n.Heading)

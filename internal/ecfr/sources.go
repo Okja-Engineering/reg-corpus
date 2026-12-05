@@ -62,7 +62,8 @@ const (
 
 // Source is one L0 source fetched from eCFR: among other things, the name `regcorpus fetch` takes,
 // where it is stored, how eCFR selects it, the tier and role its meta.yaml
-// records and, for a slice of Supplement I, the section it interprets.
+// records, the form its raw XML is read in and, for a slice of Supplement I,
+// the section it interprets.
 type Source struct {
 	Name       string // the command-line name, e.g. "1024.41"
 	Dir        string // slash path under sources/ecfr/title-12/
@@ -71,11 +72,11 @@ type Source struct {
 	Role       meta.Role
 	Kind       Kind
 	Identifier string // eCFR's identifier for Kind, e.g. "1024.41"
-	// Goldens is the plan step that adds the source's parser goldens, empty
-	// once they are in. Until then `regcorpus parse` refuses the source and
-	// writes none of its derived files (stage 01: until a source's goldens
-	// exist, make test says nothing about R1a for it; ADR 0013).
-	Goldens string
+	// Form is how internal/anchors reads the source's raw XML: a section of
+	// labeled paragraphs (the zero value), 1024.31's definitions, or a
+	// slice of Supplement I's comments. The table gives it, never the XML
+	// (ADR 0017), and stored passes it on.
+	Form l0.Form
 	// Interprets is, for a slice of Supplement I, the section whose official
 	// comments it keeps, e.g. "1024.41": its comment headings resolve against
 	// that section's stored tree (the chief of staff's F8), and its anchor
@@ -91,31 +92,34 @@ type Source struct {
 // whose 41() slice is kept (plan step 8; ADR 0016, the chief of staff's F13):
 // named for its directory, supplement-i/41, as each section is.
 var sources = []Source{
-	section("1024.41", meta.RoleInventoried, ""),
+	section("1024.41", meta.RoleInventoried, l0.FormLabeled),
 	{
 		Name: "supplement-i/41", Dir: "supplement-i/41", CFR: "12 CFR Part 1024, Supplement I, Section 1024.41",
 		Tier: meta.TierRegulatorInterpretation, Role: meta.RoleInventoried,
-		Kind: KindAppendix, Identifier: "Supplement I to Part 1024", Interprets: "1024.41",
+		Kind: KindAppendix, Identifier: "Supplement I to Part 1024",
+		Form: l0.FormComments, Interprets: "1024.41",
 	},
-	section("1024.30", meta.RoleCiteOnly, "plan step 9"),
-	section("1024.31", meta.RoleCiteOnly, "plan step 9"),
+	section("1024.30", meta.RoleCiteOnly, l0.FormLabeled),
+	section("1024.31", meta.RoleCiteOnly, l0.FormDefinitions),
 }
 
-func section(id string, role meta.Role, goldens string) Source {
+func section(id string, role meta.Role, form l0.Form) Source {
 	return Source{
 		Name: id, Dir: id, CFR: "12 CFR " + id,
 		Tier: meta.TierLaw, Role: role, Kind: KindSection, Identifier: id,
-		Goldens: goldens,
+		Form: form,
 	}
 }
 
 // isSlice reports whether s is a slice of Supplement I, the comments on
-// the section it Interprets, rather than a section: the one test of it
-// that every command makes (its govinfo granule's URL and its reader,
-// --latest's slice clause, how text reaches it, and, through interpreted
-// and stored, what its raw XML is read as and against), so they never
-// disagree (PR #13's round 1, §8, N5b). eCFR's query key and root are its Kind's.
-func (s Source) isSlice() bool { return s.Interprets != "" }
+// the section it Interprets, rather than a section: its Form is the
+// comments form. It is the one test of it that every command makes (its
+// govinfo granule's URL and its reader, --latest's slice clause, how text
+// reaches it, and, through interpreted, the section stored resolves its
+// headings against), so they never disagree (PR #13's round 1, §8, N5b).
+// eCFR's query key and root are its Kind's; the table's identity test
+// checks that its Kind, Form and Interprets agree.
+func (s Source) isSlice() bool { return s.Form == l0.FormComments }
 
 // commentsOn is the source holding Supplement I's comments on s's
 // paragraphs (its Interprets is s's Identifier), if the table has one.
@@ -166,12 +170,13 @@ func (s Source) dir() string { return path.Join(sourcesDir, s.Dir) }
 
 // stored is s as internal/l0 reads and writes it: its directory, the cfr,
 // tier and role its meta.yaml must name, the N its raw XML's root must have
-// (its Identifier), its name, and, for a slice of Supplement
-// I, the stored section its comment headings resolve against (Interprets),
-// which also makes its raw XML read as an appendix's, never a section's
-// (anchors' check; PR #13's round 3, §1): the root parse reads is root's.
+// (its Identifier), its name, its Form, which says how anchors' check reads
+// its raw XML (a slice's only as an appendix's, never a section's; PR #13's
+// round 3, §1; ADR 0017), and, for a slice of Supplement I, the stored
+// section its comment headings resolve against (Interprets). The root
+// parse reads is root's.
 func (s Source) stored() l0.Source {
-	st := l0.Source{Dir: s.dir(), CFR: s.CFR, Tier: s.Tier, Role: s.Role, Section: s.Identifier, Name: s.Name}
+	st := l0.Source{Dir: s.dir(), CFR: s.CFR, Tier: s.Tier, Role: s.Role, Section: s.Identifier, Name: s.Name, Form: s.Form}
 	if on, ok := interpreted(s); ok {
 		reg := on.stored()
 		st.Interprets = &reg

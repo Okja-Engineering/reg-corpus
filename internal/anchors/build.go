@@ -11,46 +11,53 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/parse"
 )
 
-// Derived is what BuildOn makes from a source's raw XML: its derived L0
+// Derived is what BuildAs makes from a source's raw XML: its derived L0
 // files, and the value of meta.yaml's sha256_text.
 type Derived struct {
 	Tree       *parse.Tree // the parsed tree, each anchor's SHA256 set
 	TreeJSON   []byte      // tree.json: EncodeTree(Tree)
 	TextMD     []byte      // text.md: TextMD(Tree)
 	SHA256Text meta.SHA256 // sha256_text: SHA256Text(Tree)
-	// On is, for a slice of Supplement I, the section's tree its comment
-	// headings resolved against (BuildOn); nil for a section.
-	On *parse.Tree
+	// As is how the build read the raw XML, as it was given (BuildAs): its
+	// form and, for a slice of Supplement I, the section's tree its comment
+	// headings resolved against. A fresh copy of the source is built with
+	// it again (fetch --verify, fetch --latest), so it is read as the
+	// stored one was.
+	As parse.As
 }
 
-// Build is BuildOn with no section to interpret: a section's raw XML.
-func Build(raw []byte) (*Derived, error) { return BuildOn(raw, nil) }
+// Build is BuildAs in the labeled form, the zero As: a section's raw XML,
+// read as labeled paragraphs.
+func Build(raw []byte) (*Derived, error) { return BuildAs(raw, parse.As{}) }
 
-// BuildOn parses raw (internal/parse, ParseOn: with on nil a section, else
-// Supplement I sliced to the comments on on's section, its headings
-// resolved against on; raw of the other kind fails), sets each anchor's
-// sha256 to Hash of its own text, separator and all (ADR 0013, the owner's
-// F1 call: the hash covers every character), a comment heading having none
-// (the owner's F5), and renders tree.json, text.md and sha256_text from
-// the tree. It does no I/O, so every error is about raw, or about raw read
-// against on: a parse failure
-// is the parser's *parse.Error, with its location, and text that text.md
-// can't hold as it reads is TextMD's error, naming where it is. The same
-// bytes and on give the same output.
-func BuildOn(raw []byte, on *parse.Tree) (*Derived, error) {
-	t, err := parse.ParseOn(raw, on)
+// BuildAs parses raw in the form as names (internal/parse, ParseAs: a
+// section of labeled paragraphs; 1024.31's definitions; or Supplement I
+// sliced to the comments on as.On's section, its headings resolved against
+// as.On; raw of the other kind fails, and so does an inconsistent as), sets
+// each anchor's sha256 to Hash of its own text, separator and all (ADR
+// 0013, the owner's F1 call: the hash covers every character), a comment
+// heading and 1024.31's introductory paragraph, no anchors, having none
+// (parse.Kind.Anchor; the owner's F5, and the chief of staff's C3), and
+// renders tree.json, text.md and sha256_text from the tree. It does no
+// I/O, so every error is
+// about raw, or about raw read as as says: a parse failure is the parser's
+// *parse.Error, with its location, an inconsistent as ParseAs's plain
+// error, and text that text.md can't hold as it reads is TextMD's error,
+// naming where it is. The same bytes and as give the same output.
+func BuildAs(raw []byte, as parse.As) (*Derived, error) {
+	t, err := parse.ParseAs(raw, as)
 	if err != nil {
 		return nil, err
 	}
 	for _, n := range walk(t.Children) {
-		if n.Kind == parse.Heading {
+		if !n.Kind.Anchor() {
 			continue
 		}
 		if n.SHA256, err = Hash(n.Text); err != nil {
 			return nil, err
 		}
 	}
-	d := &Derived{Tree: t, On: on}
+	d := &Derived{Tree: t, As: as}
 	if d.TreeJSON, err = EncodeTree(t); err != nil {
 		return nil, err
 	}
@@ -85,8 +92,9 @@ const lineBreaks = "\r\n\u0085\u2028\u2029"
 // TextMD is text.md for t (ADR 0013, F5: T1), the section or the slice of
 // Supplement I as it reads: "# " and t's Heading (a section's HEAD, or the
 // heading that opens a slice), then each <P>'s text (its nodes' own texts,
-// a comment heading's too, joined as Join joins them, with nothing
-// between), then the CITA, if any (a slice has none), each after a blank
+// a comment heading's and 1024.31's introductory paragraph's too, joined
+// as Join joins them, with nothing between), then the CITA, if any (a
+// slice has none), each after a blank
 // line. Each of t's texts is written as t holds it (a slice's heading has
 // lost its closing layout in the tree): no anchor IDs, no markup but
 // the "# " that starts the heading line, no normalization. The file is
@@ -148,7 +156,8 @@ func shown(where, text string) error {
 // SectionText is the text sha256_text hashes (ADR 0013, the owner's F3
 // call: S1; for a slice of Supplement I, the owner's F4, ADR 0016): the
 // section's HEAD, or the heading that opens the slice, one space, then
-// every node's own text, comment headings' too, the whole document joined
+// every node's own text, comment headings' and 1024.31's introductory
+// paragraph's too (ADR 0017), the whole document joined
 // as one run of a cite joins (Join: nothing inside a <P>, one space
 // between <P>s). The CITA is left out, so a change to the CITA alone never
 // changes the hash. It is raw; SHA256Text normalizes it as

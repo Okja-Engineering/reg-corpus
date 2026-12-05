@@ -18,7 +18,7 @@ import (
 
 var (
 	src41 = l0.Source{Dir: dir41, CFR: "12 CFR 1024.41", Tier: meta.TierLaw, Role: meta.RoleInventoried, Section: "1024.41", Name: "1024.41"}
-	src31 = l0.Source{Dir: dir31, CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.31", Name: "1024.31"}
+	src31 = l0.Source{Dir: dir31, CFR: "12 CFR 1024.31", Tier: meta.TierLaw, Role: meta.RoleCiteOnly, Section: "1024.31", Name: "1024.31", Form: l0.FormDefinitions}
 )
 
 // stored makes a corpus root holding the committed raw XML and meta.yaml of
@@ -201,9 +201,13 @@ func isConflict(err error) bool {
 
 // TestWriteRefusesUnparsableRawXML: raw XML the parser fails is a conflict
 // naming the raw file and the parser's location, and nothing is written.
+// 1024.31's raw XML, read as labeled paragraphs (a copy of its source in
+// the labeled form), fails at its introductory paragraph.
 func TestWriteRefusesUnparsableRawXML(t *testing.T) {
 	root, before := stored(t, dir31, raw31)
-	_, err := anchors.Write(root, src31)
+	labeled := src31
+	labeled.Form = l0.FormLabeled
+	_, err := anchors.Write(root, labeled)
 	if !isConflict(err) || !strings.Contains(err.Error(), raw31+": parse: line 4, column 4: unlabeled paragraph") {
 		t.Errorf("err = %v; want a conflict naming %s and line 4, column 4: unlabeled paragraph", err, raw31)
 	}

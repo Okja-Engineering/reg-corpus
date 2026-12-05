@@ -184,7 +184,7 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 		"a finding of fetch --verify or --latest",
 		"the one exit 1 that writes is fetch --verify's govinfo mismatch, which writes verified_on: null",
 		"2 anything that stops the command (usage, network, eCFR, govinfo,",
-		"an anchor text can't print (no such anchor, or one a later plan step builds)",
+		"an anchor text can't print (no such anchor), or a finding",
 		"an argument that names no source, not the corpus root,",
 		// Round 2 of PR #11, §4: the stdout claims as they are.
 		"or a write to stdout that fails, whatever the command's own code)",
@@ -546,7 +546,7 @@ func TestEveryCommandWritesThroughTheSink(t *testing.T) {
 		{name: "text: an anchor", args: []string{"text", "1024-41-b-2-i-B"}, root: tree, lines: true},
 		{name: "text: --json", args: []string{"text", "--json", "1024-41-b-2"}, root: tree, lines: true},
 		{name: "text: no such anchor", args: []string{"text", "1024-41-z"}, root: tree},
-		{name: "text: a later step's anchor", args: []string{"text", "1024-31-day"}, root: tree},
+		{name: "text: an anchor of 1024.31, whose files this root doesn't hold", args: []string{"text", "1024-31-day"}, root: tree},
 		{name: "text: a payload in the stored text", args: []string{"text", "1024-41-b-2-i-B"}, root: payloadTree,
 			stdout: textPayload, lines: true},
 		{name: "text: a payload in the stored text, --json", args: []string{"text", "--json", "1024-41-b-2-i-B"}, root: payloadTree,

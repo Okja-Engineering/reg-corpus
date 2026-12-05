@@ -38,8 +38,8 @@
 //     plan step 7, ADR 0015; fetch --latest on a slice of Supplement I, and
 //     internal/anchors on the section a slice interprets, plan step 8, ADR
 //     0016), then internal/anchors' check of the raw XML Stored returned
-//     (anchors.CheckStored: for example, no overrides.yaml, it builds as the source's
-//     kind, a slice against the section it interprets, it is
+//     (anchors.CheckStored: for example, no overrides.yaml, it builds in
+//     the source's form, a slice against the section it interprets, it is
 //     Source.Section's and interprets what the source does, it cites
 //     version_fr_citations, and the derived files are what it derives,
 //     State.Stale), taking no lock of the source they read: Update replaces
@@ -76,6 +76,8 @@
 // internal/lookup, which reads (ADR 0015). A slice of Supplement I's
 // Source carries, as Interprets, the stored section its comment headings
 // resolve against, which internal/anchors checks (plan step 8, ADR 0016);
-// this package never reads that field. A refusal is a *Conflict (exit 1).
+// every Source carries its Form, how internal/anchors reads its raw XML
+// (plan step 9, ADR 0017); this package never reads either field. A
+// refusal is a *Conflict (exit 1).
 // It holds no rule content.
 package l0

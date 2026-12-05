@@ -23,8 +23,12 @@ level. No other form is read: not 1024.41(b)(2)(i)(B), not 1024-41-B for
 comments on them (plan step 8, ADR 0016): the paragraph's ID, "interp" and
 the comment's number, e.g. 1024-41-b-2-i-interp-1, and for a sub-item its
 roman numeral, e.g. 1024-41-b-interp-1-ii, read from supplement-i/41. A
-comment heading is no anchor. 1024.30's and 1024.31's anchors are plan
-step 9's.
+comment heading is no anchor. 1024.30's anchors resolve, and 1024.31's
+(plan step 9, ADR 0017): a definition's ID is the section's, then its
+term's slug, the term in lowercase with a hyphen for each space, e.g.
+1024-31-day (never 1024-31-Day), and a labeled paragraph under it adds its
+labels, e.g. 1024-31-successor-in-interest-1. 1024.31's introductory
+paragraph is no anchor.
 
 It prints, a line each:
   the anchor ID
@@ -57,55 +61,56 @@ tree.json and text.md, and nothing under registry/ or staging/, nothing
 from the network, and writes nothing. Before printing it checks the
 source as fetch --verify checks it, deriving it again
 from its raw XML, so the anchor ID resolves only to the own text parse
-derives for that label path: meta.yaml is in the spec's schema; there is
+derives for the node it names: meta.yaml is in the spec's schema; there is
 no overrides.yaml (applying overrides isn't built yet, R1a); the raw XML
-builds as the source's kind (a section, or Supplement I's appendix), is
-the source's section (its root's N) and interprets what the source does,
-each as the source table says; and tree.json and text.md are, byte for
-byte, what parse derives from it. Of the meta.yaml it prints, these
-fields are checked: cfr, tier, role, source and official name the source
-as the source table does; source_version_date names the one raw file raw/
-holds; sha256_raw is that file's sha256; each of version_fr_citations is
-cited in the raw XML's citation note (<CITA>), as meta set checks a
-citation; and sha256_text is what parse derives from it. These are
-printed as stored, checked for form only: version_effective_date,
-retrieved_at and ecfr_up_to_date_as_of, which fetch and meta set write,
-and verified_on, which fetch --verify writes and only it vouches for (a
-date, or null) by comparing govinfo's text. parse sets it, if present, to
-null when it writes a new sha256_text, but nothing binds a date to the
-text a run saw: a git merge of a re-parsed branch into one that ran fetch
---verify, or a sha256_text or verified_on set by hand, can pair a date
-with text no run saw. Run fetch --verify to vouch for it. A comment is
-read from supplement-i/41, checked alike, and 1024.41 with it, against
-which its headings resolve; a paragraph's comments line reads and checks
-supplement-i/41 too, so a paragraph of 1024.41 prints nothing while
-either refuses.
+builds as the source's kind (a section, or Supplement I's appendix) and
+in its form (1024.31 as definitions, every other section as labeled
+paragraphs), is the source's section (its root's N) and interprets what
+the source does, each as the source table says; and tree.json and
+text.md are, byte for byte, what parse derives from it. Of the meta.yaml
+it prints, these fields are checked: cfr, tier, role, source and
+official name the source as the source table does; source_version_date
+names the one raw file raw/ holds; sha256_raw is that file's sha256;
+each of version_fr_citations is cited in the raw XML's citation note
+(<CITA>), as meta set checks a citation; and sha256_text is what parse
+derives from it. These are printed as stored, checked for form only:
+version_effective_date, retrieved_at and ecfr_up_to_date_as_of, which
+fetch and meta set write, and verified_on, which fetch --verify writes
+and only it vouches for (a date, or null) by comparing govinfo's text.
+parse sets it, if present, to null when it writes a new sha256_text, but
+nothing binds a date to the text a run saw: a git merge of a re-parsed
+branch into one that ran fetch --verify, or a sha256_text or verified_on
+set by hand, can pair a date with text no run saw. Run fetch --verify to
+vouch for it. A comment is read from supplement-i/41, checked alike, and
+1024.41 with it, against which its headings resolve; a paragraph's
+comments line reads and checks supplement-i/41 too, so a paragraph of
+1024.41 prints nothing while either refuses.
 
 Exit 0: printed. Exit 1, with nothing printed: no such anchor in the
 source the ID names or, for a comment's, in supplement-i/41 (an unknown
 label, another case, a section's own ID such as 1024-41 or 1024-31, an
-"interp" segment under 1024.30 or 1024.31); the anchor is a later plan
-step's (above); or a stored file refuses: the check above refuses (a
-stored file that isn't what parse derives says to run regcorpus parse; no
-meta.yaml, to run regcorpus fetch first), a symlink, a directory or
-another non-regular file is where meta.yaml, the raw file, tree.json or
-text.md goes, a symlink or a file is where a directory on the way should
-be, or a name differs only in case from meta.yaml, tree.json, text.md or
-overrides.yaml, or from a directory on the way. Exit 2: a usage error
-(no anchor, more than one, a flag but --json and -h), an argument that
-names no source (an anchor ID starts with its section's: 1024-41, 1024-30
-or 1024-31, which the message lists), no sources/ecfr/title-12/ (not the
-corpus root), a file that can't be read, or a write to stdout that
-fails. A reader that closes the pipe before text writes ends the process
-by SIGPIPE, as with any Go program (141 in a shell), and a stdout closed
-with >&- is /dev/null to Go's runtime, so that run exits 0.
+"interp" segment under 1024.30 or 1024.31); or a stored file refuses: the
+check above refuses (a stored file that isn't what parse derives says to
+run regcorpus parse; no meta.yaml, to run regcorpus fetch first), a
+symlink, a directory or another non-regular file is where meta.yaml, the
+raw file, tree.json or text.md goes, a symlink or a file is where a
+directory on the way should be, or a name differs only in case from
+meta.yaml, tree.json, text.md or overrides.yaml, or from a directory on
+the way. Exit 2: a usage error (no anchor, more than one, a flag but
+--json and -h), an argument that names no source (an anchor ID starts
+with its section's: 1024-41, 1024-30 or 1024-31, which the message
+lists), no sources/ecfr/title-12/ (not the corpus root), a file that
+can't be read, or a write to stdout that fails. A reader that closes the
+pipe before text writes ends the process by SIGPIPE, as with any Go
+program (141 in a shell), and a stdout closed with >&- is /dev/null to
+Go's runtime, so that run exits 0.
 `
 
 // TextMain runs `regcorpus text [--json] <anchor>` in c with args
 // (excluding the command name) and returns the exit code: 0 printed; 1 no
-// such anchor, one a later plan step builds, or a stored file that refuses
-// (*l0.Conflict); 2 usage, not the corpus root, an argument that names no
-// source, or a file it can't read (exitCode). It resolves and renders
+// such anchor or a stored file that refuses (*l0.Conflict); 2 usage, not
+// the corpus root, an argument that names no source, or a file it can't
+// read (exitCode). It resolves and renders
 // everything before it prints, so on an error stdout holds nothing; each
 // line it prints is one Write, and --json's one line one Write. A write to
 // stdout that fails is cmd/regcorpus's to decide, from the sink: exit 2
@@ -160,16 +165,15 @@ func TextMain(c Corpus, args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// exitCode is 1 for an anchor a lookup can't print (no such anchor, or one
-// a later plan step builds) and for a stored file that refuses
-// (*l0.Conflict); 2 for a root that isn't the corpus root, an ID that
-// names no source and anything else.
+// exitCode is 1 for an anchor a lookup can't print (no such anchor) and
+// for a stored file that refuses (*l0.Conflict); 2 for a root that isn't
+// the corpus root, an ID that names no source and anything else.
 func exitCode(err error) int {
 	var c *l0.Conflict
 	switch {
 	case errors.Is(err, ErrNotRoot), errors.Is(err, ErrNoSource):
 		return 2
-	case errors.Is(err, ErrNoAnchor), errors.Is(err, ErrNotBuilt), errors.As(err, &c):
+	case errors.Is(err, ErrNoAnchor), errors.As(err, &c):
 		return 1
 	}
 	return 2

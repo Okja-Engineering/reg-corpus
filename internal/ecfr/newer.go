@@ -137,8 +137,9 @@ func reissueNotes(s Source, vs []Version, m *meta.Meta) []string {
 // eCFR's latest version, newer than the stored one, removing nothing and
 // dated no later than the date eCFR is up to date as of (decide). It builds
 // the fetched XML as regcorpus parse builds
-// the stored version (anchors.BuildOn, its comment headings resolved
-// against the section stored's resolved against), and says whether its
+// the stored version (anchors.BuildAs with stored.As: the comments form,
+// its comment headings resolved against the section stored's resolved
+// against), and says whether its
 // sha256_text is m's, the stored one: changed when it differs or the
 // fetched XML doesn't build. For one that doesn't differ, its line claims
 // only that: the comments "hash to the stored sha256_text", not that they
@@ -150,7 +151,7 @@ func (f fetcher) latestSlice(ctx context.Context, s Source, latest Date, stored 
 	if err != nil {
 		return "", false, err
 	}
-	d, err := anchors.BuildOn(body, stored.On)
+	d, err := anchors.BuildAs(body, stored.As)
 	switch {
 	case err != nil:
 		return fmt.Sprintf("the comments on %s at %s don't build as regcorpus parse builds the stored version: %v", s.Interprets, latest, err), true, nil

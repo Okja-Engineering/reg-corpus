@@ -17,11 +17,13 @@ import (
 //  2. an overrides.yaml in s's directory, whatever it is, as Read found it
 //     (l0.State.Overrides), since applying overrides isn't built (R1a) and
 //     a text built without one would drop a reviewed fix;
-//  3. raw XML that BuildOn refuses, named with the raw file and BuildOn's
-//     error (the parser's location, or where text.md would break a line or
-//     show an empty one), another kind's root than s's among it: a section
-//     is read only as <DIV8 TYPE="SECTION">, a slice only as <DIV9
-//     TYPE="APPENDIX"> (parse.ParseOn; PR #13's round 3, §1);
+//  3. raw XML that BuildAs refuses, read in s's form (s.Form, mapped by
+//     parseForm; an unknown one is refused too, naming the raw file),
+//     named with the raw file and BuildAs's error (the parser's location,
+//     or where text.md would break a line or show an empty one), another
+//     kind's root than s's among it: a section, labeled or definitions, is
+//     read only as <DIV8 TYPE="SECTION">, a slice only as <DIV9
+//     TYPE="APPENDIX"> (parse.ParseAs; PR #13's round 3, §1; ADR 0017);
 //  4. raw XML of another section than s's (s.Section, the root's N), or a
 //     tree that interprets another section than s does (s.Interprets'
 //     Section; nothing, for a section), whatever section's check on is;
@@ -34,7 +36,16 @@ import (
 // a refusal of that section is a refusal of s, naming both. on is that
 // check when the caller has just made it (CheckStoredOn: a regcorpus text
 // call's comments line alone, so that a call checks the section once; PR
-// #13's round 1, §9); nil, and derive makes it.
+// #13's round 1, §9); nil, and derive makes it. An on with no tree, which
+// only CheckStoredOn can be handed, is a check of nothing, so s's tree
+// would interpret nothing: step 4's refusal, made before anything is
+// built (the chief of staff's M-B ruling, ADR 0017).
+//
+// The form and the tree it builds with come from two fields: the form
+// from s.Form, the tree from s.Interprets. derive checks neither against
+// the other: ParseAs refuses a form and a tree that don't go together (the
+// comments form with no tree, or another form with one), and that is step
+// 3's refusal, a conflict like any other (the chief of staff's M2 ruling).
 //
 // Write, regcorpus parse's writer, is its write half; Check, step 6, is
 // its check half. end is how the caller ends refusals 2 and 3, so each
@@ -44,6 +55,11 @@ import (
 func derive(root string, s l0.Source, st l0.State, raw []byte, end ending, on *Derived) (*Derived, error) {
 	if st.Overrides() {
 		return nil, l0.Conflictf("%s exists, and applying overrides isn't built yet: the first source that needs a reviewed override builds it%s", s.OverridesPath(), end.overrides)
+	}
+	rawPath := s.RawPath(st.Meta.SourceVersionDate)
+	form, ok := parseForm(s.Form)
+	if !ok {
+		return nil, l0.Conflictf("%s: unknown form %d%s", rawPath, int(s.Form), end.build)
 	}
 	var tree *parse.Tree
 	interprets := ""
@@ -60,10 +76,12 @@ func derive(root string, s l0.Source, st l0.State, raw []byte, end ending, on *D
 			}
 			on = reg
 		}
+		if on.Tree == nil {
+			return nil, l0.Conflictf("%s is read as %s, but its tree interprets %q, not %q; nothing is written (R1)", rawPath, s.Name, "", interprets)
+		}
 		tree = on.Tree
 	}
-	rawPath := s.RawPath(st.Meta.SourceVersionDate)
-	d, err := BuildOn(raw, tree)
+	d, err := BuildAs(raw, parse.As{Form: form, On: tree})
 	if err != nil {
 		return nil, l0.Conflictf("%s: %v%s", rawPath, err, end.build)
 	}
@@ -79,9 +97,25 @@ func derive(root string, s l0.Source, st l0.State, raw []byte, end ending, on *D
 	return d, nil
 }
 
+// parseForm is the parse.Form f names: the one mapping from the source
+// table's form (l0.Form, which internal/l0 defines and never reads) to the
+// parser's, each by its name, so internal/l0 imports nothing for it (ADR
+// 0010; ADR 0017). ok is false for any other value.
+func parseForm(f l0.Form) (parse.Form, bool) {
+	switch f {
+	case l0.FormLabeled:
+		return parse.Labeled, true
+	case l0.FormDefinitions:
+		return parse.Definitions, true
+	case l0.FormComments:
+		return parse.Comments, true
+	}
+	return 0, false
+}
+
 // ending is how a caller of derive ends its overrides refusal (after "the
-// first source that needs a reviewed override builds it") and its BuildOn
-// refusal (after the raw file and BuildOn's error).
+// first source that needs a reviewed override builds it") and its BuildAs
+// refusal (after the raw file and BuildAs's error).
 type ending struct{ overrides, build string }
 
 var (

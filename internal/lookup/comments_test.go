@@ -24,8 +24,8 @@ const (
 	textSupp = dirSupp + "/text.md"
 )
 
-// withComments is corpus with Supplement I's comments on 1024.41 built, as
-// the source table has them since plan step 8.
+// withComments is corpus with Supplement I's comments on 1024.41, as the
+// source table has them since plan step 8.
 func withComments(root string) lookup.Corpus {
 	c := corpus(root)
 	c.Sources[0].Comments = &lookup.Source{Name: "supplement-i/41", Stored: srcSupp}
@@ -215,5 +215,22 @@ func TestCommentsRefuseWithTheirSource(t *testing.T) {
 				t.Errorf("exit %d, stdout %q; want 1 and nothing", code, stdout)
 			}
 		})
+	}
+}
+
+// TestAMissIsNotReadWithItsComments: an ID that 1024.41's derived tree
+// doesn't hold is no anchor (ErrNoAnchor, exit 1), refused without reading
+// supplement-i/41, so its refusal, here no meta.yaml, isn't the error.
+func TestAMissIsNotReadWithItsComments(t *testing.T) {
+	root := storedBoth(t)
+	remove(t, root, metaSupp)
+	const id = "1024-41-zz"
+	a, err := withComments(root).Anchor(id)
+	var c *l0.Conflict
+	if a != nil || !errors.Is(err, lookup.ErrNoAnchor) || errors.As(err, &c) {
+		t.Errorf("Anchor(%s) = %+v, %v; want ErrNoAnchor, not supplement-i/41's refusal", id, a, err)
+	}
+	if code, stdout, _, _ := run(withComments(root), id); code != 1 || stdout != "" {
+		t.Errorf("exit %d, stdout %q; want 1 and nothing", code, stdout)
 	}
 }

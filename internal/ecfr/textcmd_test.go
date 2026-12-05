@@ -1,12 +1,13 @@
 // Tests for `regcorpus text [--json] <anchor>` (R8; plan step 7, ADR 0015;
-// plan step 8, ADR 0016) on the committed corpus, read in place and never
-// written: the handler passes the source table to internal/lookup, every
-// one of 1024.41's anchors and of Supplement I's comment anchors on it
-// prints exactly its own text, hashing to its printed sha256, with nothing
-// more, a paragraph of 1024.41 the IDs of the comments on it, and the
-// printed texts, with the headings from tree.json, joined as decision 13
-// joins them, give each source's sha256_text. internal/lookup's tests
-// cover the refusals and the sink.
+// plan step 8, ADR 0016; plan step 9, ADR 0017) on the committed corpus,
+// read in place and never written: the handler passes the source table to
+// internal/lookup, every one of 1024.41's anchors, of Supplement I's
+// comment anchors on it and of 1024.30's and 1024.31's anchors prints
+// exactly its own text, hashing to its printed sha256, with nothing more,
+// a paragraph of 1024.41 the IDs of the comments on it, and the printed
+// texts, with the headings and 1024.31's introductory paragraph from
+// tree.json, joined as decision 13 joins them, give each source's
+// sha256_text. internal/lookup's tests cover the refusals and the sink.
 package ecfr
 
 import (
@@ -25,8 +26,10 @@ import (
 // repoRoot is the corpus root, from this package's directory.
 const repoRoot = "../.."
 
-// The committed meta.yaml files of the two sources text reads, by slash
-// path from the corpus root.
+// The committed meta.yaml files of 1024.41 and supplement-i/41, two of the
+// four sources text reads, by slash path from the corpus root; 1024.30's
+// and 1024.31's are named where they are read
+// (TestTextPrintsTheCiteOnlyAnchors).
 const (
 	meta41Path   = "sources/ecfr/title-12/1024.41/meta.yaml"
 	metaSuppPath = "sources/ecfr/title-12/supplement-i/41/meta.yaml"
@@ -82,18 +85,17 @@ func commentsByParagraph(t *testing.T) (by map[string][]string, tr *parse.Tree, 
 }
 
 // TestTextReadsTheSourceTable: text's corpus is the source table's
-// sections, each by its name and stored form, its anchors pending until its
-// parser goldens are in (the table's Goldens), with the source holding
+// sections, each by its name and stored form, with the source holding
 // Supplement I's comments on it, if any (commentsOn: supplement-i/41 for
-// 1024.41, built), under sources/ecfr/title-12. The slice itself is
-// reached through 1024.41 only.
+// 1024.41), under sources/ecfr/title-12. The slice itself is reached
+// through 1024.41 only.
 func TestTextReadsTheSourceTable(t *testing.T) {
 	c := corpus("r")
 	if c.Root != "r" || c.Dir != sourcesDir || len(c.Sources) != len(sources)-1 {
 		t.Fatalf("corpus: %+v", c)
 	}
 	supp, ok := sourceNamed("supplement-i/41")
-	if !ok || supp.Interprets != "1024.41" || supp.Goldens != "" {
+	if !ok || supp.Interprets != "1024.41" {
 		t.Fatalf("supplement-i/41: %+v, %v", supp, ok)
 	}
 	i := 0
@@ -101,7 +103,7 @@ func TestTextReadsTheSourceTable(t *testing.T) {
 		if s.Interprets != "" {
 			continue
 		}
-		want := lookup.Source{Name: s.Name, Stored: s.stored(), Pending: s.Goldens}
+		want := lookup.Source{Name: s.Name, Stored: s.stored()}
 		if s.Name == "1024.41" {
 			want.Comments = &lookup.Source{Name: supp.Name, Stored: supp.stored()}
 		}
@@ -310,22 +312,105 @@ func TestTextRoundTripsSHA256Text(t *testing.T) {
 	}
 }
 
-// TestTextRefusesWhatIsNotBuilt: through the source table, 1024.30's and
-// 1024.31's anchors are plan step 9's (exit 1); a section's own ID, an
-// interp segment under 1024.30 or 1024.31, where the corpus keeps no
-// comments, and a comment number the slice doesn't hold are no anchor
-// (exit 1; round 1, §5); a string that names no source, an ID made from
-// the slice's own name (supplement-i-41) among them, exits 2.
-func TestTextRefusesWhatIsNotBuilt(t *testing.T) {
+// TestTextPrintsTheCiteOnlyAnchors (plan step 9, ADR 0017): through the
+// source table, for each anchor of 1024.30 and 1024.31 (9 and 23), text
+// exits 0 and prints its ID, exactly its own text, an empty line, a sha256
+// that is anchors.Hash of the printed text and tree.json's, its children's
+// IDs (or none), no comments line (the corpus keeps no comments on either),
+// and meta.yaml's path and lines as stored; --json has no comments key.
+// The printed texts, with 1024.31's introductory paragraph read from
+// tree.json (no anchor, the owner's F3), joined as decision 13 joins them,
+// hash to each meta.yaml's sha256_text. Some are also pinned by value:
+// 1024-30-c's children, 1024-31-day's own text and sha256,
+// 1024-31-successor-in-interest's five children.
+func TestTextPrintsTheCiteOnlyAnchors(t *testing.T) {
+	for _, src := range []struct {
+		dir  string
+		want int
+	}{{"1024.30", 9}, {"1024.31", 23}} {
+		tr, nodes := committedTree(t, src.dir)
+		metaPath := "sources/ecfr/title-12/" + src.dir + "/meta.yaml"
+		metaYAML := string(repoFile(t, metaPath))
+		printed := 0
+		for _, n := range nodes {
+			if !n.Kind.Anchor() {
+				continue
+			}
+			printed++
+			id := anchors.ID(tr.Section, n.Path)
+			var children []string
+			for _, c := range n.Children {
+				children = append(children, anchors.ID(tr.Section, c.Path))
+			}
+			list := "none"
+			if len(children) > 0 {
+				list = strings.Join(children, " ")
+			}
+			code, stdout, stderr := textAt(t, id)
+			lines := strings.SplitN(stdout, "\n", 7)
+			if code != 0 || stderr != "" || len(lines) != 7 {
+				t.Fatalf("%s: exit %d, stderr %q, stdout %q; want 0 and 6 lines and meta.yaml's", id, code, stderr, stdout)
+			}
+			sum, err := anchors.Hash(lines[1])
+			switch {
+			case err != nil:
+				t.Errorf("%s: %v", id, err)
+			case lines[0] != id || lines[1] != n.Text || lines[2] != "":
+				t.Errorf("%s: printed %q, %q, %q; want the ID, its own text, an empty line", id, lines[0], lines[1], lines[2])
+			case lines[3] != "sha256: "+sum || sum != n.SHA256:
+				t.Errorf("%s: %q; the printed text hashes to %s", id, lines[3], sum)
+			case lines[4] != "children: "+list:
+				t.Errorf("%s: %q; want children: %s", id, lines[4], list)
+			case lines[5] != "meta.yaml: "+metaPath || lines[6] != metaYAML:
+				t.Errorf("%s: %q then\n%s\nwant meta.yaml's path and its lines as stored, and no comments line", id, lines[5], lines[6])
+			}
+			n.Text = lines[1]
+			code, stdout, _ = textAt(t, "--json", id)
+			if code != 0 || strings.Contains(stdout, `"comments"`) || !strings.Contains(stdout, `"meta_path":"`+metaPath+`"`) {
+				t.Errorf("%s --json: exit %d, %s", id, code, stdout)
+			}
+		}
+		m, err := meta.Parse(repoFile(t, metaPath))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sum, err := anchors.SHA256Text(tr); err != nil || sum != m.SHA256Text || printed != src.want {
+			t.Errorf("%s: the %d printed texts give sha256_text %s, %v; meta.yaml says %s", src.dir, printed, sum, err, m.SHA256Text)
+		}
+	}
+	for _, tc := range []struct{ anchor, want string }{
+		{"1024-30-c", "\nchildren: 1024-30-c-1 1024-30-c-2\n"},
+		{"1024-30-c-1", "1024-30-c-1\n(1) "},
+		{"1024-31-day", "1024-31-day\nDay means calendar day.\n\nsha256: f6858bc548238c03c1e8803f9cf28a3b893cfcc76a091805989ba4b08fef679f\nchildren: none\nmeta.yaml: "},
+		{"1024-31-successor-in-interest", "\nchildren: 1024-31-successor-in-interest-1 1024-31-successor-in-interest-2 1024-31-successor-in-interest-3 1024-31-successor-in-interest-4 1024-31-successor-in-interest-5\n"},
+	} {
+		if code, stdout, stderr := textAt(t, tc.anchor); code != 0 || stderr != "" || !strings.Contains(stdout, tc.want) {
+			t.Errorf("%s: exit %d, stderr %q, stdout %q; want 0 and %q", tc.anchor, code, stderr, stdout, tc.want)
+		}
+	}
+}
+
+// TestTextRefusesWhatIsNoAnchor: through the source table, a section's own
+// ID, 1024.31's introductory paragraph, which has none, a term in another
+// case, a label with no term, an interp segment under 1024.30 or 1024.31,
+// where the corpus keeps no comments, a label under a definition that has
+// none, and a comment number the slice doesn't hold are no anchor (exit 1;
+// round 1, §5); a string that names no source, an ID made from the slice's
+// own name (supplement-i-41) among them, exits 2.
+func TestTextRefusesWhatIsNoAnchor(t *testing.T) {
 	for _, tc := range []struct {
 		anchor string
 		code   int
 		say    string
 	}{
-		{"1024-31-day", 1, "anchors for 1024.31 are plan step 9's"},
-		{"1024-30-a", 1, "anchors for 1024.30 are plan step 9's"},
 		{"1024-41-b-2-i-interp-99", 1, `no anchor "1024-41-b-2-i-interp-99" in supplement-i/41`},
+		{"1024-30", 1, `no anchor "1024-30" in 1024.30`},
+		{"1024-30-z", 1, `no anchor "1024-30-z" in 1024.30`},
 		{"1024-31", 1, `no anchor "1024-31" in 1024.31`},
+		{"1024-31-Day", 1, `no anchor "1024-31-Day" in 1024.31`},
+		{"1024-31-intro", 1, `no anchor "1024-31-intro" in 1024.31`},
+		{"1024-31-1", 1, `no anchor "1024-31-1" in 1024.31`},
+		{"1024-31-day-1", 1, `no anchor "1024-31-day-1" in 1024.31`},
 		{"1024-41", 1, `no anchor "1024-41" in 1024.41`},
 		{"1024-31-interp-1", 1, `no anchor "1024-31-interp-1" in 1024.31`},
 		{"1024-30-a-interp-1", 1, `no anchor "1024-30-a-interp-1" in 1024.30`},

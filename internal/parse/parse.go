@@ -13,33 +13,86 @@ import (
 	"unicode/utf8"
 )
 
-// Parse parses one eCFR section's XML into a Tree: ParseOn with no section
-// to interpret, so an appendix fails as Malformed.
-func Parse(data []byte) (*Tree, error) { return ParseOn(data, nil) }
+// Parse parses one eCFR section's XML into a Tree: ParseAs in the labeled
+// form, the zero As, so an appendix fails as Malformed, and so does a
+// paragraph that doesn't start with a label.
+func Parse(data []byte) (*Tree, error) { return ParseAs(data, As{}) }
 
-// ParseOn parses one eCFR source's XML into a Tree. Its caller, not the
-// XML, says which kind it is: with on nil a section, whose root is <DIV8
-// TYPE="SECTION">; else Supplement I, whose root is <DIV9
-// TYPE="APPENDIX">, sliced to the official comments on on's section, whose
-// comment headings resolve against on's nodes (plan step 8, ADR 0016). Any
-// other root, the other kind's among them, fails as Malformed (PR #13's
-// round 3, §1), so a tree interprets on's section, or nothing without on. It
-// reads in three passes and fails with one *Error, from the first pass that
-// fails (the package doc says which of a pass's failures): the XML's form
-// (Malformed: WellFormed, then the section's or the appendix's form and,
-// for an appendix, its slice), each paragraph's lead (Unlabeled;
-// Unplaceable for a label's shape or position, or a "(" after a comment
-// heading's label; Malformed for a misplaced heading, a second <I> right
-// after a heading, a comment heading that is not one <I> holding its <P>,
-// or an italic comment number that neither its heading, in the same <I>,
-// nor another label follows past one space), then each label's
-// place in document order (Skipped, Repeated, OutOfOrder, Unplaceable). A
-// comment heading's place is the paragraph of on it names: Unplaceable when
-// on has none, Repeated when the last heading names it, OutOfOrder when it
-// comes before that one. A comment or sub-item before the first heading is
-// Unplaceable.
-func ParseOn(data []byte, on *Tree) (*Tree, error) {
-	p := &parser{data: data, dec: xml.NewDecoder(bytes.NewReader(data)), on: on}
+// Form is how a source's XML is read (plan step 9, ADR 0017).
+type Form int
+
+// The forms: a section whose <P>s each open with a label, the zero value;
+// a section of definitions (1024.31); and a slice of Supplement I, its
+// comment headings resolved against a section's tree.
+const (
+	Labeled Form = iota
+	Definitions
+	Comments
+)
+
+var formNames = [...]string{"labeled", "definitions", "comments"}
+
+func (f Form) String() string {
+	if f < 0 || int(f) >= len(formNames) {
+		return fmt.Sprintf("Form(%d)", int(f))
+	}
+	return formNames[f]
+}
+
+// As is how a source's XML is read: its caller, never the XML, gives it.
+// On is, for Comments, the section's tree the comment headings resolve
+// against, and nil for any other form.
+type As struct {
+	Form Form
+	On   *Tree
+}
+
+// check refuses an inconsistent As: an unknown form, Comments with no On,
+// or another form with one.
+func (as As) check() error {
+	switch {
+	case as.Form < 0 || int(as.Form) >= len(formNames):
+		return fmt.Errorf("parse: unknown form %d", int(as.Form))
+	case as.Form == Comments && as.On == nil:
+		return errors.New("parse: the comments form is read against a section's tree, and none was given")
+	case as.Form != Comments && as.On != nil:
+		return fmt.Errorf("parse: only the comments form is read against a section's tree, and the %s form was given one", as.Form)
+	}
+	return nil
+}
+
+// ParseAs parses one eCFR source's XML into a Tree, in the form as names.
+// Its caller, not the XML, says which it is (the chief of staff's C1, ADR
+// 0017): Labeled and Definitions read a section, whose root is <DIV8
+// TYPE="SECTION">; Comments reads Supplement I, whose root is <DIV9
+// TYPE="APPENDIX">, sliced to the official comments on as.On's section,
+// whose comment headings resolve against as.On's nodes (plan step 8, ADR
+// 0016). Any other root, the other kind's among them, fails as Malformed
+// (PR #13's round 3, §1), so a tree interprets as.On's section, or nothing
+// without it. An inconsistent as (check) is refused before the XML is
+// read, with a plain error, not an *Error. It reads in three passes and
+// fails with one *Error, from the first pass that fails (the package doc
+// says which of a pass's failures): the XML's form (Malformed: WellFormed,
+// then the section's or the appendix's form and, for an appendix, its
+// slice), each paragraph's lead (Unlabeled; Unplaceable for a label's
+// shape or position, or a "(" after a comment heading's label; Malformed
+// for a misplaced heading, a second <I> right after a heading, a comment
+// heading that is not one <I> holding its <P>, or an italic comment number
+// that neither its heading, in the same <I>, nor another label follows
+// past one space; in the definitions form, the introductory paragraph's
+// and each definition's checks, Unrecognized among them), then each
+// label's place in document order (Skipped, Repeated, OutOfOrder,
+// Unplaceable). A comment heading's place is the paragraph of as.On it
+// names: Unplaceable when as.On has none, Repeated when the last heading
+// names it, OutOfOrder when it comes before that one. A comment or
+// sub-item before the first heading is Unplaceable, as is a label before
+// the first definition. Last, a definitions section with no definition
+// fails as Malformed at its root's start tag.
+func ParseAs(data []byte, as As) (*Tree, error) {
+	if err := as.check(); err != nil {
+		return nil, err
+	}
+	p := &parser{data: data, dec: xml.NewDecoder(bytes.NewReader(data)), form: as.Form, on: as.On}
 	if err := WellFormed(data, nil); err != nil {
 		var fe *FormError
 		errors.As(err, &fe) // with no root func, WellFormed's only error
@@ -52,9 +105,12 @@ func ParseOn(data []byte, on *Tree) (*Tree, error) {
 	p.open, p.last = levels{scheme: regulation}, -1
 	if p.appendix() {
 		p.order = map[string]int{}
-		for i, path := range paths(on.Children, nil) {
+		for i, path := range paths(p.on.Children, nil) {
 			p.order[path] = i
 		}
+	}
+	if p.definitions() {
+		p.terms = map[string]int{}
 	}
 	var leads []lead
 	for i, pa := range paras {
@@ -67,6 +123,9 @@ func ParseOn(data []byte, on *Tree) (*Tree, error) {
 	if err := p.place(leads); err != nil {
 		return nil, err
 	}
+	if p.definitions() && len(p.terms) == 0 {
+		return nil, p.fail(p.rootStart(), Malformed, "", "a definitions section holds at least one definition")
+	}
 	return p.tree, nil
 }
 
@@ -74,14 +133,35 @@ type parser struct {
 	data []byte
 	dec  *xml.Decoder
 	tree *Tree
-	on   *Tree  // the section an appendix's comments interpret; nil for a section
+	form Form   // the form the caller reads the XML in
+	on   *Tree  // for Comments, the section the appendix's comments interpret; else nil
 	open levels // the open levels while labels are placed
 	// For a slice of Supplement I: the paths of on's nodes in document
-	// order, by joined path, the last comment heading placed (-1 before
-	// the first), and the node of that heading, under which comments go.
-	order   map[string]int
-	last    int
+	// order, by joined path, and the last comment heading placed (-1
+	// before the first). For a definitions section: each term's slug, and
+	// the paragraph it is in.
+	order map[string]int
+	last  int
+	terms map[string]int
+	// current is the top-level node labels go under: the last comment
+	// heading or definition placed, or nil (a labeled section, or before
+	// the first). prefix is its nodes' path before their labels' values:
+	// a comment heading's path and Interp, or a definition's slug.
 	current *Node
+	prefix  []string
+}
+
+// rootStart is the offset of the root element's start tag: the first
+// start tag, as WellFormed and root have read it.
+func (p *parser) rootStart() int {
+	dec := xml.NewDecoder(bytes.NewReader(p.data))
+	for {
+		off := int(dec.InputOffset())
+		tok, err := dec.Token()
+		if _, ok := tok.(xml.StartElement); ok || err != nil {
+			return off
+		}
+	}
 }
 
 // paths lists nodes and their descendants' paths, each joined by "-", in
@@ -95,8 +175,12 @@ func paths(nodes []*Node, out []string) []string {
 }
 
 // appendix reports whether the parser reads a slice of Supplement I: its
-// caller gave the section it interprets (ParseOn). The XML never decides.
-func (p *parser) appendix() bool { return p.on != nil }
+// caller gave the comments form (ParseAs). The XML never decides.
+func (p *parser) appendix() bool { return p.form == Comments }
+
+// definitions reports whether the parser reads a section of definitions:
+// its caller gave the definitions form (ParseAs). The XML never decides.
+func (p *parser) definitions() bool { return p.form == Definitions }
 
 // element is the root element's name in the messages that use it, by the
 // kind the caller reads (appendix; PR #13's round 4, N5): root's
@@ -648,8 +732,10 @@ type para struct {
 type open struct{ at, offset int }
 
 // offset is the XML byte offset of the paragraph's text at index i, or of
-// its start tag past the text's end (for an empty <P>, or one that holds
-// only an italic comment number).
+// its start tag past the text's end: for an empty <P>, one that holds only
+// an italic comment number, and in the definitions form an empty first
+// <P> (I1), a definition's <I> that holds the whole <P> (D2) and a term
+// with nothing after its one space (D7; termLead).
 func (pa *para) offset(i int) int {
 	if i < len(pa.raw) {
 		return pa.raw[i]
