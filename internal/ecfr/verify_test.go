@@ -1075,7 +1075,7 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		"normalized text",
 		"layout",
 		"information only",
-		"writes verified_on: null and exits 1",
+		"writes verified_on: null",
 		"Supplement I",
 		"plan step 8",
 	} {
@@ -1146,6 +1146,9 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		// PR #13's round 6, C-R3 and C-A11: --latest's refusal of
 		// supplement-i/41's stored files, and its findings.
 		"its tree or sha256_text differs, or its citation note differs.",
+		// Round 2 of the ship gate, S4: what the one exit 1 that writes
+		// writes (ADR 0018).
+		"And a govinfo mismatch, which writes verified_on: null, removes verified_sha256_text and exits 1.",
 		// ADR 0018: a section's raw root.
 		"With --latest, also: for a section, a stored raw file that isn't well-formed or whose root element isn't the section's; for supplement-i/41, --verify's step 1 refuses; eCFR's latest version is newer than the stored one (for supplement-i/41, when it removed nothing, only if it is dated after the date eCFR is up to date as of, its fetched XML doesn't build, or its comments on 1024.41 have another sha256_text), older (eCFR no longer lists the stored version as latest), or removed the section",
 	} {

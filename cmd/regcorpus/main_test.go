@@ -179,14 +179,16 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 		// supplement-i/41, the doesn't-build exit and the date bound too;
 		// round 6, C-R2: a newer removal exits 1 as a section's does, and a
 		// request that fails is no information.
-		"section is newer or older than the stored one, or removed the section (R1b);",
+		// Round 2 of the ship gate, S4: a section's raw root, as fetch
+		// checks a body (ADR 0018).
+		"section is newer or older than the stored one, or removed the section (R1b), or a stored section's raw XML isn't one well-formed document with its root element, TYPE and N;",
 		"for supplement-i/41, a newer latest version that removed nothing exits 1 when it is dated after the date eCFR is up to date as of; else it is fetched, and exits 1 when its fetched XML doesn't build or its 41() slice has another sha256_text than the stored one, and is information when that slice has the stored one; writing nothing",
 		"a finding of fetch --verify or --latest",
 		"the one exit 1 that writes is fetch --verify's govinfo mismatch, which writes verified_on: null",
 		// ADR 0018, and the ship gate's R7 and R8: the binding in each
 		// summary that writes verified_on or meta.yaml.
 		"govinfo 2026 edition, and set verified_on, with verified_sha256_text, in its meta.yaml (R1);",
-		"set one of these two fields in a stored source's meta.yaml (R1), keeping the rest but a verified_on date not bound to sha256_text, which becomes null, and a verified_sha256_text beside no date, which is removed; the raw XML must have the section's root, and each citation must be in its <CITA>",
+		"set one of these two fields in a stored source's meta.yaml (R1), keeping the rest but a verified_on date not bound to sha256_text, which becomes null, and a verified_sha256_text beside no date, which is removed; the raw XML must be one well-formed document with the section's root element, TYPE and N, and each citation must be in its <CITA>",
 		"in its meta.yaml, offline, from its raw XML (R1, R1a); a new sha256_text sets verified_on, if present, to null, as does a date not bound to it, and a verified_sha256_text beside no date is removed",
 		"which writes verified_on: null and removes verified_sha256_text), 2 anything that",
 		"2 anything that stops the command (usage, network, eCFR, govinfo,",
