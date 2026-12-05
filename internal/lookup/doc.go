@@ -29,9 +29,12 @@
 //     version_fr_citations, and anchors.Derived.Stale (tree.json, text.md
 //     and sha256_text are BuildAs's); then it finds the node in the
 //     derived tree; and last, after every other check (for a paragraph of
-//     1024.41, supplement-i/41's too, below), the verified_on of each
-//     meta.yaml it checked, refusing a date not bound to sha256_text
-//     (meta.Binding; ADR 0018, the owner's Q5). Its errors are typed
+//     1024.41, supplement-i/41's too, below), the verified_on of the
+//     meta.yaml it prints, then, for a paragraph of 1024.41,
+//     supplement-i/41's, refusing a date not bound to sha256_text
+//     (meta.Binding; ADR 0018, the owner's Q5). A comment checks only its
+//     own source's date, not that of 1024.41, which it checks to resolve
+//     its headings (the owner's Q9). Its errors are typed
 //     (ErrNotRoot, ErrNoSource, ErrNoAnchor; errors.Is), a stored file's
 //     refusal or an unbound date an *l0.Conflict, so C6's quote
 //     matching (plan step 13), inventory --init (14), show (15) and verify

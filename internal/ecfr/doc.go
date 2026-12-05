@@ -18,13 +18,13 @@
 // (fetch --verify) verified_on and verified_sha256_text, each through
 // l0.Update, each keeping the fields it doesn't set, but for one rule of
 // l0.Update's: a new sha256_text, or a verified_on date not bound to
-// sha256_text by verified_sha256_text, sets verified_on, if present, to
-// null in the same write (the owner's call Q5, 2026-11-28, on the chief of
-// staff's round-2 ruling §1; ADR 0015; the owner's Q1, ADR 0018), and any
-// write removes a verified_sha256_text beside no date (the owner's Q8).
-// Before writing anything, l0.Update checks the
-// stored state (l0's Stored); parse and fetch --verify then check the raw
-// XML as text does (internal/anchors' derive).
+// sha256_text by verified_sha256_text, sets verified_on, if present, to null
+// in the same write (the owner's call Q5, 2026-11-28, on the chief of staff's
+// round-2 ruling §1; ADR 0015; the owner's Q1, ADR 0018), and any write
+// removes a verified_sha256_text beside no date (the owner's Q8). Before
+// writing anything, l0.Update checks the stored state (l0's Stored); parse
+// and fetch --verify then check the raw XML as text does (internal/anchors'
+// derive).
 //
 // Built (plan step 2): `regcorpus fetch [--date YYYY-MM-DD] [section ...]`
 // for 1024.41, 1024.30 and 1024.31, and since plan step 8 supplement-i/41
@@ -88,29 +88,27 @@
 //   - --date fetches that point in time into .cache/ecfr/title-12/ (git
 //     ignores it), never into sources/, and writes no meta.yaml.
 //
-// Built (plan step 3; ADRs 0010 and 0011): `regcorpus meta
-// set <section> <field> <value ...>` (metaset.go) sets version_effective_date
-// or version_fr_citations in a stored source's meta.yaml and nothing else;
-// every other field is refused (exit 2). It refuses a name in another case as
-// fetch does; through l0.Update, under the source's lock, it first makes the
+// Built (plan step 3; ADRs 0010 and 0011): `regcorpus meta set <section>
+// <field> <value ...>` (metaset.go) sets version_effective_date or
+// version_fr_citations in a stored source's meta.yaml and nothing else; every
+// other field is refused (exit 2). It refuses a name in another case as fetch
+// does; through l0.Update, under the source's lock, it first makes the
 // stored-state check fetch makes, then the root check fetch makes of a body
 // (storedRoot, ADR 0018), then sets the field and replaces meta.yaml whole;
 // setting the value a field has writes nothing unless the write clears an
 // unbound date or a stray hash (ADR 0018), which its line then names
 // (ruleTail, from what l0.Update says it changed). version_effective_date is
 // set as given; only its form is checked (internal/meta). Each citation, each
-// given once, must
-// be cited in a citation note (<CITA>) of the raw XML meta.yaml describes
-// (anchors.Cited, which parse, fetch --verify and text make on the stored
-// citations too, since round 2 of PR #11, and fetch --latest on a slice of
-// Supplement I's, since plan step 8; it reads each run of a note's
-// text on its own, shorthand pages too), and raw XML that is not
-// well-formed or has another root refuses either field (exit 1); that
-// checks membership
-// only, not that the page is the amendment that produced the version. The
-// values are read from the Federal Register and eCFR outside the tool (plan
-// step 3's diff record, in its PR); meta set checks only what L0 itself can
-// check.
+// given once, must be cited in a citation note (<CITA>) of the raw XML
+// meta.yaml describes (anchors.Cited, which parse, fetch --verify and text
+// make on the stored citations too, since round 2 of PR #11, and fetch
+// --latest on a slice of Supplement I's, since plan step 8; it reads each run
+// of a note's text on its own, shorthand pages too), and raw XML that is not
+// well-formed or has another root refuses either field (exit 1); that checks
+// membership only, not that the page is the amendment that produced the
+// version. The values are read from the Federal Register and eCFR outside the
+// tool (plan step 3's diff record, in its PR); meta set checks only what L0
+// itself can check.
 //
 // Built (plan step 5; ADR 0013): `regcorpus parse <section> ...`
 // (parsecmd.go), offline, the chief of staff's choice of command. Its handler

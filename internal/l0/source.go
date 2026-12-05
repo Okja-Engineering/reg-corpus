@@ -315,28 +315,27 @@ const (
 // holding s's lock (one Update per source at a time, across processes) from
 // before it reads until the last file is replaced, it reads s's directory
 // (Read, which checks the way again), checks it (Stored), and lets set
-// change the fields its command owns, given the raw XML that check read
-// and what Read found (st: whether s holds an overrides.yaml, say), and
-// return s's derived files or nil. A sha256_text set leaves other than
-// the stored one (NewText), or else a verified_on date not bound to
-// sha256_text (meta.Binding; Unbound), sets verified_on, if present, to
-// null in the same write (Unbind), whatever set did with it: verified_on
-// says a matching run saw that sha256_text, the one verified_sha256_text
-// names (the owner's call Q5, 2026-11-28, on the chief of staff's round-2
-// ruling §1 of PR #11, from the owner's step 6 calls F1 and F5; ADR 0015;
-// the owner's Q1, ADR 0018), and only fetch --verify, which never changes
-// sha256_text, sets a date. A verified_sha256_text beside no date is
-// removed in any write (the owner's Q8). So a set that changes nothing
-// else writes meta.yaml when that rule changes it, and Wrote says, once
-// meta.yaml is written, what the rule changed (Nulled, by which rule;
-// Removed). Before writing anything it checks each derived file: missing,
-// or a regular file (anything else is a *Conflict); one it can't read is
-// an error, not a difference. Then it
+// change the fields its command owns, given the raw XML that check read and
+// what Read found (st: whether s holds an overrides.yaml, say), and return
+// s's derived files or nil. A sha256_text set leaves other than the stored
+// one (NewText), or else a verified_on date not bound to sha256_text
+// (meta.Binding; Unbound), sets verified_on, if present, to null in the same
+// write (Unbind), whatever set did with it: verified_on says a matching run
+// saw that sha256_text, the one verified_sha256_text names (the owner's call
+// Q5, 2026-11-28, on the chief of staff's round-2 ruling §1 of PR #11, from
+// the owner's step 6 calls F1 and F5; ADR 0015; the owner's Q1, ADR 0018),
+// and only fetch --verify, which never changes sha256_text, sets a date. A
+// verified_sha256_text beside no date is removed in any write (the owner's
+// Q8). So a set that changes nothing else writes meta.yaml when that rule
+// changes it, and Wrote says, once meta.yaml is written, what the rule
+// changed (Nulled, by which rule; Removed). Before writing anything it
+// checks each derived file: missing, or a regular file (anything else is a
+// *Conflict); one it can't read is an error, not a difference. Then it
 // replaces, in turn, tree.json, text.md and meta.yaml (what meta.Marshal
 // writes), each only when its bytes differ, each whole (a temporary file
-// renamed over it). So raw XML is never written here, meta.yaml is only
-// what internal/meta renders, and a derived file is only s's own tree.json
-// or text.md, from the raw XML Stored checked, under s's lock.
+// renamed over it). So raw XML is never written here, meta.yaml is only what
+// internal/meta renders, and a derived file is only s's own tree.json or
+// text.md, from the raw XML Stored checked, under s's lock.
 //
 // It returns that meta.yaml and which files it replaced. Every *Conflict is
 // found before the first write, so a *Conflict means nothing was written. An

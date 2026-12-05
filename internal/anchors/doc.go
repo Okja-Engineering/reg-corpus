@@ -56,28 +56,27 @@
 //   - The one check of a stored source (check.go; round 2 of PR #11, §2),
 //     network-free, in this order, each refusal an *l0.Conflict: (1) its
 //     identity and raw file (l0's Stored: meta.yaml names the source, raw/
-//     holds exactly the raw file it describes, with sha256_raw's bytes);
-//     (2) no overrides.yaml, since applying overrides isn't built (R1a);
-//     (3) the raw XML builds in the source's form (BuildAs, the form
-//     l0.Source.Form names: the parser's location, another kind's root
-//     among what it refuses, or where
-//     text.md would break a line or show an empty one); (4) it is the
-//     source's section (l0.Source.Section, the root's N) and interprets
-//     what the source does (l0.Source.Interprets' Section, or nothing);
-//     (5) its citation note cites each of version_fr_citations (Cited,
-//     cited.go, the check meta set makes, ADR 0011); then (6) tree.json,
-//     text.md and sha256_text are what it derives (Derived.Stale). So what
-//     the source table says a source is, its root's element, TYPE and N
-//     and the section it interprets, is checked on the stored raw XML here
-//     and in the parser, never taken from it (PR #13's round 3, §1). l0's
-//     Stored, step 1, parses no XML, so a command that makes it and not
-//     steps 2 to 4 (meta set and fetch --latest on a section) checks only
+//     holds exactly the raw file it describes, with sha256_raw's bytes); (2)
+//     no overrides.yaml, since applying overrides isn't built (R1a); (3) the
+//     raw XML builds in the source's form (BuildAs, the form l0.Source.Form
+//     names: the parser's location, another kind's root among what it
+//     refuses, or where text.md would break a line or show an empty one);
+//     (4) it is the source's section (l0.Source.Section, the root's N) and
+//     interprets what the source does (l0.Source.Interprets' Section, or
+//     nothing); (5) its citation note cites each of version_fr_citations
+//     (Cited, cited.go, the check meta set makes, ADR 0011); then (6)
+//     tree.json, text.md and sha256_text are what it derives
+//     (Derived.Stale). So what the source table says a source is, its root's
+//     element, TYPE and N and the section it interprets, is checked on the
+//     stored raw XML here and in the parser, never taken from it (PR #13's
+//     round 3, §1). l0's Stored, step 1, parses no XML, so a command that
+//     makes it and not steps 2 to 4 (meta set and fetch --latest on a
+//     section) checks only that the raw XML is one well-formed document with
 //     the root's element, TYPE and N, by fetch's check of a body
 //     (internal/ecfr's storedRoot, ADR 0018), not that it builds or what it
 //     interprets; meta set also makes step 5's check of the citations it
-//     sets; plain
-//     fetch makes it too, then compares the stored bytes with the XML eCFR
-//     serves, whose root it has checked. Steps 2 to 5 are one
+//     sets; plain fetch makes it too, then compares the stored bytes with
+//     the XML eCFR serves, whose root it has checked. Steps 2 to 5 are one
 //     unexported derivation. Its write half is Write; its check half is
 //     Check (fetch --verify, inside l0.Update, which makes step 1) and
 //     CheckStored (step 1 by l0.Read and Stored, then Check: `regcorpus
@@ -94,9 +93,8 @@
 //     sha256_text changes or it is a date not bound to sha256_text, and
 //     removes a verified_sha256_text beside no date (the owner's call Q5,
 //     2026-11-28, on the chief of staff's round-2 ruling §1; ADR 0015; ADR
-//     0018). It refuses (*l0.Conflict,
-//     nothing written) what Update refuses and what steps 2 to 5 refuse,
-//     and returns the meta.yaml Update left.
+//     0018). It refuses (*l0.Conflict, nothing written) what Update refuses
+//     and what steps 2 to 5 refuse, and returns the meta.yaml Update left.
 //   - Derived.Stale (write.go) is the one comparison of a source's stored
 //     L0 with what BuildAs derived from its raw XML: tree.json and text.md
 //     (l0.State.Stale) and meta.yaml's sha256_text, naming each that

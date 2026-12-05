@@ -22,8 +22,9 @@ import (
 // whose tree, sha256_text or citation note differs, a govinfo edition whose
 // text differs.
 // It is reported and the command exits 1, as for an *l0.Conflict. It writes
-// nothing, but for a govinfo mismatch, which writes verified_on: null
-// (spec "L0 meta.yaml"; ADR 0014, F8: E-a).
+// nothing, but for a govinfo mismatch, which writes verified_on: null and
+// removes verified_sha256_text (spec "L0 meta.yaml"; ADR 0014, F8: E-a;
+// ADR 0018).
 type Finding struct{ msg string }
 
 func (e *Finding) Error() string { return e.msg }
@@ -52,16 +53,15 @@ type granule struct {
 // fails: what is stored, derived again from the raw XML that check read
 // (storedVersion); eCFR's latest version date, then that version's fresh
 // tree, sha256_text and citation note with the stored version's
-// (freshVersion); then
-// govinfo's 2026 edition with the stored version (edition), never with the
-// fresh fetch, whose bytes may differ from it (F1: A): verified_on says
-// what is stored reads as govinfo prints it (worklist round 2, §1). It
-// sets only verified_on and verified_sha256_text: the run's UTC date and
-// the sha256_text it checked on a match, unless it holds a date bound to
-// sha256_text already (F5: V-a; ADR 0018); null, the hash removed, on a
-// govinfo mismatch (F4 a), which is also a *Finding. Then, the verdict
-// written and the lock released, it keeps the granule in the cache; a
-// cache that can't keep it is a *cacheError (exit 2) beside that verdict.
+// (freshVersion); then govinfo's 2026 edition with the stored version
+// (edition), never with the fresh fetch, whose bytes may differ from it (F1:
+// A): verified_on says what is stored reads as govinfo prints it (worklist
+// round 2, §1). It sets only verified_on and verified_sha256_text: the run's
+// UTC date and the sha256_text it checked on a match, unless it holds a date
+// bound to sha256_text already (F5: V-a; ADR 0018); null, the hash removed,
+// on a govinfo mismatch (F4 a), which is also a *Finding. Then, the verdict
+// written and the lock released, it keeps the granule in the cache; a cache
+// that can't keep it is a *cacheError (exit 2) beside that verdict.
 func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 	var lines []string
 	say := func(format string, a ...any) { lines = append(lines, s.Name+": "+fmt.Sprintf(format, a...)) }
@@ -137,11 +137,10 @@ func storedVersion(root string, s Source, raw []byte, st l0.State, say func(stri
 // freshVersion asks eCFR's version list where the stored version stands
 // (standOf): eCFR's latest must be it, dated m's source_version_date. Then
 // it fetches that version, builds it as regcorpus parse does
-// (anchors.BuildAs, with sd.As: in the stored version's form, and a slice
-// of Supplement I against the section its headings resolved against in
-// the stored version), and compares
-// it with sd's tree, m's sha256_text (F6: i, T2) and sd's citation note
-// (ADR 0018), naming what differs.
+// (anchors.BuildAs, with sd.As: in the stored version's form, and a slice of
+// Supplement I against the section its headings resolved against in the
+// stored version), and compares it with sd's tree, m's sha256_text (F6: i,
+// T2) and sd's citation note (ADR 0018), naming what differs.
 // The normalized text is the version (F1: A): raw bytes that differ are
 // information only. Any difference is a *Finding.
 func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, sd *anchors.Derived, say func(string, ...any)) error {

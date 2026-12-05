@@ -112,12 +112,11 @@ program (141 in a shell), and a stdout closed with >&- is /dev/null to
 Go's runtime, so that run exits 0.
 `
 
-// TextMain runs `regcorpus text [--json] <anchor>` in c with args
-// (excluding the command name) and returns the exit code: 0 printed; 1 no
-// such anchor, a stored file that refuses, or a verified_on date not bound
-// to sha256_text (*l0.Conflict); 2 usage, not
-// the corpus root, an argument that names no source, or a file it can't
-// read (exitCode). It resolves and renders
+// TextMain runs `regcorpus text [--json] <anchor>` in c with args (excluding
+// the command name) and returns the exit code: 0 printed; 1 no such anchor,
+// a stored file that refuses, or a verified_on date not bound to sha256_text
+// (*l0.Conflict); 2 usage, not the corpus root, an argument that names no
+// source, or a file it can't read (exitCode). It resolves and renders
 // everything before it prints, so on an error stdout holds nothing; each
 // line it prints is one Write, and --json's one line one Write. A write to
 // stdout that fails is cmd/regcorpus's to decide, from the sink: exit 2

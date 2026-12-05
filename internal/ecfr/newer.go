@@ -16,9 +16,9 @@ import (
 // and returns the lines to print. It reads s's meta.yaml, makes the
 // stored-state check (l0's Stored) and, for a section, the root check fetch
 // makes of a body (storedRoot; ADR 0018), reads eCFR's version list, and
-// writes nothing. For a section, the version list alone decides, as R1b
-// reads (F1: A; a slice of Supplement I, below): unless
-// eCFR's latest version is the stored one (standing), it is a
+// writes nothing. For a section, the version list alone decides, as R1b reads
+// (F1: A; a slice of Supplement I, below): unless eCFR's latest version is
+// the stored one (standing), it is a
 // *Finding, exit 1, whose message is the line printed: a newer version is
 // the owner's F7 (L1, report only); an older one, or one that removed the
 // section, the chief of staff's rulings (F8; worklist round 1, §5).
