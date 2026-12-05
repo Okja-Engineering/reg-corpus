@@ -224,15 +224,16 @@ func TestTextPrintsTheUncheckedFieldsAsStored(t *testing.T) {
 // bound to it (ADR 0018), and writes nothing; a parse that writes another (a
 // raw XML edited, its sha256_raw made to match: round 2's code confirm's
 // c-rawedit-parse) sets verified_on to null and removes verified_sha256_text
-// in the same write and says so, in meta set's words (ADR 0018), and text
-// then prints that null; a parse after that changes nothing.
+// in the same write and says so, naming the new sha256_text as the cause
+// (ADR 0018), and text then prints that null; a parse after that changes
+// nothing.
 func TestParseNullsVerifiedOnOnlyForANewSHA256Text(t *testing.T) {
 	root := corpusRoot(t)
 	kept := stored41(t, root, &meta.NullDate{Date: "2026-11-20", Valid: true})
 	storedSupp(t, root)
 	metaLine := func(verb string, sum meta.SHA256, verified string) string {
 		if verb == "wrote" && verified == "null" { // the write set the date to null, and says so (ADR 0018)
-			return "1024.41: wrote " + metaPath("1024.41") + `: sha256_text: "` + string(sum) + `"` + nulledTail + "\n"
+			return "1024.41: wrote " + metaPath("1024.41") + `: sha256_text: "` + string(sum) + `"` + newTextTail + "\n"
 		}
 		return "1024.41: " + verb + " " + metaPath("1024.41") + `: sha256_text: "` + string(sum) + `", verified_on: ` + verified + boundTail(verified, string(sum)) + "\n"
 	}
@@ -275,9 +276,12 @@ func TestParseNullsVerifiedOnOnlyForANewSHA256Text(t *testing.T) {
 
 // The words every command that writes meta.yaml (parse, meta set) ends its
 // meta.yaml line with when the writer's rule set a verified_on date to
-// null, or removed a verified_sha256_text beside no date (ADR 0018).
+// null, naming the rule that did (a new sha256_text, ADR 0015, or a date
+// not bound to sha256_text, ADR 0018), or removed a verified_sha256_text
+// beside no date (ADR 0018).
 const (
-	nulledTail  = "; verified_on: null (it was a date not bound to sha256_text; ADR 0018)"
+	newTextTail = "; verified_on: null (sha256_text changed; ADR 0015)"
+	unboundTail = "; verified_on: null (it was a date not bound to sha256_text; ADR 0018)"
 	removedTail = "; verified_sha256_text removed (it stood beside no verified_on date; ADR 0018)"
 )
 
@@ -296,8 +300,8 @@ func TestParseClearsAnUnboundDateOrAStrayHash(t *testing.T) {
 		h    meta.SHA256
 		line string // meta.yaml's line
 	}{
-		{"S2 a date with no hash", date, "", "wrote " + metaPath("1024.41") + `: sha256_text: "` + text41 + `"` + nulledTail},
-		{"S3 a date bound to another sha256_text", date, otherText, "wrote " + metaPath("1024.41") + `: sha256_text: "` + text41 + `"` + nulledTail},
+		{"S2 a date with no hash", date, "", "wrote " + metaPath("1024.41") + `: sha256_text: "` + text41 + `"` + unboundTail},
+		{"S3 a date bound to another sha256_text", date, otherText, "wrote " + metaPath("1024.41") + `: sha256_text: "` + text41 + `"` + unboundTail},
 		{"S5 null beside a hash", &meta.NullDate{}, meta.SHA256(text41), "wrote " + metaPath("1024.41") + `: sha256_text: "` + text41 + `", verified_on: null` + removedTail},
 		{"S6 absent beside a hash", nil, meta.SHA256(text41), "wrote " + metaPath("1024.41") + `: sha256_text: "` + text41 + `"` + removedTail},
 		{"S1 a date bound to sha256_text", date, meta.SHA256(text41),

@@ -68,9 +68,9 @@ func exists(root, slash string) bool {
 // and verified_sha256_text beside no sha256_text, when meta.yaml is verb
 // ("wrote" or "unchanged"). The write that sets sha256_text sets a date to
 // null (the owner's call Q5, 2026-11-28, on the chief of staff's round-2
-// ruling §1 of PR #11; ADR 0015) and removes a hash beside no date, each
-// said in meta set's words (ADR 0018); after it, verified_on, if present,
-// is null.
+// ruling §1 of PR #11; ADR 0015), saying so with that rule, and removes a
+// hash beside no date, saying so (ADR 0018); after it, verified_on, if
+// present, is null.
 func committedTail(t *testing.T, id, verb string) string {
 	t.Helper()
 	m, err := meta.Parse(repoFile(t, metaPath(id)))
@@ -78,7 +78,7 @@ func committedTail(t *testing.T, id, verb string) string {
 		t.Fatal(err)
 	}
 	if verb == "wrote" && m.Dated() {
-		return nulledTail
+		return newTextTail
 	}
 	tail := ""
 	if m.VerifiedOn != nil {
@@ -415,8 +415,9 @@ func TestParseUsageGivesExitCodes(t *testing.T) {
 		// ADR 0018: the binding.
 		"keeping every other field but verified_on and verified_sha256_text: when sha256_text changes, or verified_on is a date not bound to sha256_text (verified_sha256_text absent or another), verified_on, if present, is set to null in the same write, since it vouches for no text this sha256_text names (only fetch --verify sets a date); and a verified_sha256_text beside no date is removed (ADR 0018).",
 		// The ship gate's R4: the line says what the writer's rule
-		// changed, as meta set's does.
-		"meta.yaml's line gives its sha256_text and, when it has one, its verified_on and verified_sha256_text; when the write set a verified_on date to null or removed a verified_sha256_text beside no date, it says so instead, in meta set's words.",
+		// changed, as meta set's does; round 2's S2: which rule set a
+		// date to null, and that a removed hash is added to the line.
+		`meta.yaml's line gives its sha256_text and, when it has one, its verified_on and verified_sha256_text, but a verified_on date the write set to null: the line ends instead with "verified_on: null" and the rule that set it, "sha256_text changed" or "it was a date not bound to sha256_text". When the write removed a verified_sha256_text beside no date, the line ends by saying so. meta set's line ends in the same words.`,
 	} {
 		if !strings.Contains(usage, want) {
 			t.Errorf("usage lacks %q:\n%s", want, stdout)
