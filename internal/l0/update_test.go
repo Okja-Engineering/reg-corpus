@@ -172,7 +172,9 @@ func TestUpdateWritesOnlyTheSourcesOwnFiles(t *testing.T) {
 // NewText for a sha256_text other than the stored one, ADR 0015, named
 // whenever it holds; else Unbound, for a date not bound to the sha256_text
 // written, ADR 0018), or a verified_sha256_text beside no date it removed
-// (Removed).
+// (Removed), and only once meta.yaml is written: where the rule only undoes
+// what set did (a date with no hash set over a stored null), the file is as
+// it was, so nothing is written and Wrote says nothing.
 func TestUpdateKeepsOnlyABoundVerifiedOn(t *testing.T) {
 	const (
 		old   = meta.SHA256("1111111111111111111111111111111111111111111111111111111111111111")
@@ -207,6 +209,7 @@ func TestUpdateKeepsOnlyABoundVerifiedOn(t *testing.T) {
 		{"a date set with another sha256_text", nil, "", other, true, other, null, "", true, "text"},
 		{"a date set bound to the same sha256_text", nil, "", old, true, old, date, old, true, ""},
 		{"a date set with no verified_sha256_text", nil, "", old, true, "", null, "", true, "unbound"},
+		{"S4, a date set with no verified_sha256_text", null, "", old, true, "", null, "", false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
