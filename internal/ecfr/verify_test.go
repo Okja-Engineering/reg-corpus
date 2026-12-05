@@ -407,6 +407,12 @@ func TestVerifyComparesTheCitationNote(t *testing.T) {
 			"none, stored or fresh", 0},
 		{"White_Space runs and a no-break space in the note", "1024.41", replaced(raw41, "[78 FR 10876, Feb. 14, 2013,", "[78 FR 10876,  Feb. 14,\t2013,"), nil,
 			"equal (normalized)", 0},
+		// The owner's Q12: a second final line break collapses with the
+		// first under decision 13, so the notes compare equal; only a dropped
+		// one differs. (A section's fresh XML with it doesn't build:
+		// TestVerifyRefusesASectionNoteWithASecondFinalBreak.)
+		{"the appendix's fresh note with a second final line break", "supplement-i/41", replaced(rawS, "2025]\n</CITA>", "2025]\n\n</CITA>"), nil,
+			"equal (normalized)", 0},
 		{"a byte-only change in the appendix outside the slice", "supplement-i/41", replaced(rawS, "Coverage of RESPA", "Coverage  of RESPA"), nil,
 			"equal (normalized)", 0},
 	} {
@@ -451,6 +457,35 @@ func TestVerifyComparesTheCitationNote(t *testing.T) {
 				t.Errorf("govinfo was asked after a note that differs")
 			}
 		})
+	}
+}
+
+// TestVerifyRefusesASectionNoteWithASecondFinalBreak (the owner's Q12, ADR
+// 0018's correction to Q6): for a section, whose note text.md shows on one
+// line, a fresh note with a second final line break makes eCFR's fresh XML
+// fail to build as parse builds it, before the notes are compared, so
+// --verify exits 1 and writes nothing, as for any fresh XML that doesn't
+// build; the appendix's note, outside text.md, compares equal
+// (TestVerifyComparesTheCitationNote).
+func TestVerifyRefusesASectionNoteWithASecondFinalBreak(t *testing.T) {
+	raw41 := string(repoFile(t, rawPath("1024.41")))
+	if strings.Count(raw41, "2025]\n</CITA>") != 1 {
+		t.Fatal("1024.41's note doesn't end in one line break")
+	}
+	f, c := verifyFake(t)
+	f.set(xmlURI(latest["1024.41"], "1024.41"), reply{body: strings.Replace(raw41, "2025]\n</CITA>", "2025]\n\n</CITA>", 1)})
+	root := corpusRoot(t)
+	stored41(t, root, &meta.NullDate{Date: "2026-11-20", Valid: true})
+	before := sourcesOf(t, root)
+	code, stdout, stderr := verifyAt(t, root, c, "2026-11-25", "1024.41")
+	if want := "doesn't build as regcorpus parse builds the stored version: anchors: 1024.41 CITA holds a line break"; code != 1 || !strings.Contains(stderr, want) || strings.Contains(stdout, "citation note:") {
+		t.Errorf("exit %d, stdout\n%s\nstderr %q; want 1, no note compared, and %q", code, stdout, stderr, want)
+	}
+	if !equalTrees(before, sourcesOf(t, root)) {
+		t.Errorf("files changed under sources/")
+	}
+	if asked(f, "/link/") || asked(f, "/content/") {
+		t.Errorf("govinfo was asked")
 	}
 }
 
