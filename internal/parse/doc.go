@@ -308,15 +308,17 @@
 //     place: for example, a label before the first definition, a letter
 //     label, a label whose level isn't open ((ii) or (A) right after a
 //     definition), a chained label that doesn't open the level below
-//     ((1)(2)), or a label of a shape no section reads. Each is
-//     Unplaceable, with the detail place, fit or labelAt gives it ("a
-//     label before the first definition is under no term", "letter labels
-//     are not read here"). Skipped, Repeated and OutOfOrder are as in
-//     every scheme. A definitions section with no definition fails as
-//     Malformed at its root's start tag, a check made last: every
-//     paragraph's lead and every label's place (ParseAs's second and third
-//     passes) come before it, so an introductory paragraph followed only by
-//     labels fails at the first label, as Unplaceable.
+//     ((1)(2)), or a label of a shape no section reads. A label of a shape
+//     no section reads is refused already at its paragraph's lead, before
+//     any label is placed. Each is Unplaceable, with the detail place, fit
+//     or labelAt gives it ("a label before the first definition is under
+//     no term", "letter labels are not read here"). Skipped, Repeated and
+//     OutOfOrder are as in every scheme. A definitions section with no
+//     definition fails as Malformed at its root's start tag, a check made
+//     last: every paragraph's lead and every label's place (ParseAs's
+//     second and third passes) come before it, so an introductory
+//     paragraph followed only by labels fails at the first label, as
+//     Unplaceable.
 //
 // Not built here:
 //   - Writing tree.json, text.md and per-node hashes into sources/,
