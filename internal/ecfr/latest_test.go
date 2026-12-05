@@ -158,6 +158,57 @@ func TestLatestChecksTheStoredStateFirst(t *testing.T) {
 	}
 }
 
+// TestLatestRefusesARawFileWithAnotherRoot (ADR 0018, the owner's Q3):
+// for a section, --latest checks that the stored raw file, the one
+// meta.yaml records, is one well-formed document whose root element, TYPE
+// and N are the section's, as fetch checks a body before storing it. Raw
+// XML of another kind or section, with sha256_raw its bytes', or not
+// well-formed, exits 1 naming the raw file, before the version list is
+// asked, printing and writing nothing. The committed raw file passes.
+func TestLatestRefusesARawFileWithAnotherRoot(t *testing.T) {
+	other := map[string]string{"1024.41": "1024.30", "1024.30": "1024.31", "1024.31": "1024.41"}
+	for _, id := range []string{"1024.41", "1024.30", "1024.31"} {
+		notOurs := "not " + id + "'s eCFR XML: root element "
+		for _, tc := range []struct {
+			name string
+			raw  []byte
+			why  string
+		}{
+			{"Supplement I's committed raw XML", repoFile(t, rawPath("supplement-i/41")), notOurs},
+			{other[id] + "'s committed raw XML", repoFile(t, rawPath(other[id])), notOurs},
+			{"a DIV8 of TYPE APPENDIX", rawOf(rootElement{"DIV8", "APPENDIX", id}, sectionContent, nil), notOurs},
+			{"a DIV9 of TYPE SECTION", rawOf(rootElement{"DIV9", "SECTION", id}, sectionContent, nil), notOurs},
+			{"an unquoted attribute", []byte("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DIV8 N=" + id + " TYPE=\"SECTION\">\n" + sectionContent + "</DIV8>\n"),
+				"not well-formed XML: "},
+		} {
+			t.Run(id+" holding "+tc.name, func(t *testing.T) {
+				f, c := newFake(t)
+				root := corpusRoot(t)
+				storedSourceBody(t, root, id, tc.raw)
+				before := tree(t, root)
+				code, stdout, stderr := latestAt(t, root, c, id)
+				if code != 1 || stdout != "" || !strings.Contains(stderr, rawPath(id)+": "+tc.why) {
+					t.Errorf("exit %d, stdout %q, stderr %q; want 1, nothing printed, and %q", code, stdout, stderr, rawPath(id)+": "+tc.why)
+				}
+				if asked(f, apiPath+"/versions/") {
+					t.Errorf("the version list was asked")
+				}
+				if !equalTrees(before, tree(t, root)) {
+					t.Errorf("files changed")
+				}
+			})
+		}
+		t.Run(id+" holding its committed raw XML", func(t *testing.T) {
+			_, c := newFake(t)
+			root := corpusRoot(t)
+			storedSource(t, root, id)
+			if code, stdout, stderr := latestAt(t, root, c, id); code != 0 || stderr != "" {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 0", code, stdout, stderr)
+			}
+		})
+	}
+}
+
 // TestLatestNotesAReissueOfTheStoredDate: an entry for the stored date
 // issued on or after the day retrieved_at names, a UTC date, is printed as
 // information and doesn't change the exit code (F1: A); one issued before
