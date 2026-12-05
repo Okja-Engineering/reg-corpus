@@ -388,6 +388,7 @@ func (p *parser) section() ([]*para, error) {
 				if err != nil {
 					return nil, err
 				}
+				p.tree.Note = &text
 				if !p.appendix() { // an appendix's one note is outside every slice
 					p.tree.Citation = text
 				}

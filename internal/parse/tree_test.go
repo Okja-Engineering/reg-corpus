@@ -38,6 +38,7 @@ func TestTreeJSON(t *testing.T) {
 	if err := json.Unmarshal(got, &back); err != nil {
 		t.Fatal(err)
 	}
+	tree.Note = nil // not in tree.json (ADR 0018)
 	if !reflect.DeepEqual(&back, tree) {
 		t.Errorf("JSON round trip differs")
 	}

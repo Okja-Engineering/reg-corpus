@@ -137,6 +137,7 @@ func verifyLines(t *testing.T, c *Client, cacheVerb, metaVerb, verified string) 
 		"1024.41: version: eCFR's latest 2025-07-15, stored source_version_date 2025-07-15: equal\n" +
 		"1024.41: tree: equal (91 nodes: the same paths in the same order, each with the same sha256)\n" +
 		"1024.41: sha256_text: equal, " + text41 + "\n" +
+		"1024.41: citation note: equal (normalized)\n" +
 		"1024.41: sha256_raw: fresh " + raw41 + ", stored " + raw41 + " (information only)\n" +
 		"1024.41: govinfo: " + c.Govinfo + govContent41 + " (DATE 2026-01-01, sha256 " + g + ")\n" +
 		"1024.41: govinfo 2026 edition: the heading and each of the 75 paragraphs equal the stored version's, normalized, and the text hashes to sha256_text\n" +

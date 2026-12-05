@@ -59,6 +59,7 @@ func TestVerifySupplementMatches(t *testing.T) {
 		"supplement-i/41: version: eCFR's latest 2025-07-15, stored source_version_date 2025-07-15: equal\n" +
 		"supplement-i/41: tree: equal (126 nodes: the same paths in the same order, each with the same sha256)\n" +
 		"supplement-i/41: sha256_text: equal, " + textSupp + "\n" +
+		"supplement-i/41: citation note: equal (normalized)\n" +
 		"supplement-i/41: sha256_raw: fresh " + rawSupp + ", stored " + rawSupp + " (information only)\n" +
 		"supplement-i/41: govinfo: " + c.Govinfo + govContentSupp + " (DATE 2026-01-01, sha256 " + g + ")\n" +
 		"supplement-i/41: govinfo 2026 edition: the heading and each of the 123 paragraphs equal the stored version's, normalized, and the text hashes to sha256_text\n" +
