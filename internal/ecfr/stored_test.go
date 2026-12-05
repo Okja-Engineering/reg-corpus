@@ -8,11 +8,13 @@
 package ecfr
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/okja-engineering/reg-corpus/internal/anchors"
+	"github.com/okja-engineering/reg-corpus/internal/lookup"
 	"github.com/okja-engineering/reg-corpus/internal/meta"
 )
 
@@ -387,5 +389,52 @@ func TestTextRefusesAnUnboundDate(t *testing.T) {
 	setBinding(t, root, "1024.30", date, "")
 	if code, stdout, stderr := textAtRoot(t, root, "1024-30-a"); code != 1 || stdout != "" || !strings.Contains(stderr, metaPath("1024.30")+`: verified_on "2026-11-20" has no verified_sha256_text`) {
 		t.Errorf("1024.30 S2, text 1024-30-a: exit %d, stdout %q, stderr %q; want 1 naming its meta.yaml", code, stdout, stderr)
+	}
+}
+
+// TestTextRefusesAnUnboundDateLast (ADR 0018, the owner's Q9: a comment's
+// "refusal order, wording and exit codes … stay as they are"): text's
+// refusal of an unbound date comes after every refusal it made before ADR
+// 0018, still before anything is printed. So an ID that names no anchor
+// is a miss (lookup.ErrNoAnchor, its own words) in a source whose date is
+// unbound, a comment's too; and a paragraph of 1024.41 whose own date is
+// unbound gets supplement-i/41's stored-file refusal while that source
+// refuses. Each exits 1 with nothing printed and nothing written.
+func TestTextRefusesAnUnboundDateLast(t *testing.T) {
+	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
+	for _, tc := range []struct {
+		name, unbound, id string
+		edit              func(t *testing.T, root string)
+		want, not         string // in stderr; not in it
+		miss              bool   // lookup.ErrNoAnchor
+	}{
+		{"no such paragraph", "1024.41", "1024-41-z", nil, `no anchor "1024-41-z" in 1024.41`, "verified_on", true},
+		{"no such comment", "supplement-i/41", "1024-41-b-2-i-interp-99", nil, `no anchor "1024-41-b-2-i-interp-99" in supplement-i/41`, "verified_on", true},
+		{"a paragraph while supplement-i/41 refuses", "1024.41", "1024-41-a",
+			func(t *testing.T, root string) { writeFile(t, root, dirSupp+"text.md", "stale\n") },
+			dirSupp + "text.md", "verified_on", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := corpusRoot(t)
+			stored41(t, root, date)
+			storedSuppOn(t, root, date)
+			setBinding(t, root, tc.unbound, date, "")
+			if tc.edit != nil {
+				tc.edit(t, root)
+			}
+			before := tree(t, root)
+			for _, args := range [][]string{{tc.id}, {"--json", tc.id}} {
+				code, stdout, stderr := textAtRoot(t, root, args...)
+				if code != 1 || stdout != "" || !strings.Contains(stderr, tc.want) || strings.Contains(stderr, tc.not) {
+					t.Errorf("text %v: exit %d, stdout %q, stderr %q; want 1, nothing printed, %q and no %q", args, code, stdout, stderr, tc.want, tc.not)
+				}
+			}
+			if _, err := corpus(root).Anchor(tc.id); errors.Is(err, lookup.ErrNoAnchor) != tc.miss {
+				t.Errorf("Anchor(%q): %v; want ErrNoAnchor %t", tc.id, err, tc.miss)
+			}
+			if !equalTrees(before, tree(t, root)) {
+				t.Errorf("files changed")
+			}
+		})
 	}
 }
