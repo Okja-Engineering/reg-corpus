@@ -402,7 +402,7 @@ func TestMetaHelpGivesTheExitCodes(t *testing.T) {
 		// ADR 0018: the root check, and what every write of meta.yaml does.
 		flat := strings.Join(strings.Fields(stdout), " ")
 		for _, w := range []string{
-			"the field named is set and every other field is kept as it is, but that the write sets a verified_on date not bound to sha256_text to null and removes a verified_sha256_text beside it or beside no date, as every write of meta.yaml does, and the line says so (ADR 0018). Setting the value a field already has writes nothing unless it clears one of those.",
+			`the field named is set and every other field is kept as it is, but that the write sets a verified_on date not bound to sha256_text to null and removes a verified_sha256_text beside it or beside no date, as every write of meta.yaml does (ADR 0018). The line then says what that changed: "verified_on: null" and why, or that a verified_sha256_text beside no date was removed; one beside the date set to null goes with the date and is not named. Setting the value a field already has writes nothing unless it clears such a date or hash.`,
 			`a regular file with sha256_raw's bytes; and that raw file is one well-formed XML document whose root element is the section's (<DIV8 TYPE="SECTION" N="<section>">, or for supplement-i/41 <DIV9 TYPE="APPENDIX" N="Supplement I to Part 1024">), the check fetch makes before storing a body (ADR 0018).`,
 			"raw XML that is not well-formed or whose root element isn't the section's (the check fetch makes before storing a body), or, when setting citations, a citation the note doesn't cite",
 		} {
@@ -874,8 +874,9 @@ func TestMetaSetRefusesARawFileWithAnotherRoot(t *testing.T) {
 // Q8): meta set's write, as every write of meta.yaml, sets a verified_on
 // date not bound to sha256_text to null and removes a verified_sha256_text
 // beside it or beside no date, so setting a field to the value it has writes
-// then, and the line says what else changed. A bound date is kept, and the
-// same call writes nothing.
+// then, and the line says what that changed: the date set to null (S2, S3),
+// not a hash beside it, or the stray hash removed (S5, S6). A bound date is
+// kept, and the same call writes nothing.
 func TestMetaSetClearsAnUnboundDateOrAStrayHash(t *testing.T) {
 	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
 	line := "1024.41: %s " + metaPath("1024.41") + `: version_effective_date: "2025-07-15"`

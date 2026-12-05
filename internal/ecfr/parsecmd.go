@@ -198,11 +198,12 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 // its sha256_text and, when it has one, its verified_on and
 // verified_sha256_text (verifiedFields), but a date the writer's rule set
 // to null, then what that rule changed, in the words meta set ends its
-// line with (ruleTail): a new sha256_text sets verified_on, if present, to
-// null (the owner's call Q5, 2026-11-28, on the chief of staff's round-2
-// ruling §1; ADR 0015), as does a date not bound to sha256_text, and a
-// write removes a verified_sha256_text beside a date it sets to null or
-// beside no date (ADR 0018).
+// line with (ruleTail): a date it set to null, with the rule that did (a
+// new sha256_text: the owner's call Q5, 2026-11-28, on the chief of
+// staff's round-2 ruling §1, ADR 0015; or a date not bound to sha256_text,
+// ADR 0018), or a verified_sha256_text beside no date it removed (ADR
+// 0018). A verified_sha256_text beside a date set to null goes with the
+// date, and the line doesn't name it.
 func parsedFields(w anchors.Written) string {
 	line := fieldLine(w.MetaYAML, "sha256_text")
 	if _, ok := field(w.MetaYAML, "verified_on"); ok && w.Nulled == l0.NotNulled {

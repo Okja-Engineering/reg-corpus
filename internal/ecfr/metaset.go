@@ -23,10 +23,13 @@ rewritten through internal/meta and internal/l0, under the source's lock:
 the field named is set and every other field is kept as it is, but that
 the write sets a verified_on date not bound to sha256_text to null and
 removes a verified_sha256_text beside it or beside no date, as every
-write of meta.yaml does, and the line says so (ADR 0018). Setting the
-value a field already has writes nothing unless it clears one of those.
-Every other field is written by the command that computes it (fetch, and
-the commands of later plan steps), never by meta set.
+write of meta.yaml does (ADR 0018). The line then says what that changed:
+"verified_on: null" and why, or that a verified_sha256_text beside no
+date was removed; one beside the date set to null goes with the date and
+is not named. Setting the value a field already has writes nothing unless
+it clears such a date or hash. Every other field is written by the
+command that computes it (fetch, and the commands of later plan steps),
+never by meta set.
 
 Before setting either field, meta set checks what is stored, as fetch does:
 meta.yaml is in the spec's schema and names the section as the source table
@@ -165,9 +168,10 @@ func parseSetting(key string, vals []string) (setting, error) {
 // apply sets st's field in s's meta.yaml under root through l0.Update, which
 // checks what is stored first, then the raw root (storedRoot), and keeps
 // every other field but an unbound date, set to null with any hash beside it
-// removed, or a stray hash, removed, which its line names (ruleTail; ADR
-// 0018), and returns the line to print: "wrote" or, when meta.yaml already
-// says it, "unchanged", with the field's line.
+// removed, or a stray hash, removed, and returns the line to print: "wrote"
+// or, when meta.yaml already says it, "unchanged", with the field's line,
+// then the date set to null or the stray hash removed, not a hash removed
+// with its date (ruleTail; ADR 0018).
 func (st setting) apply(root string, s Source) (string, error) {
 	b, w, err := l0.Update(root, s.stored(), func(m *meta.Meta, raw []byte, _ l0.State) (*l0.Derived, error) {
 		rawPath := s.stored().RawPath(m.SourceVersionDate)

@@ -288,10 +288,11 @@ func (st State) Stored(root string, s Source) ([]byte, error) {
 type Derived struct{ Tree, Text []byte }
 
 // Wrote says which of a source's files Update replaced, and what its rule
-// for verified_on changed of what set left in meta.yaml (ADR 0018), so
-// every command that writes through it can say so in the same words. Like
-// Meta, Nulled and Removed say only what was written: each is set only
-// once meta.yaml is.
+// for verified_on changed of what set left in meta.yaml: a date set to null,
+// by which rule, or a stray hash removed, not a hash removed with its date
+// (ADR 0018), so every command that writes through it can say so in the same
+// words. Like Meta, Nulled and Removed say only what was written: each is
+// set only once meta.yaml is.
 type Wrote struct {
 	Tree, Text, Meta bool
 	Nulled           NullRule // the rule that set a verified_on date to null, or NotNulled
@@ -328,15 +329,16 @@ const (
 // which never changes sha256_text, sets a date. A verified_sha256_text
 // beside no date is removed in any write (the owner's Q8). So a set that
 // changes nothing else writes meta.yaml when that rule changes it, and Wrote
-// says, once meta.yaml is written, what the rule changed (Nulled, by which
-// rule; Removed). Before writing anything it checks each derived file:
-// missing, or a regular file (anything else is a *Conflict); one it can't
-// read is an error, not a difference. Then it replaces, in turn, tree.json,
-// text.md and meta.yaml (what meta.Marshal writes), each only when its bytes
-// differ, each whole (a temporary file renamed over it). So raw XML is never
-// written here, meta.yaml is only what internal/meta renders, and a derived
-// file is only s's own tree.json or text.md, from the raw XML Stored
-// checked, under s's lock.
+// says, once meta.yaml is written, what the rule changed: a date it set to
+// null, by which rule (Nulled), or a stray hash it removed (Removed), not a
+// hash it removed with its date. Before writing anything it checks each
+// derived file: missing, or a regular file (anything else is a *Conflict);
+// one it can't read is an error, not a difference. Then it replaces, in
+// turn, tree.json, text.md and meta.yaml (what meta.Marshal writes), each
+// only when its bytes differ, each whole (a temporary file renamed over it).
+// So raw XML is never written here, meta.yaml is only what internal/meta
+// renders, and a derived file is only s's own tree.json or text.md, from the
+// raw XML Stored checked, under s's lock.
 //
 // It returns that meta.yaml and which files it replaced. Every *Conflict is
 // found before the first write, so a *Conflict means nothing was written. An

@@ -223,10 +223,10 @@ func TestTextPrintsTheUncheckedFieldsAsStored(t *testing.T) {
 // ADR 0015). A parse that writes the sha256_text it finds keeps verified_on,
 // bound to it (ADR 0018), and writes nothing; a parse that writes another (a
 // raw XML edited, its sha256_raw made to match: round 2's code confirm's
-// c-rawedit-parse) sets verified_on to null and removes verified_sha256_text
-// in the same write and says so, naming the new sha256_text as the cause
-// (ADR 0018), and text then prints that null; a parse after that changes
-// nothing.
+// c-rawedit-parse) sets verified_on to null in the same write, removing
+// verified_sha256_text with it, and says the date was set to null, naming
+// the new sha256_text as the cause (ADR 0018), and text then prints that
+// null; a parse after that changes nothing.
 func TestParseNullsVerifiedOnOnlyForANewSHA256Text(t *testing.T) {
 	root := corpusRoot(t)
 	kept := stored41(t, root, &meta.NullDate{Date: "2026-11-20", Valid: true})

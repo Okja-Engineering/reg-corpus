@@ -20,11 +20,11 @@
 // l0.Update's: a new sha256_text, or a verified_on date not bound to
 // sha256_text by verified_sha256_text, sets verified_on, if present, to null
 // in the same write (the owner's call Q5, 2026-11-28, on the chief of staff's
-// round-2 ruling §1; ADR 0015; the owner's Q1, ADR 0018), and any write
-// removes a verified_sha256_text beside a date it sets to null or beside no
-// date (the owner's Q8). Before writing anything, l0.Update checks the stored
-// state (l0's Stored); parse and fetch --verify then check the raw XML as
-// text does (internal/anchors' derive).
+// round-2 ruling §1; ADR 0015; the owner's Q1, ADR 0018), removing a
+// verified_sha256_text beside it (the architect's Unbind, ADR 0018), and any
+// write removes one beside no date (the owner's Q8). Before writing anything,
+// l0.Update checks the stored state (l0's Stored); parse and fetch --verify
+// then check the raw XML as text does (internal/anchors' derive).
 //
 // Built (plan step 2): `regcorpus fetch [--date YYYY-MM-DD] [section ...]`
 // for 1024.41, 1024.30 and 1024.31, and since plan step 8 supplement-i/41
@@ -119,8 +119,9 @@
 // sha256_text, removing a verified_sha256_text beside a date it sets to null
 // or beside no date), printing meta.yaml's sha256_text, verified_on and
 // verified_sha256_text, but a date that rule set to null, then what that rule
-// changed and, for a date, which rule did, in the words meta set ends its
-// line with (ruleTail). Sections are named, never defaulted. Every
+// changed, in the words meta set ends its line with (ruleTail): a date it set
+// to null, and which rule did, or a stray hash it removed, not a hash it
+// removed with its date. Sections are named, never defaulted. Every
 // source in the table has its parser goldens (stage 01: a source joins the
 // table only in the change that adds them; 1024.30 and 1024.31 since plan
 // step 9, ADR 0017). A source can be refused for, say, what the stored-state
