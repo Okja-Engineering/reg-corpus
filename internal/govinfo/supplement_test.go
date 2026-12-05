@@ -111,6 +111,7 @@ func TestReadCommentsRefusesWhatIsNotSupplementI(t *testing.T) {
 		{"another appendix", "<EAR>Pt. 1024, Supp. I</EAR>", "<EAR>Pt. 1026, Supp. I</EAR>", govinfo.ErrOtherSection},
 		{"no HD opens the comments", opens, strings.Replace(opens, "1024.41", "1024.42", 1), govinfo.ErrOtherSection},
 		{"two HDs open the comments", opens, opens + "\n" + opens, govinfo.ErrOtherSection},
+		{"two HDs open the comments, one the last block", "<CITA>", opens + "\n<CITA>", govinfo.ErrOtherSection},
 		{"no <P> in the comments", opens, opens + "\n<HD SOURCE=\"HD1\">Appendix X</HD>", govinfo.ErrNotGranule},
 		{"a SECTION in place of the APPENDIX", "<APPENDIX>", "<SECTION>", govinfo.ErrNotGranule},
 		{"an unknown element in the APPENDIX", opens, opens + "<GPH/>", govinfo.ErrNotGranule},
@@ -185,6 +186,8 @@ func TestReadCommentsSlicesAsParseDoes(t *testing.T) {
 			`a comment heading on 1024.41 outside its comments: "41(l) Another paragraph."`},
 		{"an HD Paragraph 41() heading before it", intro, intro + "\n" + `<HD SOURCE="HD3">Paragraph 41(b)(1).</HD>`, 0,
 			`a comment heading on 1024.41 outside its comments: "Paragraph 41(b)(1)."`},
+		{"an HD 41() heading as the last block", "<CITA>", `<HD SOURCE="HD3">41(l) Another paragraph.</HD>` + "\n<CITA>", 0,
+			`a comment heading on 1024.41 outside its comments: "41(l) Another paragraph."`},
 		// Round 6, 1a: an HD outside it that names 1024.41, after and
 		// before, as govinfo writes it (a thin space) and as eCFR does.
 		{"an HD § 1024.41(k)(5) after it", appendixMS, appendixMS + "\n" + `<HD SOURCE="HD2">§` + string(rune(0x2009)) + `1024.41(k)(5) continued</HD>` + comment, 0, // the error quotes it, escaped
@@ -199,6 +202,8 @@ func TestReadCommentsSlicesAsParseDoes(t *testing.T) {
 			`an HD outside the comments on 1024.41, "Section 1024.41, continued", names 1024.41`},
 		{"an HD bare § 1024.41 before it", intro, intro + "\n" + `<HD SOURCE="HD2">§ 1024.41</HD>` + comment, 0,
 			`an HD outside the comments on 1024.41, "§ 1024.41", names 1024.41`},
+		{"an HD § 1024.41(k)(5) as the first block", `<HD SOURCE="HED">`, `<HD SOURCE="HD2">§ 1024.41(k)(5) continued</HD>` + "\n" + `<HD SOURCE="HED">`, 0,
+			`an HD outside the comments on 1024.41, "§ 1024.41(k)(5) continued", names 1024.41`},
 		// Round 7, S2: as the APPENDIX's last block too (its CITA isn't one).
 		{"an HD § 1024.41(k)(5) as the last block", "<CITA>", `<HD SOURCE="HD2">§ 1024.41(k)(5) continued</HD>` + "\n<CITA>", 0,
 			`an HD outside the comments on 1024.41, "§ 1024.41(k)(5) continued", names 1024.41`},

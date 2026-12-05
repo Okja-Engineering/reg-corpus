@@ -19,7 +19,7 @@
 // passes; outside it, as written (WellFormed), so one fails.
 //
 // WellFormed (wellformed.go) is the one check of an XML document's form, and
-// Parse runs it first. fetch (internal/ecfr) runs it on every body before
+// Parse runs it first. Among others, fetch (internal/ecfr) runs it on every body before
 // storing it, and meta set on the raw XML it reads citations from, so the
 // three refuse the same malformed XML and can't drift apart. What it refuses
 // fails as Malformed with its message: XML that is not well-formed, an XML

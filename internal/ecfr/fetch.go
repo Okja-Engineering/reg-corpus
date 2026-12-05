@@ -64,7 +64,7 @@ eCFR is up to date as of. --latest asks for no such date either (below).
 
 --verify (plan step 6, ADR 0014) checks each section in three steps, and
 stops at the first that fails.
-  1. What is stored: the check above every writer of meta.yaml makes;
+  1. What is stored: the check above;
      no overrides.yaml (applying overrides isn't built yet, R1a; with
      none, it prints "overrides: none"); the raw XML builds as regcorpus
      parse builds it, as the source's kind (a section, or Supplement I's
@@ -73,9 +73,8 @@ stops at the first that fails.
      citation note (<CITA>) cites each of version_fr_citations, as meta
      set checks a citation; and tree.json, text.md and sha256_text are as
      regcorpus parse derives them from it, derived again and compared
-     (else run regcorpus parse). regcorpus parse and text check a stored
-     source the same way. No request but titles.json is made before this
-     passes.
+     (else run regcorpus parse). regcorpus text checks a stored source
+     the same way. No request but titles.json is made before this passes.
   2. eCFR: its latest version, read from its version list, must be the
      stored source_version_date (newer: run --latest; older: eCFR's list
      ends before the stored version); that version, fetched fresh and
@@ -177,9 +176,9 @@ isn't the section's XML, a granule of another section or edition, or one
 cache file under .cache/ that can't be kept (--date's, or --verify's
 granule, after verified_on is written: a disposable cache, which may be
 deleted), or, for --verify, a platform without the lock (darwin and linux
-have it); --verify then writes nothing under sources/. Each section is
-fetched whatever another's outcome; when they fail differently the larger
-code wins (2 over 1), and each failure is printed.
+have it). Each section is fetched whatever another's outcome; when they
+fail differently the larger code wins (2 over 1), and each failure is
+printed.
 `
 
 // fetcher runs `regcorpus fetch` in a corpus root.
@@ -248,8 +247,9 @@ func (f fetcher) main(args []string, stdout, stderr io.Writer) int {
 		return exitCode(err)
 	}
 
-	// Every fetch, --date's too, asks first whether eCFR is up to date and not
-	// mid-import, and fetches no date after the date it is up to date as of.
+	// Every fetch, --date's too, asks first whether eCFR is mid-import and the
+	// date it is up to date as of; without a flag or with --date, it fetches
+	// no date after that.
 	ctx := context.Background()
 	asOf, err := f.client.UpToDateAsOf(ctx)
 	if err == nil && at > asOf {
@@ -298,7 +298,7 @@ func each1(err error) []error {
 // checkRoot returns nil when root is a corpus root: one with a real
 // sources/ecfr/title-12/ directory (l0.CorpusRoot, which internal/lookup's
 // commands share). l0.RealDirs alone judges what is on the way (a symlink
-// or a file: a *l0.Conflict, exit 1), here as under every source; then a
+// or a file, say: a *l0.Conflict, exit 1); then a
 // root without it is not the corpus root (exit 2), and the error says to
 // run cmd from there.
 func checkRoot(root, cmd string) error { return l0.CorpusRoot(root, sourcesDir, cmd) }
@@ -307,9 +307,9 @@ func checkRoot(root, cmd string) error { return l0.CorpusRoot(root, sourcesDir, 
 // when that is missing, and returns the lines to print. It succeeds only when,
 // after it, raw/ holds exactly one entry, a regular file named for the latest
 // date with eCFR's bytes, and meta.yaml names that file's date and sha256. It
-// reads s's directory once (l0.Read) and, before storing anything, refuses
-// what contradicts that: another entry in raw/ (admits), and an existing
-// meta.yaml that fails the check every writer of one makes (l0's Stored).
+// reads s's directory (l0.Read) and, before storing anything, refuses,
+// for example, another entry in raw/ (admits), and an existing
+// meta.yaml that l0's Stored check refuses.
 func (f fetcher) latest(ctx context.Context, s Source, asOf Date) ([]string, error) {
 	vs, err := f.client.Versions(ctx, s)
 	if err != nil {

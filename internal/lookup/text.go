@@ -59,7 +59,7 @@ one given wins. -h or --help prints this and exits 0.
 It reads the source's meta.yaml, raw XML (raw/<source_version_date>.xml),
 tree.json and text.md, and nothing under registry/ or staging/, nothing
 from the network, and writes nothing. Before printing it checks the
-source as regcorpus parse and fetch --verify check it, deriving it again
+source as fetch --verify checks it, deriving it again
 from its raw XML, so the anchor ID resolves only to the own text parse
 derives for the node it names: meta.yaml is in the spec's schema; there is
 no overrides.yaml (applying overrides isn't built yet, R1a); the raw XML
@@ -90,7 +90,7 @@ Exit 0: printed. Exit 1, with nothing printed: no such anchor in the
 source the ID names or, for a comment's, in supplement-i/41 (an unknown
 label, another case, a section's own ID such as 1024-41 or 1024-31, an
 "interp" segment under 1024.30 or 1024.31); or a stored file refuses: the
-check above fails (a stored file that isn't what parse derives says to
+check above refuses (a stored file that isn't what parse derives says to
 run regcorpus parse; no meta.yaml, to run regcorpus fetch first), a
 symlink, a directory or another non-regular file is where meta.yaml, the
 raw file, tree.json or text.md goes, a symlink or a file is where a

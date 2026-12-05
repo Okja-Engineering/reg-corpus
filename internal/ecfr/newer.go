@@ -13,8 +13,8 @@ import (
 )
 
 // newer is `regcorpus fetch --latest` for s (R1b; plan step 6, ADR 0014),
-// and returns the lines to print. It reads s's meta.yaml, after the
-// stored-state check every writer of one makes (l0's Stored), and eCFR's
+// and returns the lines to print. It reads s's meta.yaml, makes the
+// stored-state check (l0's Stored), reads eCFR's
 // version list, and writes nothing. For a section, the version list alone
 // decides, as R1b reads (F1: A; a slice of Supplement I, below): unless
 // eCFR's latest version is the stored one (standing), it is a

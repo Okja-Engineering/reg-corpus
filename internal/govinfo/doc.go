@@ -50,7 +50,7 @@
 //     maximal run of one or more literal LFs, each followed by up to 12
 //     literal spaces, while the stored text has no space there, the two
 //     read alike. The live granules of 1024.30, 1024.31 and 1024.41 equal
-//     the paragraphs of the stored raw XML one for one, 8, 24 and 75 of
+//     the paragraphs of the stored raw XML one for one once both are normalized, 8, 24 and 75 of
 //     them, with nothing trimmed (ADR 0014, "A correction to F3's option
 //     text", which corrects "never a false match").
 //   - ReadComments (plan step 8; ADR 0016: the owner's F1, "Everything,

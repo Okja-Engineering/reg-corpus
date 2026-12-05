@@ -93,7 +93,7 @@ citation note (<CITA>) cites each of version_fr_citations, as meta set
 checks a citation. It reads nothing from the network.
 
 Exit 0: written, or already so. Exit 1: refused, with nothing written for
-that section: the check above fails, for supplement-i/41 its check of
+that section: the check above refuses, for supplement-i/41 its check of
 1024.41 among it (no meta.yaml: run regcorpus fetch first); the raw XML
 doesn't parse, another kind's root among it (the message gives the
 parser's line and column), or holds a heading, a paragraph or a citation

@@ -12,7 +12,7 @@ import (
 // is (the chief of staff's F7); the resolver and the printers are
 // internal/lookup's, which never imports this package, so it has no network
 // code: it checks each source it reads from its stored raw XML, offline, as
-// parse and fetch --verify's first check do (anchors.CheckStored, and
+// fetch --verify's first check does (anchors.CheckStored, and
 // CheckStoredOn for the comments line).
 func TextMain(args []string, stdout, stderr io.Writer) int {
 	return textMain(".", args, stdout, stderr)

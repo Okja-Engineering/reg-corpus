@@ -76,8 +76,8 @@ func corpus(t *testing.T, unlogged bool) string {
 
 // TestUsageGivesEveryCommandsExitCodes: AGENTS.md says `regcorpus help` and
 // each command's -h give the exit codes, so help names where check's,
-// fetch's, meta's and parse's are and states verify's, which has no -h of its
-// own (R10).
+// fetch's, meta's, parse's and text's are and states verify's, which has no
+// -h of its own (R10).
 func TestUsageGivesEveryCommandsExitCodes(t *testing.T) {
 	in, out, errf := files(t)
 	run([]string{"help"}, in, out, errf)

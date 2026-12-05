@@ -29,21 +29,21 @@
 //     and its meta.yaml, parsed by internal/meta. It finds meta.yaml,
 //     tree.json, text.md and overrides.yaml by exact name, as RealDirs
 //     finds directories, and refuses a name that differs from one only in
-//     case, whatever it is. Stored is the check every writer of a meta.yaml
-//     makes before writing anything: the meta.yaml names the source as the
-//     source table does (cfr, tier, role, source, official;
+//     case, whatever it is. Stored is a check Update
+//     makes before writing anything: the meta.yaml names the source (cfr,
+//     tier and role as the source table gives them, source, official;
 //     Source.Identity), and raw/ holds exactly
 //     raw/<source_version_date>.xml, a regular file with sha256_raw's bytes.
-//     A reader makes Stored's check too (`regcorpus text`, internal/lookup,
+//     Some readers make Stored's check too (`regcorpus text`, internal/lookup,
 //     plan step 7, ADR 0015; fetch --latest on a slice of Supplement I, and
 //     internal/anchors on the section a slice interprets, plan step 8, ADR
 //     0016), then internal/anchors' check of the raw XML Stored returned
-//     (anchors.CheckStored: no overrides.yaml, it builds in the source's
-//     form, a slice against the section it interprets, it is
+//     (anchors.CheckStored: for example, no overrides.yaml, it builds in
+//     the source's form, a slice against the section it interprets, it is
 //     Source.Section's and interprets what the source does, it cites
 //     version_fr_citations, and the derived files are what it derives,
-//     State.Stale), taking no lock of the source it reads: writers replace
-//     whole files.
+//     State.Stale), taking no lock of the source they read: Update replaces
+//     a file whole.
 //     CorpusRoot is the one check that a root is the corpus root (a real
 //     sources/ecfr/title-12/; without it ErrNotRoot), which internal/ecfr's
 //     commands and internal/lookup's share.

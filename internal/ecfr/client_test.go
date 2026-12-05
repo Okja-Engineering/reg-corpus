@@ -37,7 +37,7 @@ type reply struct {
 	cut bool
 }
 
-// fakeECFR serves replies by request URI (path and query) under apiPath, and
+// fakeECFR serves replies by request URI (path and query), and
 // eCFR's 404 for anything else. Like eCFR it refuses (406) a full XML request
 // that doesn't accept gzip. It records every request.
 type fakeECFR struct {
@@ -110,7 +110,8 @@ func xmlURI(date, id string) string {
 
 // newFake returns a fake serving the sources' version lists, their latest
 // XML (1024.41, Supplement I and 1024.31 at 2025-07-15, 1024.30 at
-// 2018-04-19) and titles.json, and a client pointed at it.
+// 2018-04-19), their XML at 2025-05-15 and titles.json, and a client
+// pointed at it.
 func newFake(t *testing.T) (*fakeECFR, *Client) {
 	t.Helper()
 	f := fake(t)
@@ -736,8 +737,8 @@ func TestTheCommittedRawXMLPasses(t *testing.T) {
 	}
 }
 
-// TestFailuresNameTheURLAndTheCause: every failure is an error that names
-// the request and why, never a partial result.
+// TestFailuresNameTheURLAndTheCause: every failure tried is an error that names
+// the request and why.
 func TestFailuresNameTheURLAndTheCause(t *testing.T) {
 	s, _ := sourceNamed("1024.41")
 	ctx := context.Background()

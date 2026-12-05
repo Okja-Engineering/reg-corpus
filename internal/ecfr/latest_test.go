@@ -1,12 +1,6 @@
-// Tests for `regcorpus fetch --latest` (R1b; plan step 6, ADR 0014) on
-// sections and, where eCFR lists no newer version, on supplement-i/41,
-// offline against the fake eCFR: for a section it exits 0 only when eCFR's
-// latest version is the stored one and didn't remove the section, 1 when
-// that version is newer (F7: L1, report only), older or a removal, 2 on
-// usage, network or eCFR errors, and asks for titles.json and its version
-// list only; it writes nothing; a possible reissue of the stored date
-// since it was fetched, by its issue_date, is printed as information (F1:
-// A). supplement_test.go tests supplement-i/41's newer versions, whose XML
+// Tests for `regcorpus fetch --latest` (R1b; plan step 6, ADR 0014),
+// offline against the fake eCFR.
+// supplement_test.go tests supplement-i/41's newer versions, whose XML
 // --latest may fetch.
 package ecfr
 
@@ -21,7 +15,7 @@ func latestAt(t *testing.T, root string, c *Client, args ...string) (int, string
 	return fetchAt(t, root, c, "2026-11-25", append([]string{"--latest"}, args...)...)
 }
 
-// storedAll puts every source's committed raw XML and meta.yaml in a new
+// storedAll puts every source's committed raw XML and a meta.yaml for it in a new
 // corpus root (1024.41's and supplement-i/41's tree.json and text.md too).
 func storedAll(t *testing.T) string {
 	t.Helper()
@@ -142,9 +136,8 @@ func TestLatestReadsEcfrsLatestFromTheList(t *testing.T) {
 	}
 }
 
-// TestLatestChecksTheStoredStateFirst: --latest reads a meta.yaml only
-// after the check every writer of one makes (l0's Stored), so one that
-// doesn't describe its raw file exits 1 before its version list is asked.
+// TestLatestChecksTheStoredStateFirst: --latest makes l0's Stored check, so the meta.yaml
+// tried, which doesn't describe its raw file, exits 1 before its version list is asked.
 func TestLatestChecksTheStoredStateFirst(t *testing.T) {
 	f, c := newFake(t)
 	root := storedAll(t)
@@ -180,9 +173,8 @@ func TestLatestNotesAReissueOfTheStoredDate(t *testing.T) {
 	}
 }
 
-// TestLatestNotesAMalformedIssueDate: issue_date is read only for
-// --latest's note, so one that isn't a date there prints a note, the value
-// quoted as listed (worklist round 2, §3), and doesn't fail (worklist round
+// TestLatestNotesAMalformedIssueDate: each malformed issue_date tried prints a note, the value
+// quoted (worklist round 2, §3), and doesn't fail (worklist round
 // 1, §6).
 func TestLatestNotesAMalformedIssueDate(t *testing.T) {
 	for _, issued := range []string{`"2025-8-1"`, `"2025-02-30"`, `20250801`} {
@@ -212,6 +204,31 @@ func TestLatestNotesAnIssueDateOnce(t *testing.T) {
 		if code != 0 || stderr != "" || strings.Count(stdout, "\n") != 1+notes || strings.Count(stdout, " with issue_date ") != notes {
 			t.Errorf("issue_date %s twice: exit %d, stdout %q, stderr %q; want 0 and one line and %d notes", issued, code, stdout, stderr, notes)
 		}
+	}
+}
+
+// TestLatestNotesEachIssueDate: when the list gives the stored date two
+// issue dates after retrieved_at's day, --latest prints one note for each,
+// also when the first is listed again after the second.
+func TestLatestNotesEachIssueDate(t *testing.T) {
+	for _, issued := range [][]string{
+		{"2026-11-23", "2026-11-24"},
+		{"2026-11-23", "2026-11-24", "2026-11-23"},
+	} {
+		t.Run(strings.Join(issued, ","), func(t *testing.T) {
+			f, c := newFake(t)
+			root := storedAll(t) // 1024.41's meta.yaml: retrieved_at 2026-11-22
+			var entries string
+			for _, d := range issued {
+				entries += `,{"date":"2025-07-15","issue_date":"` + d + `","identifier":"1024.41","removed":false}`
+			}
+			f.set(versionsURI("1024.41"), reply{body: strings.Replace(versions41, `],"meta"`, entries+`],"meta"`, 1)})
+			code, stdout, stderr := latestAt(t, root, c, "1024.41")
+			if code != 0 || stderr != "" || strings.Count(stdout, "\n") != 3 ||
+				strings.Count(stdout, " with issue_date 2026-11-23, ") != 1 || strings.Count(stdout, " with issue_date 2026-11-24, ") != 1 {
+				t.Errorf("exit %d, stdout %q, stderr %q; want exit 0, no stderr, 3 lines and each date noted once", code, stdout, stderr)
+			}
+		})
 	}
 }
 

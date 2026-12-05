@@ -15,11 +15,11 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/parse"
 )
 
-// Finding is what fetch --verify or --latest finds upstream that differs
-// from what is stored: a version other than the stored one (but, for
-// --latest, not a newer one of a slice of Supplement I whose comments hash
-// to the stored sha256_text: newer), a fresh fetch whose tree or
-// sha256_text differs, a govinfo edition whose text differs.
+// Finding is what fetch --verify or --latest finds upstream that differs from
+// what is stored and that it fails on, such as a latest version other than the
+// stored one (but, for --latest, not a newer one of a slice of Supplement I
+// whose fetched comments hash to the stored sha256_text: newer), a fresh fetch
+// whose tree or sha256_text differs, a govinfo edition whose text differs.
 // It is reported and the command exits 1, as for an *l0.Conflict. It writes
 // nothing, but for a govinfo mismatch, which writes verified_on: null
 // (spec "L0 meta.yaml"; ADR 0014, F8: E-a).
@@ -107,8 +107,8 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 	return lines, mismatch
 }
 
-// storedVersion is what --verify compares a fresh fetch with: s's tree,
-// text.md and sha256_text derived again from raw, the raw XML the
+// storedVersion is what --verify compares a fresh fetch with: s's tree
+// and sha256_text derived again from raw, the raw XML the
 // stored-state check has just read, by anchors.Check, the one check of a
 // stored source, whose derivation regcorpus parse writes by and which
 // `regcorpus text` and, on a slice of Supplement I, fetch --latest make too
@@ -119,8 +119,8 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 // among it) or of
 // another section, or that interprets another, a version_fr_citations its
 // <CITA> doesn't cite, and a stored tree.json, text.md or sha256_text that
-// isn't what it derives are each refused, an *l0.Conflict before any
-// request.
+// isn't what it derives are each refused, an *l0.Conflict before s's
+// version list is asked for.
 func storedVersion(root string, s Source, raw []byte, st l0.State, say func(string, ...any)) (*anchors.Derived, error) {
 	d, err := anchors.Check(root, s.stored(), st, raw, "fetch --verify vouches only for what it derives again")
 	if err != nil {
@@ -205,7 +205,7 @@ func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, sd *a
 // no anchor, a comment heading of Supplement I or 1024.31's introductory
 // paragraph, which has no sha256 of its own (the owner's F5 and F3;
 // parse.Kind.Anchor), is compared by the Hash of its own text, the sha256
-// it would have.
+// it would have. When changed is empty,
 // rawOnly names the nodes whose own text differs while their sha256 is the
 // same: raw differences, information only (F1: A). An error is a text
 // that Hash refuses.
@@ -276,7 +276,7 @@ func compareTrees(stored, fresh *parse.Tree) (changed, rawOnly []string, err err
 // the changed nodes"; worklist round 1, §7): the heading, normalized, and
 // which nodes start a <P> (Para), since sha256_text joins the own texts of
 // one <P> with nothing between them and two <P>s with a space. It is ""
-// when neither differs, and otherwise starts with "; ".
+// when neither differs, and otherwise starts with " (".
 func outsideNodes(stored, fresh *parse.Tree) (string, error) {
 	var named []string
 	sh, err := anchors.Normalize(stored.Heading)

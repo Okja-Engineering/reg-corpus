@@ -75,10 +75,10 @@ func headingName(t *parse.Tree) string {
 // text that NFC joins with the heading's last character (a combining mark)
 // is text. A definition of 1024.31 has no label and no space before its
 // heading, which is its term, so the term and the one space or dash after
-// it are taken away (ADR 0017). An error means n is no anchor (a comment
-// heading, or 1024.31's introductory paragraph), or n's own text does not
-// start with its lead (lead), as every other node the parser makes does,
-// or is not valid UTF-8.
+// it are taken away (ADR 0017). An error means n has no label path or is
+// no anchor (a comment heading, or 1024.31's introductory paragraph), or
+// n's own text does not start with its lead (lead), as every other node
+// the parser makes does, or that text or its heading is not valid UTF-8.
 func Operative(n *parse.Node) (bool, error) {
 	l, err := lead(n)
 	if err != nil {
@@ -111,10 +111,10 @@ func Operative(n *parse.Node) (bool, error) {
 // takes away before the separator: its label ("(b)", or a Supplement I
 // comment's "1." or sub-item's "i.": parse.Kind.Label) and, if n has a
 // heading, one space and the heading; for a definition, which has no
-// label, its heading, the term, alone (ADR 0017). An error means n's own
-// text doesn't start so, a definition has no term, or n is no anchor
-// (parse.Kind.Anchor): a comment heading (the owner's F5) or 1024.31's
-// introductory paragraph (the owner's F3).
+// label, its heading, the term, alone (ADR 0017). An error means n has no
+// label path, n's own text doesn't start so, a definition has no term, or
+// n is no anchor (parse.Kind.Anchor): a comment heading (the owner's F5)
+// or 1024.31's introductory paragraph (the owner's F3).
 func lead(n *parse.Node) (string, error) {
 	switch {
 	case !n.Kind.Anchor():
