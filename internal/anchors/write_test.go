@@ -73,21 +73,28 @@ func get(t *testing.T, root, slash string) (string, bool) {
 // TestWriteDerivesThenChangesNothing: the first run writes tree.json and
 // text.md as Build makes them and adds exactly one line to meta.yaml,
 // sha256_text, after sha256_raw, and, since that is a new sha256_text, sets
-// the verified_on it kept to null (the owner's call Q5, 2026-11-28, on the
-// chief of staff's round-2 ruling §1 of PR #11; ADR 0015), removing any
-// verified_sha256_text (ADR 0018); it returns that
-// meta.yaml. A second run changes nothing, and returns the same.
+// the verified_on date it holds to null (the owner's call Q5, 2026-11-28,
+// on the chief of staff's round-2 ruling §1 of PR #11; ADR 0015), removing
+// any verified_sha256_text, and says it did (Nulled; ADR 0018); it returns
+// that meta.yaml. A second run changes nothing, and returns the same. The
+// date is the fixture's, whatever the committed meta.yaml holds.
 func TestWriteDerivesThenChangesNothing(t *testing.T) {
 	root, before := stored(t, dir41, raw41)
-	if !strings.Contains(string(before), "\nverified_on: \"") {
-		t.Fatalf("the committed meta.yaml has no verified_on date:\n%s", before)
+	dated, err := meta.Parse(before)
+	if err != nil {
+		t.Fatal(err)
 	}
+	dated.VerifiedOn = &meta.NullDate{Date: "2026-11-20", Valid: true}
+	if before, err = meta.Marshal(dated); err != nil {
+		t.Fatal(err)
+	}
+	put(t, root, meta41, before)
 	d := build41(t)
 	w, err := anchors.Write(root, src41)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (l0.Wrote{Tree: true, Text: true, Meta: true}); w.Wrote != want {
+	if want := (l0.Wrote{Tree: true, Text: true, Meta: true, Nulled: true}); w.Wrote != want {
 		t.Errorf("first run: %+v, want %+v", w.Wrote, want)
 	}
 	if got, _ := get(t, root, tree41); got != string(d.TreeJSON) {
