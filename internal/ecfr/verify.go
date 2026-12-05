@@ -59,9 +59,9 @@ type granule struct {
 // sets only verified_on and verified_sha256_text: the run's UTC date and
 // the sha256_text it checked on a match, unless it holds a date bound to
 // sha256_text already (F5: V-a; ADR 0018); null, the hash removed, on a
-// govinfo mismatch (F4 a), which is also a *Finding. Then, the verdict written and the lock released, it keeps
-// the granule in the cache; a cache that can't keep it is a *cacheError
-// (exit 2) beside that verdict.
+// govinfo mismatch (F4 a), which is also a *Finding. Then, the verdict
+// written and the lock released, it keeps the granule in the cache; a
+// cache that can't keep it is a *cacheError (exit 2) beside that verdict.
 func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 	var lines []string
 	say := func(format string, a ...any) { lines = append(lines, s.Name+": "+fmt.Sprintf(format, a...)) }

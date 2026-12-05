@@ -58,8 +58,10 @@
 //     sha256_text: the owner's call Q5, 2026-11-28, on the chief of
 //     staff's round-2 ruling §1, which came from the owner's step 6 calls
 //     F1 and F5; ADR 0015; and the owner's Q1, ADR 0018), and removes a
-//     verified_sha256_text beside no date (the owner's Q8), then checks that each derived file is missing or
-//     a regular file before writing any, and replaces each file whose bytes
+//     verified_sha256_text beside no date (the owner's Q8), returning what
+//     that rule changed (Wrote.Nulled, Wrote.Removed), then checks that
+//     each derived file is missing or a regular file before writing any,
+//     and replaces each file whose bytes
 //     differ whole (a temporary file renamed over it), so no update is lost
 //     and no reader sees half a file. No exported function replaces a file at a
 //     path its caller names: StoreOnce, given a path, stores a file that is

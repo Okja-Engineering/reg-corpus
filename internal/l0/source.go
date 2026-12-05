@@ -308,7 +308,8 @@ type Wrote struct {
 // and what Read found (st: whether s holds an overrides.yaml, say), and
 // return s's derived files or nil. A sha256_text set leaves other than
 // the stored one, or a verified_on date not bound to sha256_text
-// (meta.Binding), sets verified_on to null in the same write (Unbind),
+// (meta.Binding), sets verified_on, if present, to null in the same write
+// (Unbind),
 // whatever set did with it: verified_on says a matching run saw that
 // sha256_text, the one verified_sha256_text names (the owner's call Q5,
 // 2026-11-28, on the chief of staff's round-2 ruling §1 of PR #11, from

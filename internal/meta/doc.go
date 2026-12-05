@@ -36,7 +36,10 @@
 //     to it); Binding is an error for a date not so bound and nil for any
 //     other pairing, a hash beside no date included; Unbind sets a date or
 //     null to null and removes the hash. Parse and Marshal take every
-//     pairing, so each command reaches the write that repairs one.
+//     pairing, so no pairing stops parse or fetch --verify before the
+//     write that repairs it; neither repairs one in a source whose stored
+//     files refuse, and --verify writes nothing on a finding (ADR 0018,
+//     Consequences).
 //
 // Which command writes which field, and the checks each makes, live with the
 // command (internal/ecfr: fetch and meta set; internal/anchors: parse) and

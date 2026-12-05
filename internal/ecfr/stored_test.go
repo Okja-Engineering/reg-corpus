@@ -285,8 +285,8 @@ const (
 // Q8): parse, with its derived files current, writes meta.yaml when it
 // holds a verified_on date not bound to sha256_text (null) or a
 // verified_sha256_text beside no date (removed), offline, and says so in
-// meta set's words; it keeps a bound date, printing its hash. A parse of supplement-i/41 leaves 1024.41's
-// unbound date as it is.
+// meta set's words; it keeps a bound date, printing its hash. A parse of
+// supplement-i/41 leaves 1024.41's unbound date as it is.
 func TestParseClearsAnUnboundDateOrAStrayHash(t *testing.T) {
 	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
 	derived := "1024.41: unchanged " + dir41 + "tree.json\n1024.41: unchanged " + dir41 + "text.md\n"

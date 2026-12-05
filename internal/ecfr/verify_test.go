@@ -341,8 +341,9 @@ func quotedNote(t *testing.T, note string) string {
 // alone, a final line break included. A note that differs, or is on one
 // side only, is a finding: exit 1, both notes named on stdout and in the
 // error, govinfo never asked, nothing written. An empty note is not no
-// note, a section's or the appendix's, stored or fresh. Notes alike once normalized, no note on either side, and a
-// byte-only change outside Supplement I's slice still pass.
+// note, a section's or the appendix's, stored or fresh. Notes alike once
+// normalized, no note on either side, and a byte-only change outside
+// Supplement I's slice still pass.
 func TestVerifyComparesTheCitationNote(t *testing.T) {
 	raw41, rawS := string(repoFile(t, rawPath("1024.41"))), string(repoFile(t, rawPath("supplement-i/41")))
 	raw30, raw31 := string(repoFile(t, rawPath("1024.30"))), string(repoFile(t, rawPath("1024.31")))

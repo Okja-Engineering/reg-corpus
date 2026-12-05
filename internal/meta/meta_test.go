@@ -366,8 +366,8 @@ func bindingStates() []struct {
 
 // TestParseAcceptsEveryBindingState: Parse reads each pairing of
 // verified_on and verified_sha256_text, and Marshal writes it back byte for
-// byte, so a command that reads a meta.yaml can always reach the write
-// that repairs it (ADR 0018).
+// byte, so no pairing stops a command that reads a meta.yaml before the
+// write that repairs it (ADR 0018).
 func TestParseAcceptsEveryBindingState(t *testing.T) {
 	for _, tc := range bindingStates() {
 		b, err := Marshal(tc.m)

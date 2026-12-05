@@ -847,7 +847,8 @@ func TestTextHelp(t *testing.T) {
 			"Before printing it checks the source as fetch --verify checks it, deriving it again from its raw XML",
 			"or a stored file refuses: the check above refuses (a stored file that isn't what parse derives says to run regcorpus parse",
 			// ADR 0018: the binding.
-			// The ship gate's R8: text checks the binding, so it names it among what it checks.
+			// The ship gate's R8: text checks the binding, so it names it
+			// among what it checks.
 			"what parse derives from it; and then, as neither of them does, that a verified_on date is bound to sha256_text (ADR 0018).",
 			"and sha256_text is what parse derives from it; and verified_on, if it is a date, is bound to it: verified_sha256_text, which fetch --verify writes with the date, is equal to sha256_text (ADR 0018).",
 			"These are printed as stored, checked for form only: version_effective_date, retrieved_at and ecfr_up_to_date_as_of, which fetch and meta set write. verified_on (a date, null or absent) and verified_sha256_text are printed as stored once that check passes; only fetch --verify vouches for verified_on, by comparing govinfo's text. A verified_sha256_text beside no date is printed as stored; the next write of meta.yaml removes it.",
