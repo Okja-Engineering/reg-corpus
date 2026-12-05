@@ -84,3 +84,68 @@ func TestTreeJSONOmits(t *testing.T) {
 		t.Errorf("JSON =\n%s\nwant\n%s", got, want)
 	}
 }
+
+// TestNoteIsTheCitationNote (ADR 0018): Note is the root's citation note
+// (<CITA>) as ParseAs read it, verbatim, for every form: a section's, which
+// Citation also holds; 1024.31's in the definitions form; and for a slice
+// of Supplement I the whole appendix's one note, which Citation leaves out.
+// No note is nil and an empty one "", so the two differ. Note is not in
+// tree.json.
+func TestNoteIsTheCitationNote(t *testing.T) {
+	str := func(n *string) string {
+		if n == nil {
+			return "nil"
+		}
+		return fmt.Sprintf("%q", *n)
+	}
+	withNote := func(note string) []byte {
+		return []byte("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DIV8 N=\"0.1\" TYPE=\"SECTION\">\n<HEAD>Head.</HEAD>\n<P>(a) text.</P>\n" + note + "\n</DIV8>\n")
+	}
+	parsed := func(data []byte, as parse.As) *parse.Tree {
+		t.Helper()
+		tree, err := parse.ParseAs(data, as)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tree
+	}
+	for _, tc := range []struct {
+		name     string
+		tree     *parse.Tree
+		note     string
+		citation string
+	}{
+		{"a section's note", parsed(withNote("<CITA TYPE=\"N\">[Cite]\n</CITA>"), parse.As{}), `"[Cite]\n"`, "[Cite]\n"},
+		{"a section with no note", parsed(section("(a) text."), parse.As{}), "nil", ""},
+		{"an empty note", parsed(withNote("<CITA></CITA>"), parse.As{}), `""`, ""},
+		{"1024.31's note, in the definitions form", parse31(t), str(&parse31(t).Citation), parse31(t).Citation},
+		{"the appendix's note, for its slice", must(parseSupp(t, readSupp(t))), `"[78 FR 10887, Feb. 14, 2013, as amended at 78 FR 44717, July 24, 2013; 78 FR 60438, Oct. 1, 2013; 78 FR 63004, 63005, Oct. 23, 2013; 81 FR 72376, Oct. 19, 2016; 82 FR 30948, July 5, 2017; 86 FR 34900, June 30, 2021; 88 FR 16542, Mar. 20, 2023; 90 FR 20793, May 16, 2025]\n"`, ""},
+	} {
+		if got := str(tc.tree.Note); got != tc.note || tc.tree.Citation != tc.citation {
+			t.Errorf("%s: Note %s, Citation %q; want %s and %q", tc.name, got, tc.tree.Citation, tc.note, tc.citation)
+		}
+		b, err := json.Marshal(tc.tree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var keys map[string]json.RawMessage
+		if err := json.Unmarshal(b, &keys); err != nil {
+			t.Fatal(err)
+		}
+		for k := range keys {
+			if k != "section" && k != "interprets" && k != "heading" && k != "citation" && k != "children" {
+				t.Errorf("%s: tree.json has the key %q", tc.name, k)
+			}
+		}
+	}
+	if parse31(t).Citation == "" {
+		t.Errorf("1024.31 has no citation note")
+	}
+}
+
+func must(tree *parse.Tree, err error) *parse.Tree {
+	if err != nil {
+		panic(err)
+	}
+	return tree
+}

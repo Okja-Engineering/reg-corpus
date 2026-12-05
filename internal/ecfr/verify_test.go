@@ -253,6 +253,148 @@ func TestVerifyPassesAByteOnlyReissue(t *testing.T) {
 	}
 }
 
+// noteOf is the text of the one citation note in raw, an eCFR XML whose
+// note holds no markup, as the parser reads it.
+func noteOf(t *testing.T, raw string) string {
+	t.Helper()
+	_, rest, ok := strings.Cut(raw, `<CITA TYPE="N">`)
+	note, _, ok2 := strings.Cut(rest, "</CITA>")
+	if !ok || !ok2 || strings.Contains(note, "<") {
+		t.Fatalf("no plain citation note in the raw XML")
+	}
+	return note
+}
+
+// quotedNote is a note as --verify names it: normalized (decision 13
+// alone) and quoted.
+func quotedNote(t *testing.T, note string) string {
+	t.Helper()
+	n, err := anchors.Normalize(note)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strconv.Quote(n)
+}
+
+// TestVerifyComparesTheCitationNote (ADR 0018, the owner's Q2 and Q6): the
+// stored raw XML's citation note (<CITA>; for supplement-i/41 the whole
+// appendix's) must be the fresh fetch's, each normalized by decision 13
+// alone, a final line break included. A note that differs, or is on one
+// side only, is a finding: exit 1, both notes named on stdout and in the
+// error, govinfo never asked, nothing written. An empty note is not no
+// note. Notes alike once normalized, no note on either side, and a
+// byte-only change outside Supplement I's slice still pass.
+func TestVerifyComparesTheCitationNote(t *testing.T) {
+	raw41, rawS := string(repoFile(t, rawPath("1024.41"))), string(repoFile(t, rawPath("supplement-i/41")))
+	raw30, raw31 := string(repoFile(t, rawPath("1024.30"))), string(repoFile(t, rawPath("1024.31")))
+	note41, noteS := noteOf(t, raw41), noteOf(t, rawS)
+	cita := func(raw string) string { return `<CITA TYPE="N">` + noteOf(t, raw) + "</CITA>" }
+	replaced := func(raw, old, new string) string {
+		t.Helper()
+		if strings.Count(raw, old) != 1 {
+			t.Fatalf("%q is not in the raw XML once", old)
+		}
+		return strings.Replace(raw, old, new, 1)
+	}
+	noCITA41 := replaced(raw41, cita(raw41)+"\n", "")
+	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
+	for _, tc := range []struct {
+		name, id string
+		fresh    string                    // the fresh fetch's raw XML
+		store    func(t *testing.T) string // a corpus root, the stored source in it
+		line     string                    // the note's line on stdout, after "<id>: citation note: "
+		code     int
+	}{
+		{"a word of 1024.41's note", "1024.41", replaced(raw41, "May 16, 2025]", "May 17, 2025]"), nil,
+			"differs: stored " + quotedNote(t, note41) + ", fresh " + quotedNote(t, strings.Replace(note41, "May 16, 2025]", "May 17, 2025]", 1)), 1},
+		{"1024.41's fresh note without its final line break", "1024.41", replaced(raw41, "2025]\n</CITA>", "2025]</CITA>"), nil,
+			"differs: stored " + quotedNote(t, note41) + ", fresh " + quotedNote(t, strings.TrimSuffix(note41, "\n")), 1},
+		{"1024.41's stored note without its final line break", "1024.41", raw41,
+			func(t *testing.T) string {
+				root := corpusRoot(t)
+				storeVersion(t, root, replaced(raw41, "2025]\n</CITA>", "2025]</CITA>"))
+				return root
+			},
+			"differs: stored " + quotedNote(t, strings.TrimSuffix(note41, "\n")) + ", fresh " + quotedNote(t, note41), 1},
+		{"1024.41's fresh fetch with no note", "1024.41", noCITA41, nil,
+			"differs: stored " + quotedNote(t, note41) + ", fresh none", 1},
+		{"a page of the appendix's note, its 90 FR 20793 kept", "supplement-i/41", replaced(rawS, "88 FR 16542", "88 FR 16543"), nil,
+			"differs: stored " + quotedNote(t, noteS) + ", fresh " + quotedNote(t, strings.Replace(noteS, "88 FR 16542", "88 FR 16543", 1)), 1},
+		{"the appendix's fresh note empty", "supplement-i/41", replaced(rawS, cita(rawS), `<CITA TYPE="N"></CITA>`), nil,
+			"differs: stored " + quotedNote(t, noteS) + `, fresh ""`, 1},
+		{"the appendix's fresh fetch with no note", "supplement-i/41", replaced(rawS, cita(rawS), ""), nil,
+			"differs: stored " + quotedNote(t, noteS) + ", fresh none", 1},
+		{"a word of 1024.30's note", "1024.30", replaced(raw30, "Oct. 19, 2016]", "Oct. 20, 2016]"), nil,
+			"differs: stored " + quotedNote(t, noteOf(t, raw30)) + ", fresh " + quotedNote(t, strings.Replace(noteOf(t, raw30), "Oct. 19, 2016]", "Oct. 20, 2016]", 1)), 1},
+		{"a word of 1024.31's note", "1024.31", replaced(raw31, "May 16, 2025]", "May 17, 2025]"), nil,
+			"differs: stored " + quotedNote(t, noteOf(t, raw31)) + ", fresh " + quotedNote(t, strings.Replace(noteOf(t, raw31), "May 16, 2025]", "May 17, 2025]", 1)), 1},
+		// Guard rows: each passes, before ADR 0018 and after.
+		{"no note on either side", "1024.41", noCITA41,
+			func(t *testing.T) string {
+				root := corpusRoot(t)
+				storeVersion(t, root, noCITA41)
+				m, err := meta.Parse([]byte(readFile(t, root, metaPath("1024.41"))))
+				if err != nil {
+					t.Fatal(err)
+				}
+				m.VersionFRCitations = nil
+				b, err := meta.Marshal(m)
+				if err != nil {
+					t.Fatal(err)
+				}
+				writeFile(t, root, metaPath("1024.41"), string(b))
+				return root
+			},
+			"none, stored or fresh", 0},
+		{"White_Space runs and a no-break space in the note", "1024.41", replaced(raw41, "[78 FR 10876, Feb. 14, 2013,", "[78 FR 10876,  Feb. 14,\t2013,"), nil,
+			"equal (normalized)", 0},
+		{"a byte-only change in the appendix outside the slice", "supplement-i/41", replaced(rawS, "Coverage of RESPA", "Coverage  of RESPA"), nil,
+			"equal (normalized)", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c := verifyFake(t)
+			f.set(xmlURI("2025-07-15", "supplement-i/41"), reply{body: rawS})
+			f.set(govContentSupp, reply{body: string(repoFile(t, granuleSupp))})
+			f.set(xmlURI(latest[tc.id], tc.id), reply{body: tc.fresh})
+			var root string
+			switch {
+			case tc.store != nil:
+				root = tc.store(t)
+			case tc.id == "supplement-i/41":
+				root, _ = suppRoot(t, date)
+			case tc.id == "1024.41":
+				root = corpusRoot(t)
+				stored41(t, root, date)
+			default:
+				root = corpusRoot(t)
+				storedCommittedOn(t, root, tc.id, date)
+			}
+			before := sourcesOf(t, root)
+			code, stdout, stderr := verifyAt(t, root, c, "2026-11-25", tc.id)
+			if want := tc.id + ": citation note: " + tc.line + "\n"; code != tc.code || !strings.Contains(stdout, want) {
+				t.Errorf("exit %d, stdout\n%s\nstderr %q; want %d and %q", code, stdout, stderr, tc.code, want)
+			}
+			if tc.code == 0 {
+				if stderr != "" {
+					t.Errorf("stderr %q", stderr)
+				}
+				return
+			}
+			finding := "regcorpus fetch: " + tc.id + ": eCFR's fresh fetch of " + latest[tc.id] + " differs from the stored version: citation note: " +
+				strings.TrimPrefix(tc.line, "differs: ") + "; nothing is written (R1)\n"
+			if stderr != finding {
+				t.Errorf("stderr %q; want %q", stderr, finding)
+			}
+			if !equalTrees(before, sourcesOf(t, root)) {
+				t.Errorf("files changed under sources/")
+			}
+			if asked(f, "/link/") || asked(f, "/content/") {
+				t.Errorf("govinfo was asked after a note that differs")
+			}
+		})
+	}
+}
+
 // TestVerifyEcfrMismatchesWriteNothing: a newer version, a removal, or a
 // fresh fetch whose normalized text changed exits 1, names what differs
 // (the changed nodes), writes nothing, and never asks govinfo (F4 c, F6).
