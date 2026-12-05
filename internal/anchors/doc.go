@@ -120,10 +120,12 @@
 //   - ID names a comment by its path: 1024-41-b-2-i-interp-1, a sub-item
 //     1024-41-b-interp-1-ii (parse.Tree.AnchorSection, the section the
 //     slice interprets). Name (anchors.go) is how a message names a node:
-//     its ID, or for a heading "the heading on" the ID of the paragraph it
-//     names. Operative reads a comment's label as "1." and a sub-item's as
-//     "i." (parse.Kind.Label), and refuses a heading; three comments are
-//     their number and heading only, so not operative.
+//     an anchor by its ID, a heading as "the heading on" the ID of the
+//     paragraph it names, and, since plan step 9, 1024.31's introductory
+//     paragraph as "the introductory paragraph of 1024.31". Operative
+//     reads a comment's label as "1." and a sub-item's as "i."
+//     (parse.Kind.Label), and refuses a heading; three comments are their
+//     number and heading only, so not operative.
 //   - The one check of a stored source (check.go): for a slice
 //     (l0.Source.Interprets), step 3 builds the raw XML against the section
 //     it interprets as CheckStored vouches for that section (the chief of
@@ -150,9 +152,10 @@
 //     for each space, then any label values: 1024-31-day,
 //     1024-31-successor-in-interest-1. Its lead is its term alone, with no
 //     label, so Operative takes the term and the one space or dash after
-//     it away. 1024.31's introductory paragraph is no anchor (the owner's
-//     F3; parse.Kind.Anchor): it has no sha256, Operative and lead refuse
-//     it, and Name calls it "the introductory paragraph of 1024.31". Its
+//     it away. 1024.31's introductory paragraph is no anchor (no ID, the
+//     owner's F3; parse.Kind.Anchor): it has no sha256 (the chief of
+//     staff's C3), Operative and lead refuse it, and Name calls it "the
+//     introductory paragraph of 1024.31". Its
 //     own text is in text.md and sha256_text, as a comment heading's is.
 //
 // This package imports internal/parse, internal/l0, internal/meta and

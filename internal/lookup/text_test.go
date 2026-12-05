@@ -839,7 +839,11 @@ func TestTextHelp(t *testing.T) {
 			// Round 6, B-A13: where a comment's anchor is looked for.
 			"no such anchor in the source the ID names or, for a comment's, in supplement-i/41 (an unknown label",
 			// PR #16's code review, round 1: the check names the source's form.
-			"the raw XML builds as the source's kind (a section, or Supplement I's appendix) and in its form (1024.31 as definitions, every other section as labeled paragraphs),"} {
+			"the raw XML builds as the source's kind (a section, or Supplement I's appendix) and in its form (1024.31 as definitions, every other section as labeled paragraphs),",
+			// PR #14's owner-approved help (items 2b and 6), pinned so the
+			// wording before PR #14 fails.
+			"Before printing it checks the source as fetch --verify checks it, deriving it again from its raw XML",
+			"or a stored file refuses: the check above refuses (a stored file that isn't what parse derives says to run regcorpus parse"} {
 			if !strings.Contains(flat, want) {
 				t.Errorf("%s: usage lacks %q", h, want)
 			}

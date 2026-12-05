@@ -197,15 +197,15 @@ func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, sd *a
 }
 
 // compareTrees compares stored and fresh, two trees of one source, node by
-// node in document order (F6: T2): changed names each node (anchors.Name:
-// its anchor ID, or the heading on one) whose sha256 differs ("changed"),
-// that only stored has ("removed") or that only fresh has ("added"), or
-// says the nodes are the same in another order; it is empty when both have
+// node in document order (F6: T2): changed names each node, as
+// anchors.Name names it, whose sha256 differs ("changed"), that only
+// stored has ("removed") or that only fresh has ("added"), or says the
+// nodes are the same in another order; it is empty when both have
 // the same nodes in the same order with the same sha256s. A node that is
 // no anchor, a comment heading of Supplement I or 1024.31's introductory
-// paragraph, which has no sha256 of its own (the owner's F5 and F3;
-// parse.Kind.Anchor), is compared by the Hash of its own text, the sha256
-// it would have. When changed is empty,
+// paragraph, which has no sha256 of its own (the owner's F5; the chief of
+// staff's C3; parse.Kind.Anchor), is compared by the Hash of its own text,
+// the sha256 it would have. When changed is empty,
 // rawOnly names the nodes whose own text differs while their sha256 is the
 // same: raw differences, information only (F1: A). An error is a text
 // that Hash refuses.

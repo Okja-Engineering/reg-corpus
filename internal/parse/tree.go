@@ -65,7 +65,8 @@ type Node struct {
 	// SHA256 is the sha256 of the normalized own text; empty until
 	// internal/anchors fills it (plan step 5), and for a node that is no
 	// anchor (Kind.Anchor: a comment heading or the introductory
-	// paragraph), which has none of its own (the owner's F5 and F3).
+	// paragraph), which has none of its own (the owner's F5; the chief of
+	// staff's C3).
 	SHA256   string  `json:"sha256,omitempty"`
 	Children []*Node `json:"children,omitempty"`
 }
@@ -111,8 +112,9 @@ func (k Kind) Label(v string) string {
 }
 
 // Anchor reports whether a node of kind k is an anchor, with an ID and a
-// sha256 of its own: every kind but a comment heading and an introductory
-// paragraph (the owner's F5, ADR 0016; the owner's F3, ADR 0017).
+// sha256 of its own: every kind but a comment heading (the owner's F5, ADR
+// 0016) and an introductory paragraph (no ID, the owner's F3; no sha256,
+// the chief of staff's C3; ADR 0017).
 func (k Kind) Anchor() bool { return k != Heading && k != Intro }
 
 func (k Kind) String() string {

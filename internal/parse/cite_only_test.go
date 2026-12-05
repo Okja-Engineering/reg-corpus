@@ -291,6 +291,13 @@ var defsFailures = []defsFailure{
 	{"(1) after (2)", []string{introP, day, "(1) Text.", "(2) Text.", "(1) Text."}, 4, "(1)", parse.OutOfOrder, "(1)", `it comes after "Day"(2)`},
 	{"a letter under a definition", []string{introP, day, "(a) Text."}, 2, "(a)", parse.Unplaceable, "(a)", dNoLetter},
 	{"(i) with no number open", []string{introP, day, "(i) Text."}, 2, "(i)", parse.Unplaceable, "(i)", "roman labels sit under number labels; no level is open"},
+	// Every label that can't be placed under a definition is Unplaceable,
+	// as R1a says of any label it can't place (fit): one whose level isn't
+	// open, and a chained one that doesn't open the level below.
+	{"(ii) with no number open", []string{introP, day, "(ii) x"}, 2, "(ii)", parse.Unplaceable, "(ii)", "roman labels sit under number labels; no level is open"},
+	{"(A) with no roman open", []string{introP, day, "(A) x"}, 2, "(A)", parse.Unplaceable, "(A)", "capital labels sit under roman labels; no level is open"},
+	{"an italic number with no capital open", []string{introP, day, "(<I>1</I>) x"}, 2, "(", parse.Unplaceable, "(1)", "italic labels sit under capital labels; no level is open"},
+	{"(1)(2): a chained label opens the level below", []string{introP, day, "(1)(2) x"}, 2, "(2)", parse.Unplaceable, "(2)", `in a paragraph's lead it follows "Day"(1), so it opens the level below it`},
 
 	// Other paragraphs after a definition: unlabeled text fails as
 	// Unlabeled, and a "(" that starts no label as Unplaceable, as in
@@ -306,8 +313,11 @@ var defsFailures = []defsFailure{
 }
 
 // TestDefinitionsReadALabelAsEverySectionDoes: a paragraph after a
-// definition that starts with "(", italic or not, fails with the reason,
-// label, location and detail it has after a label of a labeled section.
+// definition that starts with a "(" that starts no label, italic or not,
+// or with a label of a shape no section reads, fails with the reason,
+// label, location and detail it has after a label of a labeled section. A
+// label of a shape both read is placed by its own section's levels, so it
+// may fail differently, or not at all, and isn't compared here.
 func TestDefinitionsReadALabelAsEverySectionDoes(t *testing.T) {
 	for _, p := range []string{
 		"(text without a label)",

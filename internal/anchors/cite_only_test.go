@@ -1,8 +1,8 @@
 // 1024.30 and 1024.31, the cite-only sections (R1, R1a; plan step 9, ADR
 // 0017): BuildAs hashes each anchor, 1024.31 read as definitions, its
-// introductory paragraph no anchor, with no sha256 of its own but counted
-// in text.md and sha256_text (the owner's F3); every hash agrees with an
-// independent oracle's.
+// introductory paragraph no anchor (the owner's F3), with no sha256 of its
+// own (the chief of staff's C3) but counted in text.md and sha256_text
+// (F3); every hash agrees with an independent oracle's.
 package anchors_test
 
 import (
@@ -222,13 +222,18 @@ func TestKindAnchor(t *testing.T) {
 	}
 }
 
-// TestNameAndOperativeAskKindAnchor: parse.Kind.Anchor is the one test of
-// an anchor (ADR 0017). For a node of every kind, with a path and own text
-// that fit it, Name gives its anchor ID exactly when its kind is an
+// TestNameAndOperativeAgreeWithKindAnchor: parse.Kind.Anchor is the one
+// test of an anchor (ADR 0017), and Name and Operative agree with it. For a
+// node of every kind, Name gives its anchor ID exactly when its kind is an
 // anchor's, and Operative gives a verdict exactly then; a node of another
 // kind is named for what it is, a comment heading by the ID of the
-// paragraph it names and the introductory paragraph by its section.
-func TestNameAndOperativeAskKindAnchor(t *testing.T) {
+// paragraph it names and the introductory paragraph by its section. Every
+// node has the path ["b"], the introductory paragraph too, though the
+// parser gives it an empty one: with a path, lead's refusal of a node with
+// none can't hide whether Operative refuses it for its kind. The test shows
+// agreement only: code that lists the same kinds in place of Anchor()
+// passes it too.
+func TestNameAndOperativeAgreeWithKindAnchor(t *testing.T) {
 	tree := &parse.Tree{Section: "1024.31"}
 	for k := parse.Letter; k <= parse.Intro; k++ {
 		n := &parse.Node{Kind: k, Path: []string{"b"}, Text: k.Label("b") + " Text."}

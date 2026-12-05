@@ -302,16 +302,21 @@
 //   - Labels after a definition are under it: number, lowercase roman,
 //     capital letter, italic number, as the regulation's below the letter
 //     level, each node's path the slug then the labels' values
-//     (["successor-in-interest", "1"]). A letter label fails as
-//     Unplaceable ("letter labels are not read here"), and so does a label
-//     before the first definition ("a label before the first definition is
-//     under no term"); Skipped, Repeated and OutOfOrder are as in every
-//     scheme, and so is a label's shape (labelAt). A definitions section
-//     with no definition fails as Malformed at its root's start tag, a
-//     check made last: every paragraph's lead and every label's place
-//     (ParseAs's second and third passes) come before it, so an
-//     introductory paragraph followed only by labels fails at the first
-//     label, as Unplaceable.
+//     (["successor-in-interest", "1"]). A labeled paragraph's lead fails
+//     as in a labeled section. Every label that can't be placed under a
+//     definition fails as unplaceable, as R1a says of any label it can't
+//     place: for example, a label before the first definition, a letter
+//     label, a label whose level isn't open ((ii) or (A) right after a
+//     definition), a chained label that doesn't open the level below
+//     ((1)(2)), or a label of a shape no section reads. Each is
+//     Unplaceable, with the detail place, fit or labelAt gives it ("a
+//     label before the first definition is under no term", "letter labels
+//     are not read here"). Skipped, Repeated and OutOfOrder are as in
+//     every scheme. A definitions section with no definition fails as
+//     Malformed at its root's start tag, a check made last: every
+//     paragraph's lead and every label's place (ParseAs's second and third
+//     passes) come before it, so an introductory paragraph followed only by
+//     labels fails at the first label, as Unplaceable.
 //
 // Not built here:
 //   - Writing tree.json, text.md and per-node hashes into sources/,

@@ -795,6 +795,10 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		"eCFR no longer lists the stored version as latest",
 		"a cache file under .cache/ that can't be kept",
 		"a disposable cache, which may be deleted",
+		// PR #14's owner-approved help (item 3; item 1, C-P5), pinned so
+		// the wording before PR #14 fails.
+		"1. What is stored: the check above; no overrides.yaml",
+		"(darwin and linux have it). Each section is fetched whatever another's outcome",
 		// Worklist round 2, §1 and §7 (R-N8): what is compared with
 		// govinfo, and where the lock starts and ends.
 		"must equal the stored version's, one for one",

@@ -37,8 +37,9 @@ func Build(raw []byte) (*Derived, error) { return BuildAs(raw, parse.As{}) }
 // each anchor's sha256 to Hash of its own text, separator and all (ADR
 // 0013, the owner's F1 call: the hash covers every character), a comment
 // heading and 1024.31's introductory paragraph, no anchors, having none
-// (parse.Kind.Anchor; the owner's F5 and F3), and renders tree.json,
-// text.md and sha256_text from the tree. It does no I/O, so every error is
+// (parse.Kind.Anchor; the owner's F5, and the chief of staff's C3), and
+// renders tree.json, text.md and sha256_text from the tree. It does no
+// I/O, so every error is
 // about raw, or about raw read as as says: a parse failure is the parser's
 // *parse.Error, with its location, an inconsistent as ParseAs's plain
 // error, and text that text.md can't hold as it reads is TextMD's error,
