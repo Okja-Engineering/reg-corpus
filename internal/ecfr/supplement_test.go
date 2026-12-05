@@ -76,6 +76,42 @@ func TestVerifySupplementMatches(t *testing.T) {
 	}
 }
 
+// TestVerifyRepairsEitherSourcesDate (ADR 0018): with both 1024.41's and
+// supplement-i/41's verified_on a date not bound to sha256_text (S2), each
+// --verify renews its own source's date, bound, and leaves the other's
+// file as it is, since neither reads the other's binding; text on a
+// paragraph of 1024.41 refuses, naming 1024.41's meta.yaml, until both are
+// bound.
+func TestVerifyRepairsEitherSourcesDate(t *testing.T) {
+	f, c := verifyFake(t)
+	f.set(xmlURI("2025-07-15", "supplement-i/41"), reply{body: string(repoFile(t, rawPath("supplement-i/41")))})
+	f.set(govContentSupp, reply{body: string(repoFile(t, granuleSupp))})
+	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
+	root := corpusRoot(t)
+	stored41(t, root, nil)
+	storedSuppOn(t, root, nil)
+	before41 := setBinding(t, root, "1024.41", date, "")
+	setBinding(t, root, "supplement-i/41", date, "")
+	code, stdout, stderr := verifyAt(t, root, c, "2026-11-29", "supplement-i/41")
+	if want := "supplement-i/41: wrote " + metaPath("supplement-i/41") + `: verified_on: "2026-11-29", verified_sha256_text: "` + textSupp + `"` + "\n"; code != 0 || stderr != "" || !strings.Contains(stdout, want) {
+		t.Fatalf("--verify supplement-i/41: exit %d, stdout\n%s\nstderr %q; want 0 and %q", code, stdout, stderr, want)
+	}
+	if got := readFile(t, root, metaPath("1024.41")); got != before41 {
+		t.Errorf("--verify supplement-i/41 changed 1024.41's meta.yaml:\n%s", got)
+	}
+	code, stdout, stderr = textAtRoot(t, root, "1024-41-b-2-i-B")
+	if code != 1 || stdout != "" || !strings.Contains(stderr, metaPath("1024.41")+": verified_on \"2026-11-20\" has no verified_sha256_text") {
+		t.Errorf("text: exit %d, stdout %q, stderr %q; want 1 naming 1024.41's unbound date", code, stdout, stderr)
+	}
+	code, stdout, stderr = verifyAt(t, root, c, "2026-11-29", "1024.41")
+	if want := "1024.41: wrote " + metaPath("1024.41") + `: verified_on: "2026-11-29", verified_sha256_text: "` + text41 + `"` + "\n"; code != 0 || stderr != "" || !strings.Contains(stdout, want) {
+		t.Fatalf("--verify 1024.41: exit %d, stdout\n%s\nstderr %q; want 0 and %q", code, stdout, stderr, want)
+	}
+	if code, stdout, stderr = textAtRoot(t, root, "1024-41-b-2-i-B"); code != 0 || stderr != "" || !strings.Contains(stdout, "\nverified_on: \"2026-11-29\"\n") {
+		t.Errorf("text: exit %d, stdout %q, stderr %q; want 0 and the bound date", code, stdout, stderr)
+	}
+}
+
 // TestVerifySupplementMismatches: a fresh fetch whose slice changed (a
 // comment heading, a comment) exits 1, naming the node, asks govinfo for
 // no granule and leaves meta.yaml as it was; a change outside the slice is

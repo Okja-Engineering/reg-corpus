@@ -824,6 +824,53 @@ func TestMetaSetRefusesARawFileWithAnotherRoot(t *testing.T) {
 	}
 }
 
+// TestMetaSetClearsAnUnboundDateOrAStrayHash (ADR 0018, the owner's Q1 and
+// Q8): meta set's write, as every write of meta.yaml, sets a verified_on
+// date not bound to sha256_text to null and removes a verified_sha256_text
+// beside no date, so setting a field to the value it has writes then, and
+// the line says what else changed. A bound date is kept, and the same call
+// writes nothing.
+func TestMetaSetClearsAnUnboundDateOrAStrayHash(t *testing.T) {
+	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
+	line := "1024.41: %s " + metaPath("1024.41") + `: version_effective_date: "2025-07-15"`
+	for _, tc := range []struct {
+		name string
+		v    *meta.NullDate
+		h    meta.SHA256
+		want string
+	}{
+		{"S2 a date with no hash", date, "", strings.Replace(line, "%s", "wrote", 1) +
+			"; verified_on: null (it was a date not bound to sha256_text; ADR 0018)\n"},
+		{"S3 a date bound to another sha256_text", date, otherText, strings.Replace(line, "%s", "wrote", 1) +
+			"; verified_on: null (it was a date not bound to sha256_text; ADR 0018)\n"},
+		{"S5 null beside a hash", &meta.NullDate{}, meta.SHA256(text41), strings.Replace(line, "%s", "wrote", 1) +
+			"; verified_sha256_text removed (it stood beside no verified_on date; ADR 0018)\n"},
+		{"S6 absent beside a hash", nil, meta.SHA256(text41), strings.Replace(line, "%s", "wrote", 1) +
+			"; verified_sha256_text removed (it stood beside no verified_on date; ADR 0018)\n"},
+		{"S1 a date bound to sha256_text", date, meta.SHA256(text41), strings.Replace(line, "%s", "unchanged", 1) + "\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := corpusRoot(t)
+			stored41(t, root, nil)
+			before := setBinding(t, root, "1024.41", tc.v, tc.h)
+			code, stdout, stderr := metaAt(t, root, "set", "1024.41", keyEffective, "2025-07-15")
+			if code != 0 || stdout != tc.want || stderr != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want 0 and %q", code, stdout, stderr, tc.want)
+			}
+			m, err := meta.Parse([]byte(readFile(t, root, metaPath("1024.41"))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m.Binding() != nil || (m.VerifiedSHA256Text != "") != m.Dated() {
+				t.Errorf("meta.yaml after: verified_on %+v, verified_sha256_text %q", m.VerifiedOn, m.VerifiedSHA256Text)
+			}
+			if tc.name[:2] == "S1" && readFile(t, root, metaPath("1024.41")) != before {
+				t.Errorf("meta.yaml rewritten")
+			}
+		})
+	}
+}
+
 // TestEffectiveDateIsTakenAsGiven: version_effective_date is set as given,
 // whatever its relation to source_version_date (2025-07-15 here): only its
 // form is checked. eCFR also dates a version by a rule's publication, before

@@ -21,16 +21,26 @@ import (
 
 const dir41 = "sources/ecfr/title-12/1024.41/"
 
+// verifiedAs sets m's verified_on to v (nil: absent) as fetch --verify
+// leaves it: a date bound to m's sha256_text by verified_sha256_text, or
+// null or absent beside none (ADR 0018).
+func verifiedAs(m *meta.Meta, v *meta.NullDate) {
+	m.VerifiedOn, m.VerifiedSHA256Text = v, ""
+	if v != nil && v.Valid {
+		m.VerifiedSHA256Text = m.SHA256Text
+	}
+}
+
 // stored41 puts 1024.41's committed raw XML, tree.json and text.md into
 // root, and its committed meta.yaml with verified_on set to v (nil:
-// absent), and returns that meta.yaml.
+// absent; verifiedAs), and returns that meta.yaml.
 func stored41(t *testing.T, root string, v *meta.NullDate) string {
 	t.Helper()
 	m, err := meta.Parse(repoFile(t, metaPath("1024.41")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.VerifiedOn = v
+	verifiedAs(&m, v)
 	b, err := meta.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +66,8 @@ func storedSupp(t *testing.T, root string) string {
 	return readFile(t, root, metaPath("supplement-i/41"))
 }
 
-// storedSuppOn is storedSupp with verified_on set to v (nil: absent).
+// storedSuppOn is storedSupp with verified_on set to v (nil: absent;
+// verifiedAs).
 func storedSuppOn(t *testing.T, root string, v *meta.NullDate) string {
 	t.Helper()
 	storedSupp(t, root)
@@ -64,7 +75,7 @@ func storedSuppOn(t *testing.T, root string, v *meta.NullDate) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.VerifiedOn = v
+	verifiedAs(&m, v)
 	b, err := meta.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
@@ -73,15 +84,35 @@ func storedSuppOn(t *testing.T, root string, v *meta.NullDate) string {
 	return string(b)
 }
 
-// withVerifiedOn is meta.yaml b with line added after ecfr_up_to_date_as_of
-// (spec order: verified_on comes before sha256_raw).
+// withVerifiedOn is meta.yaml b, which has neither, with line added after
+// ecfr_up_to_date_as_of (spec order: verified_on comes before sha256_raw)
+// and, when line sets a date, verified_sha256_text, b's sha256_text, last
+// (ADR 0018).
 func withVerifiedOn(t *testing.T, b, line string) string {
 	t.Helper()
 	i := strings.Index(b, "sha256_raw: ")
-	if i < 0 {
-		t.Fatalf("no sha256_raw in %q", b)
+	if i < 0 || strings.Contains(b, "verified_") {
+		t.Fatalf("no sha256_raw, or a verified_ field, in %q", b)
 	}
-	return b[:i] + line + "\n" + b[i:]
+	out := b[:i] + line + "\n" + b[i:]
+	if line != "verified_on: null" {
+		_, sum, ok := strings.Cut(b, "\nsha256_text: ")
+		if !ok {
+			t.Fatalf("no sha256_text in %q", b)
+		}
+		out += "verified_sha256_text: " + sum
+	}
+	return out
+}
+
+// boundTail is what follows verified_on, verified, in a line --verify or
+// parse prints: verified_sha256_text, sum, when verified is a date (ADR
+// 0018).
+func boundTail(verified, sum string) string {
+	if verified == "null" {
+		return ""
+	}
+	return `, verified_sha256_text: "` + sum + `"`
 }
 
 // The govinfo paths the fake serves for 1024.30 and 1024.31 (plan step 9),
@@ -141,7 +172,7 @@ func verifyLines(t *testing.T, c *Client, cacheVerb, metaVerb, verified string) 
 		"1024.41: sha256_raw: fresh " + raw41 + ", stored " + raw41 + " (information only)\n" +
 		"1024.41: govinfo: " + c.Govinfo + govContent41 + " (DATE 2026-01-01, sha256 " + g + ")\n" +
 		"1024.41: govinfo 2026 edition: the heading and each of the 75 paragraphs equal the stored version's, normalized, and the text hashes to sha256_text\n" +
-		"1024.41: " + metaVerb + " " + metaPath("1024.41") + ": verified_on: " + verified + "\n" +
+		"1024.41: " + metaVerb + " " + metaPath("1024.41") + ": verified_on: " + verified + boundTail(verified, text41) + "\n" +
 		"1024.41: govinfo: " + cacheVerb + " " + cache41(g) + "\n"
 }
 
@@ -192,28 +223,60 @@ func TestVerifyWritesOneLineThenChangesNothing(t *testing.T) {
 	}
 }
 
-// TestVerifyKeepsADateAndReplacesNull: a match keeps a date already there
-// and replaces null (F5: V-a).
-func TestVerifyKeepsADateAndReplacesNull(t *testing.T) {
+// otherText is a sha256_text no source holds.
+const otherText = "2222222222222222222222222222222222222222222222222222222222222222"
+
+// setBinding sets verified_on to v (nil: absent) and verified_sha256_text to
+// h ("": absent) in source id's meta.yaml in root, whatever the pairing
+// (ADR 0018's states S1 to S7), and returns that meta.yaml.
+func setBinding(t *testing.T, root, id string, v *meta.NullDate, h meta.SHA256) string {
+	t.Helper()
+	m, err := meta.Parse([]byte(readFile(t, root, metaPath(id))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.VerifiedOn, m.VerifiedSHA256Text = v, h
+	b, err := meta.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, root, metaPath(id), string(b))
+	return string(b)
+}
+
+// TestVerifyKeepsABoundDateAndReplacesAnyOther: a match keeps a date bound
+// to sha256_text (F5: V-a), and replaces any other verified_on, with or
+// without a verified_sha256_text, by the run's UTC date bound to the
+// sha256_text it checked (ADR 0018, the owner's Q1 and Q4).
+func TestVerifyKeepsABoundDateAndReplacesAnyOther(t *testing.T) {
+	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
 	for _, tc := range []struct {
 		name     string
 		v        *meta.NullDate
+		h        meta.SHA256
 		verb     string
 		verified string
 	}{
-		{"a date", &meta.NullDate{Date: "2026-11-20", Valid: true}, "unchanged", `"2026-11-20"`},
-		{"null", &meta.NullDate{}, "wrote", `"2026-11-25"`},
+		{"S1 a date bound to sha256_text", date, meta.SHA256(text41), "unchanged", `"2026-11-20"`},
+		{"S2 a date with no hash", date, "", "wrote", `"2026-11-25"`},
+		{"S3 a date bound to another sha256_text", date, otherText, "wrote", `"2026-11-25"`},
+		{"S4 null", &meta.NullDate{}, "", "wrote", `"2026-11-25"`},
+		{"S5 null beside a hash", &meta.NullDate{}, meta.SHA256(text41), "wrote", `"2026-11-25"`},
+		{"S6 absent beside a hash", nil, meta.SHA256(text41), "wrote", `"2026-11-25"`},
+		{"S7 absent", nil, "", "wrote", `"2026-11-25"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, c := verifyFake(t)
 			root := corpusRoot(t)
-			stored41(t, root, tc.v)
+			stored41(t, root, nil)
+			setBinding(t, root, "1024.41", tc.v, tc.h)
 			code, stdout, stderr := verifyAt(t, root, c, "2026-11-25", "1024.41")
 			if want := verifyLines(t, c, "stored", tc.verb, tc.verified); code != 0 || stdout != want || stderr != "" {
 				t.Fatalf("exit %d, stdout\n%s\nstderr %q; want 0 and\n%s", code, stdout, stderr, want)
 			}
-			if got := readFile(t, root, metaPath("1024.41")); !strings.Contains(got, "verified_on: "+tc.verified+"\n") {
-				t.Errorf("meta.yaml\n%s\nwant verified_on: %s", got, tc.verified)
+			got := readFile(t, root, metaPath("1024.41"))
+			if want := "\nverified_on: " + tc.verified + "\n"; !strings.Contains(got, want) || !strings.HasSuffix(got, "\nverified_sha256_text: \""+text41+"\"\n") {
+				t.Errorf("meta.yaml\n%s\nwant verified_on: %s, and verified_sha256_text %s last", got, tc.verified, text41)
 			}
 		})
 	}
@@ -457,8 +520,21 @@ func TestVerifyEcfrMismatchesWriteNothing(t *testing.T) {
 	}
 }
 
+// unbound is meta.yaml b, whose verified_on line is date and which binds it
+// by verified_sha256_text, with verified_on null and no verified_sha256_text:
+// what a govinfo mismatch writes (ADR 0018).
+func unbound(t *testing.T, b, date string) string {
+	t.Helper()
+	i := strings.Index(b, "verified_sha256_text: ")
+	if i < 0 || !strings.Contains(b, date+"\n") {
+		t.Fatalf("no %s bound by verified_sha256_text in %q", date, b)
+	}
+	return strings.Replace(b[:i], date+"\n", "verified_on: null\n", 1)
+}
+
 // TestVerifyGovinfoMismatchWritesNull: a granule whose normalized text
-// differs by one word writes verified_on: null over an earlier date, prints
+// differs by one word writes verified_on: null over an earlier date, bound
+// to sha256_text, and removes verified_sha256_text (ADR 0018), prints
 // each differing paragraph, and exits 1 (F4 a, b; F8: E-a); a re-run that
 // still differs leaves null as it is.
 func TestVerifyGovinfoMismatchWritesNull(t *testing.T) {
@@ -487,7 +563,7 @@ func TestVerifyGovinfoMismatchWritesNull(t *testing.T) {
 		if code != 1 || !strings.Contains(stderr, "verified_on") || !strings.Contains(stderr, "null") {
 			t.Errorf("run %d: exit %d, stderr %q; want 1 and an error saying verified_on is null", i+1, code, stderr)
 		}
-		if got, want := readFile(t, root, metaPath("1024.41")), strings.Replace(before, `verified_on: "2026-11-20"`, "verified_on: null", 1); got != want {
+		if got, want := readFile(t, root, metaPath("1024.41")), unbound(t, before, `verified_on: "2026-11-20"`); got != want {
 			t.Errorf("run %d: meta.yaml\n%s\nwant\n%s", i+1, got, want)
 		}
 	}
@@ -604,7 +680,7 @@ func TestVerifyRefusalsWriteNothingAndAskNothing(t *testing.T) {
 }
 
 // storedCommittedOn is storedCommitted with verified_on set to v (nil:
-// absent), and returns that meta.yaml.
+// absent; verifiedAs), and returns that meta.yaml.
 func storedCommittedOn(t *testing.T, root, id string, v *meta.NullDate) string {
 	t.Helper()
 	storedCommitted(t, root, id)
@@ -612,7 +688,7 @@ func storedCommittedOn(t *testing.T, root, id string, v *meta.NullDate) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.VerifiedOn = v
+	verifiedAs(&m, v)
 	b, err := meta.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
@@ -645,6 +721,29 @@ func TestVerifyEverySource(t *testing.T) {
 		}
 		if !strings.Contains(readFile(t, root, metaPath(id)), `verified_on: "2026-11-25"`) {
 			t.Errorf("%s has no verified_on: \"2026-11-25\"", metaPath(id))
+		}
+	}
+}
+
+// TestCommittedVerifiedDatesAreBound is the merge gate (ADR 0018): every
+// committed source's meta.yaml holds no verified_on date that isn't bound
+// to its sha256_text by verified_sha256_text (meta.Binding). A hash beside
+// no date passes (the owner's Q8). CI runs it on a PR's test merge, so an
+// unbound date, from a hand edit or a clean but unbound git merge, can't
+// reach main. With the committed-files tests of internal/anchors, a bound
+// date is bound to the text regcorpus parse derives.
+func TestCommittedVerifiedDatesAreBound(t *testing.T) {
+	for _, s := range sources {
+		st, err := l0.Read(repoRoot, s.stored())
+		if err != nil {
+			t.Fatalf("%s: %v", s.Name, err)
+		}
+		if st.Meta == nil {
+			t.Errorf("%s: no meta.yaml", s.Name)
+			continue
+		}
+		if err := st.Meta.Binding(); err != nil {
+			t.Errorf("%s: %v; run regcorpus fetch --verify %s (ADR 0018)", s.stored().MetaPath(), err, s.Name)
 		}
 	}
 }
@@ -703,7 +802,8 @@ func TestVerifyMatchesTheCiteOnlyGranules(t *testing.T) {
 
 // TestVerifyGovinfoMismatchWritesNullForTheCiteOnlySections (plan step 9):
 // a granule of 1024.30 or 1024.31 whose normalized text differs by one
-// word writes verified_on: null over an earlier date and exits 1, naming
+// word writes verified_on: null over an earlier date, bound to sha256_text,
+// removing verified_sha256_text (ADR 0018), and exits 1, naming
 // the differing paragraph (F4 a, b).
 func TestVerifyGovinfoMismatchWritesNullForTheCiteOnlySections(t *testing.T) {
 	for _, tc := range []struct {
@@ -740,7 +840,7 @@ func TestVerifyGovinfoMismatchWritesNullForTheCiteOnlySections(t *testing.T) {
 			if code != 1 || !strings.Contains(stderr, "verified_on") || !strings.Contains(stderr, "null") {
 				t.Errorf("exit %d, stderr %q; want 1 and an error saying verified_on is null", code, stderr)
 			}
-			if got, want := readFile(t, root, metaPath(tc.id)), strings.Replace(before, `verified_on: "2026-11-20"`, "verified_on: null", 1); got != want {
+			if got, want := readFile(t, root, metaPath(tc.id)), unbound(t, before, `verified_on: "2026-11-20"`); got != want {
 				t.Errorf("meta.yaml\n%s\nwant\n%s", got, want)
 			}
 		})

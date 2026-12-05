@@ -1,5 +1,5 @@
 // Tests for meta.yaml's one writer (spec "L0 meta.yaml"; R1; ADR 0010): the
-// thirteen fields in the spec's order, each value well-typed and written one
+// fourteen fields in the spec's order, each value well-typed and written one
 // way, a file parsed only when it is exactly what Marshal writes, and the
 // fields a later plan step owns absent until it sets them.
 package meta
@@ -42,6 +42,7 @@ func full() Meta {
 	m.VersionFRCitations = []Citation{"90 FR 20792", "86 FR 34899"}
 	m.VerifiedOn = &NullDate{Date: "2026-11-23", Valid: true}
 	m.SHA256Text = textSum
+	m.VerifiedSHA256Text = textSum
 	return m
 }
 
@@ -58,6 +59,7 @@ ecfr_up_to_date_as_of: "2026-11-19"
 verified_on: "2026-11-23"
 sha256_raw: "` + rawSum + `"
 sha256_text: "` + textSum + `"
+verified_sha256_text: "` + textSum + `"
 `
 
 // TestMarshalAndParseAreInverses: Marshal writes the spec's fields in its
@@ -135,7 +137,7 @@ func TestJSONWritesWhatMarshalWrites(t *testing.T) {
 		`"source_version_date":"2025-07-15","version_effective_date":"2025-07-15",` +
 		`"version_fr_citations":["90 FR 20792","86 FR 34899"],"retrieved_at":"2026-11-22",` +
 		`"ecfr_up_to_date_as_of":"2026-11-19","verified_on":"2026-11-23","sha256_raw":"` + rawSum + `",` +
-		`"sha256_text":"` + textSum + `"}`
+		`"sha256_text":"` + textSum + `","verified_sha256_text":"` + textSum + `"}`
 	for _, tc := range []struct {
 		name string
 		m    Meta
@@ -181,11 +183,11 @@ func TestParseRefusesAnythingMarshalWouldNotWrite(t *testing.T) {
 		{"no space after the colon", line(`cfr: "12`, `cfr:"12`), []string{"line 1"}},
 		{"an unknown key", line("tier: law\n", "tier: law\nnote: \"x\"\n"), []string{"line 3", `"note"`}},
 		{"a key in another case", line("tier: law", "Tier: law"), []string{"line 2", `"Tier"`}},
-		{"a key twice", fullYAML + "sha256_text: \"" + textSum + "\"\n", []string{"line 14", "sha256_text", "twice"}},
+		{"a key twice", fullYAML + "sha256_text: \"" + textSum + "\"\n", []string{"line 15", "sha256_text", "twice"}},
 		{"keys out of the spec's order", line("tier: law\nrole: inventoried\n", "role: inventoried\ntier: law\n"),
 			[]string{"line 3", "tier", "role"}},
 		{"a later field before an earlier one", line("retrieved_at: \"2026-11-22\"\n", "") + "retrieved_at: \"2026-11-22\"\n",
-			[]string{"line 13", "retrieved_at"}},
+			[]string{"line 14", "retrieved_at"}},
 		// Presence: every field fetch writes.
 		{"empty", "", []string{"no cfr", "no source_version_date", "no sha256_raw"}},
 		{"no sha256_raw", line("sha256_raw: \""+rawSum+"\"\n", ""), []string{"no sha256_raw"}},
@@ -207,6 +209,11 @@ func TestParseRefusesAnythingMarshalWouldNotWrite(t *testing.T) {
 		{"verified_on empty", line(`verified_on: "2026-11-23"`, `verified_on: `), []string{"verified_on"}},
 		{"a short hash", line(`sha256_raw: "`+rawSum+`"`, `sha256_raw: "deadbeef"`), []string{"sha256_raw", "deadbeef"}},
 		{"an upper-case hash", line(`sha256_text: "`+textSum+`"`, `sha256_text: "`+strings.ToUpper(textSum)+`"`), []string{"sha256_text"}},
+		{"an unquoted verified_sha256_text", line(`verified_sha256_text: "`+textSum+`"`, `verified_sha256_text: `+textSum), []string{"verified_sha256_text"}},
+		{"a verified_sha256_text of 63 digits", line(`verified_sha256_text: "`+textSum+`"`, `verified_sha256_text: "`+textSum[1:]+`"`), []string{"verified_sha256_text"}},
+		{"an upper-case verified_sha256_text", line(`verified_sha256_text: "`+textSum+`"`, `verified_sha256_text: "`+strings.ToUpper(textSum)+`"`), []string{"verified_sha256_text"}},
+		{"verified_sha256_text before sha256_text", line("sha256_text: \""+textSum+"\"\nverified_sha256_text: \""+textSum+"\"\n", "verified_sha256_text: \""+textSum+"\"\nsha256_text: \""+textSum+"\"\n"),
+			[]string{"line 14", "sha256_text", "verified_sha256_text"}},
 		// version_fr_citations: a list of "<vol> FR <page>", written one way.
 		{"citations not a list", line(`version_fr_citations: ["90 FR 20792", "86 FR 34899"]`, `version_fr_citations: "90 FR 20792"`),
 			[]string{"version_fr_citations"}},
@@ -268,6 +275,7 @@ func TestMarshalRefusesWhatParseWouldRefuse(t *testing.T) {
 		{"a bad verified_on", func(m *Meta) { m.VerifiedOn = &NullDate{Date: "soon", Valid: true} }, "verified_on"},
 		{"a null verified_on with a date", func(m *Meta) { m.VerifiedOn = &NullDate{Date: "2026-11-23"} }, "verified_on"},
 		{"a bad hash", func(m *Meta) { m.SHA256Text = "deadbeef" }, "sha256_text"},
+		{"a bad verified_sha256_text", func(m *Meta) { m.VerifiedSHA256Text = "deadbeef" }, "verified_sha256_text"},
 		{"a citation twice", func(m *Meta) { m.VersionFRCitations = []Citation{"90 FR 20792", "90 FR 20792"} }, "twice"},
 		{"a cfr that isn't UTF-8", func(m *Meta) { m.CFR = "12 CFR 1024.41\xe9" }, "cfr"},
 	} {
@@ -312,12 +320,115 @@ func TestParseDateTakesOnlyRealCalendarDates(t *testing.T) {
 	}
 }
 
-// TestFieldsAreTheSpecsInItsOrder: the thirteen keys of spec "L0 meta.yaml",
-// in its order.
+// TestFieldsAreTheSpecsInItsOrder: the fourteen keys of spec "L0 meta.yaml",
+// in its order, verified_sha256_text last (ADR 0018, the owner's Q10).
 func TestFieldsAreTheSpecsInItsOrder(t *testing.T) {
 	want := []string{"cfr", "tier", "role", "source", "official", "source_version_date", "version_effective_date",
-		"version_fr_citations", "retrieved_at", "ecfr_up_to_date_as_of", "verified_on", "sha256_raw", "sha256_text"}
+		"version_fr_citations", "retrieved_at", "ecfr_up_to_date_as_of", "verified_on", "sha256_raw", "sha256_text",
+		"verified_sha256_text"}
 	if got := Fields(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Fields() = %q, want %q", got, want)
+	}
+}
+
+// otherSum is a sha256_text other than textSum.
+const otherSum = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+
+// bindingStates are the seven pairings of verified_on (V), verified_sha256_text
+// (H) and sha256_text (T) (ADR 0018): each a meta.yaml Parse reads and
+// Marshal writes, whatever the writer's rule makes of it.
+func bindingStates() []struct {
+	name string
+	m    Meta
+} {
+	with := func(v *NullDate, h, text SHA256) Meta {
+		m := full()
+		m.VerifiedOn, m.VerifiedSHA256Text, m.SHA256Text = v, h, text
+		return m
+	}
+	date := &NullDate{Date: "2026-11-26", Valid: true}
+	return []struct {
+		name string
+		m    Meta
+	}{
+		{"S1 a date bound to sha256_text", with(date, textSum, textSum)},
+		{"S2 a date with no hash", with(date, "", textSum)},
+		{"S3 a date bound to another sha256_text", with(date, otherSum, textSum)},
+		{"S3 a date bound to a hash, sha256_text absent", with(date, textSum, "")},
+		{"S4 null, no hash", with(&NullDate{}, "", textSum)},
+		{"S5 null beside a hash", with(&NullDate{}, textSum, textSum)},
+		{"S6 absent beside a hash", with(nil, textSum, textSum)},
+		{"S7 absent, no hash", with(nil, "", textSum)},
+	}
+}
+
+// TestParseAcceptsEveryBindingState: Parse reads each pairing of
+// verified_on and verified_sha256_text, and Marshal writes it back byte for
+// byte, so a command that reads a meta.yaml can always reach the write
+// that repairs it (ADR 0018).
+func TestParseAcceptsEveryBindingState(t *testing.T) {
+	for _, tc := range bindingStates() {
+		b, err := Marshal(tc.m)
+		if err != nil {
+			t.Fatalf("%s: Marshal: %v", tc.name, err)
+		}
+		if h := tc.m.VerifiedSHA256Text; h != "" && !strings.HasSuffix(string(b), "verified_sha256_text: \""+string(h)+"\"\n") {
+			t.Errorf("%s: verified_sha256_text isn't the last line:\n%s", tc.name, b)
+		}
+		m, err := Parse(b)
+		if err != nil || !reflect.DeepEqual(m, tc.m) {
+			t.Errorf("%s: Parse: %+v, %v; want %+v", tc.name, m, err, tc.m)
+			continue
+		}
+		if again, err := Marshal(m); err != nil || string(again) != string(b) {
+			t.Errorf("%s: Marshal again: %v\n%s\nwant\n%s", tc.name, err, again, b)
+		}
+	}
+}
+
+// TestBinding (ADR 0018): Dated is a verified_on date; Verified a date
+// bound to sha256_text, verified_sha256_text equal to it (S1); Binding an
+// error for a date not so bound (S2, S3) and nil for every other state, a
+// hash beside no date included (the owner's Q8); Unbind sets a date or null
+// to null, leaves an absent verified_on absent, and removes the hash.
+func TestBinding(t *testing.T) {
+	want := map[string]struct {
+		dated, verified bool
+		binding         string // the error's text, "" for nil
+	}{
+		"S1 a date bound to sha256_text": {true, true, ""},
+		"S2 a date with no hash": {true, false,
+			`verified_on "2026-11-26" has no verified_sha256_text, so it names no text a fetch --verify match checked`},
+		"S3 a date bound to another sha256_text": {true, false,
+			`verified_on "2026-11-26" is bound to verified_sha256_text "` + otherSum + `", not to sha256_text "` + textSum + `"`},
+		"S3 a date bound to a hash, sha256_text absent": {true, false,
+			`verified_on "2026-11-26" is bound to verified_sha256_text "` + textSum + `", not to sha256_text, which is absent`},
+		"S4 null, no hash":        {false, false, ""},
+		"S5 null beside a hash":   {false, false, ""},
+		"S6 absent beside a hash": {false, false, ""},
+		"S7 absent, no hash":      {false, false, ""},
+	}
+	for _, tc := range bindingStates() {
+		w := want[tc.name]
+		var got string
+		if err := tc.m.Binding(); err != nil {
+			got = err.Error()
+		}
+		if tc.m.Dated() != w.dated || tc.m.Verified() != w.verified || got != w.binding {
+			t.Errorf("%s: Dated %t, Verified %t, Binding %q; want %t, %t, %q", tc.name, tc.m.Dated(), tc.m.Verified(), got, w.dated, w.verified, w.binding)
+		}
+		m := tc.m
+		m.Unbind()
+		wantV := &NullDate{}
+		if tc.m.VerifiedOn == nil {
+			wantV = nil
+		}
+		if !reflect.DeepEqual(m.VerifiedOn, wantV) || m.VerifiedSHA256Text != "" || m.SHA256Text != tc.m.SHA256Text {
+			t.Errorf("%s: Unbind: verified_on %+v, verified_sha256_text %q, sha256_text %q; want %+v, none, %q",
+				tc.name, m.VerifiedOn, m.VerifiedSHA256Text, m.SHA256Text, wantV, tc.m.SHA256Text)
+		}
+		if m.Binding() != nil || m.Verified() {
+			t.Errorf("%s: unbound, Binding %v, Verified %t; want nil and false", tc.name, m.Binding(), m.Verified())
+		}
 	}
 }

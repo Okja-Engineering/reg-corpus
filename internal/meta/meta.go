@@ -126,6 +126,7 @@ type Meta struct {
 	VerifiedOn           *NullDate // plan step 6
 	SHA256Raw            SHA256
 	SHA256Text           SHA256 // plan step 5
+	VerifiedSHA256Text   SHA256 // ADR 0018
 }
 
 // field is one meta.yaml key: whether every meta.yaml has it, and how its
@@ -488,3 +489,9 @@ func index(key string) int {
 	}
 	return -1
 }
+
+// Dated, Verified, Binding and Unbind: compile-only stubs (ADR 0018, red).
+func (m Meta) Dated() bool    { return false }
+func (m Meta) Verified() bool { return false }
+func (m Meta) Binding() error { return nil }
+func (m *Meta) Unbind()       {}
