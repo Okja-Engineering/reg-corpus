@@ -186,6 +186,23 @@ func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, sd *a
 		say("sha256_text: differs, fresh %s, stored %s%s", d.SHA256Text, m.SHA256Text, where)
 		differs = append(differs, fmt.Sprintf("sha256_text: fresh %s, stored %s%s", d.SHA256Text, m.SHA256Text, where))
 	}
+	sn, err := noteText(stored.Note)
+	if err != nil {
+		return err
+	}
+	fn, err := noteText(d.Tree.Note)
+	if err != nil {
+		return err
+	}
+	switch {
+	case stored.Note == nil && d.Tree.Note == nil:
+		say("citation note: none, stored or fresh")
+	case sn == fn:
+		say("citation note: equal (normalized)")
+	default:
+		say("citation note: differs: stored %s, fresh %s", sn, fn)
+		differs = append(differs, fmt.Sprintf("citation note: stored %s, fresh %s", sn, fn))
+	}
 	say("sha256_raw: fresh %s, stored %s (information only)", l0.SHA256Hex(body), m.SHA256Raw)
 	if len(rawOnly) > 0 {
 		say("raw text differs, normalized alike (information only): %s", strings.Join(rawOnly, ", "))
@@ -468,4 +485,19 @@ func span(from, to, total int) string {
 		return fmt.Sprintf("paragraph %d of %d", from+1, total)
 	}
 	return fmt.Sprintf("paragraphs %d-%d of %d", from+1, to, total)
+}
+
+// noteText is a citation note as freshVersion names it: "none" for no note,
+// else the note normalized by decision 13 alone (nothing trimmed, so a
+// final line break dropped or added changes it: the owner's Q6) and quoted,
+// since a fresh note is eCFR's (ADR 0018).
+func noteText(n *string) (string, error) {
+	if n == nil {
+		return "none", nil
+	}
+	t, err := anchors.Normalize(*n)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%q", t), nil
 }
