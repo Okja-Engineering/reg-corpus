@@ -27,8 +27,9 @@
 //     alone, the raw XML the source's section and interpreting what the
 //     source does (PR #13's round 3, §1), its citation note citing each of
 //     version_fr_citations, and anchors.Derived.Stale (tree.json, text.md
-//     and sha256_text are BuildAs's); then it finds the node in the derived
-//     tree. Its errors are typed (ErrNotRoot, ErrNoSource, ErrNoAnchor;
+//     and sha256_text are BuildAs's); then that meta.yaml's verified_on,
+//     refusing a date not bound to sha256_text (meta.Binding; ADR 0018, the
+//     owner's Q5); then it finds the node in the derived tree. Its errors are typed (ErrNotRoot, ErrNoSource, ErrNoAnchor;
 //     errors.Is), a stored file's refusal an *l0.Conflict, so C6's quote
 //     matching (plan step 13), inventory --init (14), show (15) and verify
 //     (19) can resolve anchors with the same meaning. Its cost: below, at
@@ -42,8 +43,8 @@
 //     everything before printing, so stdout holds nothing on an error, and
 //     writes each line in one Write to the sink cmd/regcorpus gives it
 //     (internal/sink), which keeps a write's error for cmd/regcorpus to exit
-//     2 on. Exit codes: 0 printed; 1 no such anchor or a stored file that
-//     refuses; 2 usage, not the corpus root, an ID that names no source,
+//     2 on. Exit codes: 0 printed; 1 no such anchor, a stored file that
+//     refuses, or an unbound date; 2 usage, not the corpus root, an ID that names no source,
 //     or a file it can't read (the chief of staff's F4 and F5; round 1, §2
 //     and §5).
 //
@@ -69,7 +70,9 @@
 //     (PR #13's round 1, §6, which amends the implementer's "every
 //     regulation anchor prints comments:"). So text on a paragraph 1024.41
 //     holds reads and checks supplement-i/41 too, and refuses when it
-//     refuses; the comments line checks it against the check of 1024.41
+//     refuses or its verified_on is a date not bound to its sha256_text; a
+//     comment checks only supplement-i/41's date (the owner's Q9); the
+//     comments line checks it against the check of 1024.41
 //     the call has already made (anchors.CheckStoredOn), so a call checks
 //     1024.41 once (round 1, §9).
 //   - What a call costs, in CPU time (getrusage, user plus system; PR #13's

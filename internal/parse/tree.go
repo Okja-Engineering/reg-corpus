@@ -3,7 +3,7 @@ package parse
 import "fmt"
 
 // Tree is one parsed CFR section: the section's DIV8, with its HEAD and CITA
-// kept as character data and its labeled paragraphs, or for 1024.31 its
+// kept as character data (the CITA, for every form, also as Note) and its labeled paragraphs, or for 1024.31 its
 // introductory paragraph, definitions and their labeled paragraphs (plan
 // step 9, ADR 0017), as nodes. Or the slice
 // of Supplement I that holds the official comments on one section (plan

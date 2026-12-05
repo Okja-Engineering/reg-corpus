@@ -71,8 +71,11 @@
 //     and the section it interprets, is checked on the stored raw XML here
 //     and in the parser, never taken from it (PR #13's round 3, §1). l0's
 //     Stored, step 1, parses no XML, so a command that makes it and not
-//     steps 2 to 4 (meta set, which makes step 5's check of the citations
-//     it sets, and fetch --latest on a section) checks none of this; plain
+//     steps 2 to 4 (meta set and fetch --latest on a section) checks only
+//     the root's element, TYPE and N, by fetch's check of a body
+//     (internal/ecfr's storedRoot, ADR 0018), not that it builds or what it
+//     interprets; meta set also makes step 5's check of the citations it
+//     sets; plain
 //     fetch makes it too, then compares the stored bytes with the XML eCFR
 //     serves, whose root it has checked. Steps 2 to 5 are one
 //     unexported derivation. Its write half is Write; its check half is
@@ -88,8 +91,10 @@
 //     sha256_text, and hands Update tree.json's and text.md's bytes, which
 //     Update alone writes (only what differs). Update keeps every other
 //     field but verified_on, which, if present, it sets to null when
-//     sha256_text changes (the owner's call Q5, 2026-11-28, on the chief of
-//     staff's round-2 ruling §1; ADR 0015). It refuses (*l0.Conflict,
+//     sha256_text changes or it is a date not bound to sha256_text, and
+//     removes a verified_sha256_text beside no date (the owner's call Q5,
+//     2026-11-28, on the chief of staff's round-2 ruling §1; ADR 0015; ADR
+//     0018). It refuses (*l0.Conflict,
 //     nothing written) what Update refuses and what steps 2 to 5 refuse,
 //     and returns the meta.yaml Update left.
 //   - Derived.Stale (write.go) is the one comparison of a source's stored

@@ -7,7 +7,7 @@ import (
 
 // Written says which of a source's files Write replaced (l0.Wrote), and
 // the meta.yaml l0.Update returned (nil for an error before it starts
-// writing): its sha256_text, and its verified_on.
+// writing): its sha256_text, verified_on and verified_sha256_text.
 type Written struct {
 	l0.Wrote
 	MetaYAML []byte
@@ -43,8 +43,10 @@ func (d *Derived) Stale(root string, s l0.Source, st l0.State) ([]string, error)
 // version_fr_citations), sets sha256_text, and hands Update
 // tree.json's and text.md's bytes, which Update alone writes. Update keeps
 // every other field of meta.yaml but verified_on, which, if present, it
-// sets to null when sha256_text changes (the owner's call Q5, 2026-11-28,
-// on the chief of staff's round-2 ruling §1; ADR 0015). A file that already
+// sets to null when sha256_text changes or it is a date not bound to
+// sha256_text, and removes a verified_sha256_text beside no date (the
+// owner's call Q5, 2026-11-28, on the chief of staff's round-2 ruling §1;
+// ADR 0015; ADR 0018). A file that already
 // holds what BuildAs makes is left as it is, so a second run changes nothing.
 //
 // Refused (an *l0.Conflict, with nothing written): what Update refuses

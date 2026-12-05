@@ -112,7 +112,8 @@ Go's runtime, so that run exits 0.
 
 // TextMain runs `regcorpus text [--json] <anchor>` in c with args
 // (excluding the command name) and returns the exit code: 0 printed; 1 no
-// such anchor or a stored file that refuses (*l0.Conflict); 2 usage, not
+// such anchor, a stored file that refuses, or a verified_on date not bound
+// to sha256_text (*l0.Conflict); 2 usage, not
 // the corpus root, an argument that names no source, or a file it can't
 // read (exitCode). It resolves and renders
 // everything before it prints, so on an error stdout holds nothing; each

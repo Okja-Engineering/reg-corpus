@@ -1,8 +1,10 @@
 // Tests for round 2 of PR #11 (ADR 0015): parse, fetch --verify and text
 // derive a stored source through one function (§2), and a parse that
-// changes sha256_text sets verified_on, if present, to null (§1). Offline:
-// fetch --verify runs against the package's fakes, and every refusal here
-// comes before any request but titles.json.
+// changes sha256_text sets verified_on, if present, to null (§1); since ADR
+// 0018, verified_sha256_text binds a date to the sha256_text a matching run
+// saw: parse and meta set clear a date not bound to it, and text refuses
+// one. Offline: fetch --verify runs against the package's fakes, and every
+// refusal here comes before any request but titles.json.
 package ecfr
 
 import (

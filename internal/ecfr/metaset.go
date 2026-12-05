@@ -163,9 +163,10 @@ func parseSetting(key string, vals []string) (setting, error) {
 }
 
 // apply sets st's field in s's meta.yaml under root through l0.Update, which
-// checks what is stored first and keeps every other field, and returns the
-// line to print: "wrote" or, when meta.yaml already says it, "unchanged",
-// with the field's line.
+// checks what is stored first, then the raw root (storedRoot), and keeps
+// every other field but an unbound date or a stray hash, which its line
+// names (ADR 0018), and returns the line to print: "wrote" or, when
+// meta.yaml already says it, "unchanged", with the field's line.
 func (st setting) apply(root string, s Source) (string, error) {
 	var was meta.Meta // the stored values
 	b, w, err := l0.Update(root, s.stored(), func(m *meta.Meta, raw []byte, _ l0.State) (*l0.Derived, error) {

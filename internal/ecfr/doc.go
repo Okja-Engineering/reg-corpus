@@ -15,11 +15,14 @@
 // creates it with the fetch-time fields (l0.StoreOnce); meta set sets
 // version_effective_date and version_fr_citations (plan step 3, l0.Update);
 // parse (plan step 5, internal/anchors) sets sha256_text and plan step 6
-// (fetch --verify) verified_on, each through l0.Update, each keeping the
-// fields it doesn't set, but for one rule of l0.Update's: a new
-// sha256_text sets verified_on, if present, to null in the same write
-// (the owner's call Q5, 2026-11-28, on the chief of staff's round-2 ruling
-// §1; ADR 0015). Before writing anything, l0.Update checks the
+// (fetch --verify) verified_on and verified_sha256_text, each through
+// l0.Update, each keeping the fields it doesn't set, but for one rule of
+// l0.Update's: a new sha256_text, or a verified_on date not bound to
+// sha256_text by verified_sha256_text, sets verified_on, if present, to
+// null in the same write (the owner's call Q5, 2026-11-28, on the chief of
+// staff's round-2 ruling §1; ADR 0015; the owner's Q1, ADR 0018), and any
+// write removes a verified_sha256_text beside no date (the owner's Q8).
+// Before writing anything, l0.Update checks the
 // stored state (l0's Stored); parse and fetch --verify then check the raw
 // XML as text does (internal/anchors' derive).
 //
@@ -38,8 +41,10 @@
 //     TYPE="APPENDIX" N="Supplement I to Part 1024"> for
 //     supplement-i/41). document() checks the form with
 //     parse.WellFormed, the one well-formedness check, which Parse also runs
-//     first and meta set runs on the raw XML it reads citations from
-//     (WellFormed's doc says what it checks), and the root element itself.
+//     first; storedRoot runs document on the stored raw file for meta set
+//     and a section's --latest (ADR 0018), and anchors.Cited runs
+//     WellFormed on the raw XML meta set reads citations from (WellFormed's
+//     doc says what it checks); document checks the root element itself.
 //     WellFormed lives in internal/parse because fetch may import parse but
 //     parse must not import this package, which holds the network client. An
 //     HTTP error, malformed JSON or a bad body is an error naming the URL;
@@ -87,18 +92,20 @@
 // set <section> <field> <value ...>` (metaset.go) sets version_effective_date
 // or version_fr_citations in a stored source's meta.yaml and nothing else;
 // every other field is refused (exit 2). It refuses a name in another case as
-// fetch does; through l0.Update, under the
-// source's lock, it first makes the stored-state check fetch makes, then
-// sets the field and replaces meta.yaml whole; setting the
-// value a field has is a no-op. version_effective_date is set as given; only
+// fetch does; through l0.Update, under the source's lock, it first makes the
+// stored-state check fetch makes, then the root check fetch makes of a body
+// (storedRoot, ADR 0018), then sets the field and replaces meta.yaml whole;
+// setting the value a field has writes nothing unless the write clears an
+// unbound date or a stray hash (ADR 0018), which its line then names.
+// version_effective_date is set as given; only
 // its form is checked (internal/meta). Each citation, each given once, must
 // be cited in a citation note (<CITA>) of the raw XML meta.yaml describes
 // (anchors.Cited, which parse, fetch --verify and text make on the stored
 // citations too, since round 2 of PR #11, and fetch --latest on a slice of
 // Supplement I's, since plan step 8; it reads each run of a note's
 // text on its own, shorthand pages too), and raw XML that is not
-// well-formed, which parse.WellFormed (fetch's check) refuses, refuses the
-// citations (exit 1); that checks membership
+// well-formed or has another root refuses either field (exit 1); that
+// checks membership
 // only, not that the page is the amendment that produced the version. The
 // values are read from the Federal Register and eCFR outside the tool (plan
 // step 3's diff record, in its PR); meta set checks only what L0 itself can
@@ -108,9 +115,10 @@
 // (parsecmd.go), offline, the chief of staff's choice of command. Its handler
 // is here because the source table is; it passes each named source to
 // internal/anchors' Write, which, through l0.Update, writes tree.json and
-// text.md and sets sha256_text from the stored raw XML (and verified_on,
-// if present, to null when sha256_text changes), printing meta.yaml's
-// sha256_text and verified_on. Sections are named, never defaulted. Every
+// text.md and sets sha256_text from the stored raw XML (and verified_on
+// to null when sha256_text changes or it is a date not bound to
+// sha256_text, removing a verified_sha256_text beside no date), printing
+// meta.yaml's sha256_text, verified_on and verified_sha256_text. Sections are named, never defaulted. Every
 // source in the table has its parser goldens (stage 01: a source joins the
 // table only in the change that adds them; 1024.30 and 1024.31 since plan
 // step 9, ADR 0017). A source can be refused for, say, what the stored-state
@@ -145,9 +153,12 @@
 //     order with their sha256s (a Supplement I comment heading's, which has
 //     none there, worked out; below), and the stored sha256_text (F6: i,
 //     T2), else the nodes, or the heading or paragraph that differs outside
-//     them, are named. The normalized text is the version (F1: A):
-//     sha256_raw, fresh and stored, and, when compareTrees finds no change,
-//     the nodes whose raw text differs
+//     them, are named; and its citation note (Tree.Note, for a slice the
+//     appendix's), normalized by decision 13 alone, must be the stored raw
+//     XML's, a note on one side only differing (the owner's Q2 and Q6, ADR
+//     0018). The normalized text is the version (F1: A): sha256_raw, fresh
+//     and stored, and, when compareTrees finds no change, the nodes whose
+//     raw text differs
 //     are printed as information only. Then, only if that passes (F4 c),
 //     govinfo: Client.Granule asks govinfo's link service for the section's
 //     2026-edition granule (F2: G1), on govinfo's own origin, through the
@@ -159,17 +170,20 @@
 //     and hashed as sha256_text is (anchors.JoinSection), give the stored
 //     sha256_text; what differs is printed by paragraph, aligned (align, a
 //     longest common subsequence) so a split, merged, added or removed
-//     paragraph shows alone. --verify sets only verified_on: the run's UTC
-//     date on a match, unless a date is there already (F5: V-a); null on a
-//     mismatch, over any date (F4 a), and a *Finding (exit 1 that writes;
+//     paragraph shows alone. --verify sets only verified_on and
+//     verified_sha256_text: the run's UTC date and the sha256_text it
+//     checked on a match, unless a date bound to sha256_text is there
+//     already (F5: V-a; ADR 0018); null, the hash removed, on a mismatch,
+//     over any date (F4 a), and a *Finding (exit 1 that writes;
 //     F8: E-a). The lock is held from the stored-state check through that
 //     write. Only after it is released is the granule kept under
 //     .cache/govinfo/ by its sha256 (l0.StoreOnce): a cache, not evidence,
 //     which nothing reads back (§2); if it can't be kept, exit 2 after the
 //     verdict is written. Every other refusal or finding writes nothing; a
 //     network, eCFR or govinfo error is exit 2.
-//   - --latest reads each source's meta.yaml, after the stored-state check,
-//     and its version list, and writes nothing. eCFR's latest is the list's
+//   - --latest reads each source's meta.yaml, after the stored-state check
+//     and, for a section, the root check (storedRoot, ADR 0018), and its
+//     version list, and writes nothing. eCFR's latest is the list's
 //     own (standOf): one newer than source_version_date is a *Finding, exit
 //     1 (F7: L1, report only; a slice of Supplement I, below); one older
 //     (the list ends before it), or one that removed the source, is one too, by the chief of staff's rulings
@@ -195,7 +209,8 @@
 //     (getFrom); an HTTP status, a DOCTYPE, PI or XML declaration
 //     parse.WellFormed refuses, a heading or a paragraph in a diff, a
 //     block's text in internal/parse's errors about a slice, and a
-//     granule's values in internal/govinfo's errors, are quoted.
+//     granule's values in internal/govinfo's errors, and a citation note
+//     --verify compares, are quoted.
 //     encoding/xml's own messages for XML that is not well-formed are
 //     printed as it writes them, and a name there may hold a C1 control or
 //     a separator (U+0085, U+2028): the sink escapes it.

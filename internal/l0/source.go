@@ -301,12 +301,16 @@ type Wrote struct{ Tree, Text, Meta bool }
 // change the fields its command owns, given the raw XML that check read
 // and what Read found (st: whether s holds an overrides.yaml, say), and
 // return s's derived files or nil. A sha256_text set leaves other than
-// the stored one sets verified_on, if meta.yaml has one, to null in the
-// same write, whatever set did with it: verified_on says a matching run
-// saw that sha256_text (the owner's call Q5, 2026-11-28, on the chief of
-// staff's round-2 ruling §1 of PR #11, from the owner's step 6 calls F1
-// and F5; ADR 0015), and only fetch --verify, which never changes sha256_text,
-// sets a date. Before writing anything it checks
+// the stored one, or a verified_on date not bound to sha256_text
+// (meta.Binding), sets verified_on to null in the same write (Unbind),
+// whatever set did with it: verified_on says a matching run saw that
+// sha256_text, the one verified_sha256_text names (the owner's call Q5,
+// 2026-11-28, on the chief of staff's round-2 ruling §1 of PR #11, from
+// the owner's step 6 calls F1 and F5; ADR 0015; the owner's Q1, ADR
+// 0018), and only fetch --verify, which never changes sha256_text, sets a
+// date. A verified_sha256_text beside no date is removed in any write (the
+// owner's Q8). So a set that changes nothing else writes meta.yaml when
+// that rule changes it. Before writing anything it checks
 // each derived file: missing, or a regular file (anything else is a
 // *Conflict); one it can't read is an error, not a difference. Then it
 // replaces, in turn, tree.json, text.md and meta.yaml (what meta.Marshal
