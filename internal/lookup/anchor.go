@@ -241,8 +241,8 @@ func (c Corpus) source(id string) (Source, error) {
 // lines is a's plain output, one string per line, each ending in an LF:
 // the anchor ID; its own text; an empty line; "sha256: " and its sha256;
 // "children: " and its children's IDs, space-separated, or "none"; for a
-// paragraph of a section whose comments the corpus keeps and are built
-// (Comments not nil), "comments: " and the IDs of the comments on it, or "none";
+// paragraph of a section whose comments the corpus keeps (Comments not
+// nil), "comments: " and the IDs of the comments on it, or "none";
 // "meta.yaml: " and its source's meta.yaml path; then each line of
 // that meta.yaml as meta.Marshal writes it, which is the stored file's
 // bytes, since meta.Parse reads only what Marshal writes.
@@ -270,8 +270,8 @@ func (a *Anchor) lines() ([]string, error) {
 
 // writeJSON writes a's --json output to w as one line (sink.JSON): a JSON
 // object with the keys anchor, text, sha256, children (an array, empty for
-// a leaf), for a paragraph of a section whose comments the corpus keeps and
-// are built (Comments not nil) comments (an array, empty when none),
+// a leaf), for a paragraph of a section whose comments the corpus keeps
+// (Comments not nil) comments (an array, empty when none),
 // meta_path and meta (meta.JSON), in that order. Through the sink the line
 // is JSON that decodes to the stored text. An error rendering meta.yaml or
 // encoding the object is returned, and nothing is written.

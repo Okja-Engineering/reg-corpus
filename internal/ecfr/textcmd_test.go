@@ -26,8 +26,10 @@ import (
 // repoRoot is the corpus root, from this package's directory.
 const repoRoot = "../.."
 
-// The committed meta.yaml files of the two sources text reads, by slash
-// path from the corpus root.
+// The committed meta.yaml files of 1024.41 and supplement-i/41, two of the
+// four sources text reads, by slash path from the corpus root; 1024.30's
+// and 1024.31's are named where they are read
+// (TestTextPrintsTheCiteOnlyAnchors).
 const (
 	meta41Path   = "sources/ecfr/title-12/1024.41/meta.yaml"
 	metaSuppPath = "sources/ecfr/title-12/supplement-i/41/meta.yaml"

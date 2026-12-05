@@ -546,7 +546,7 @@ func TestEveryCommandWritesThroughTheSink(t *testing.T) {
 		{name: "text: an anchor", args: []string{"text", "1024-41-b-2-i-B"}, root: tree, lines: true},
 		{name: "text: --json", args: []string{"text", "--json", "1024-41-b-2"}, root: tree, lines: true},
 		{name: "text: no such anchor", args: []string{"text", "1024-41-z"}, root: tree},
-		{name: "text: an anchor of 1024.31", args: []string{"text", "1024-31-day"}, root: tree},
+		{name: "text: an anchor of 1024.31, whose files this root doesn't hold", args: []string{"text", "1024-31-day"}, root: tree},
 		{name: "text: a payload in the stored text", args: []string{"text", "1024-41-b-2-i-B"}, root: payloadTree,
 			stdout: textPayload, lines: true},
 		{name: "text: a payload in the stored text, --json", args: []string{"text", "--json", "1024-41-b-2-i-B"}, root: payloadTree,

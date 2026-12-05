@@ -837,7 +837,9 @@ func TestTextHelp(t *testing.T) {
 			// PR #13's round 6, B-R7: the summary names a paragraph's comment IDs.
 			"with its sha256, its children's anchor IDs, for a paragraph of 1024.41 the IDs of the official comments on it, and its source's meta.yaml",
 			// Round 6, B-A13: where a comment's anchor is looked for.
-			"no such anchor in the source the ID names or, for a comment's, in supplement-i/41 (an unknown label"} {
+			"no such anchor in the source the ID names or, for a comment's, in supplement-i/41 (an unknown label",
+			// PR #16's code review, round 1: the check names the source's form.
+			"the raw XML builds as the source's kind (a section, or Supplement I's appendix) and in its form (1024.31 as definitions, every other section as labeled paragraphs),"} {
 			if !strings.Contains(flat, want) {
 				t.Errorf("%s: usage lacks %q", h, want)
 			}
