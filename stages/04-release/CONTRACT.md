@@ -23,12 +23,13 @@ govinfo, which the cloud workspace can't reach); each must exit 0:
 1. `regcorpus fetch --latest` (R1b; spec decision 14). Exit 0 means eCFR's
    latest version of each stored section is its stored one (a newer, an older
    or a removed latest version exits 1, as does a section's raw XML that
-   isn't one well-formed document with the section's root element, `TYPE`
-   and `N`; ADR 0018), but for Supplement I a newer latest version that
-   removed nothing, dated no later than the date eCFR is up to date as of, whose 41() slice hashes to the stored `sha256_text`, is
-   information and exits 0; one whose fetched XML doesn't build or whose
-   slice has another `sha256_text`, or one that removed nothing and is dated
-   after that date, exits 1 (spec decision 16).
+   isn't one well-formed document with the section's root element, `TYPE` and
+   `N`; ADR 0018), but for Supplement I a newer latest version that removed
+   nothing, dated no later than the date eCFR is up to date as of, whose 41()
+   slice hashes to the stored `sha256_text`, is information and exits 0; one
+   whose fetched XML doesn't build or whose slice has another `sha256_text`,
+   or one that removed nothing and is dated after that date, exits 1 (spec
+   decision 16).
 2. `regcorpus fetch --verify` (R1; spec decision 14). Exit 0 means each
    stored source's normalized text still matches a fresh fetch and the
    govinfo 2026 edition, its citation note, normalized, is the fresh
