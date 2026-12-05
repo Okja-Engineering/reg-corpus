@@ -35,7 +35,9 @@ a date); and a verified_sha256_text beside no date is removed (ADR 0018).
 A file that already holds what would be written is left as it is, so a
 re-run changes nothing. Each file it writes is printed ("wrote"), and
 each it leaves ("unchanged"); meta.yaml's line gives its sha256_text and,
-when it has one, its verified_on and verified_sha256_text.
+when it has one, its verified_on and verified_sha256_text; when the write
+set a verified_on date to null or removed a verified_sha256_text beside
+no date, it says so instead, in meta set's words.
 
 supplement-i/41 is Supplement I's official comments on 1024.41 (plan step
 8, ADR 0016). Its raw XML is the whole appendix, whose form is checked;
@@ -170,7 +172,7 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 		}{
 			{w.Tree, st.TreePath()},
 			{w.Text, st.TextPath()},
-			{w.Meta, st.MetaPath() + ": " + parsedFields(w.MetaYAML)},
+			{w.Meta, st.MetaPath() + ": " + parsedFields(w)},
 		} {
 			switch {
 			case f.changed:
@@ -187,18 +189,21 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-// parsedFields is what parse prints of b, the meta.yaml it left: its
-// sha256_text and, when it has one, its verified_on and verified_sha256_text
-// (verifiedFields): a new sha256_text sets verified_on to null (the owner's
-// call Q5, 2026-11-28, on the chief of staff's round-2 ruling §1; ADR
-// 0015), as does a date not bound to sha256_text, and a write removes a
-// verified_sha256_text beside no date (ADR 0018).
-func parsedFields(b []byte) string {
-	line := fieldLine(b, "sha256_text")
-	if _, ok := field(b, "verified_on"); ok {
-		line += ", " + verifiedFields(b)
+// parsedFields is what parse prints of w.MetaYAML, the meta.yaml it left:
+// its sha256_text and, when it has one, its verified_on and
+// verified_sha256_text (verifiedFields), or, when the writer's rule set the
+// date to null or removed a verified_sha256_text beside no date, what it
+// changed, in meta set's words (ruleTail): a new sha256_text sets
+// verified_on to null (the owner's call Q5, 2026-11-28, on the chief of
+// staff's round-2 ruling §1; ADR 0015), as does a date not bound to
+// sha256_text, and a write removes a verified_sha256_text beside no date
+// (ADR 0018).
+func parsedFields(w anchors.Written) string {
+	line := fieldLine(w.MetaYAML, "sha256_text")
+	if _, ok := field(w.MetaYAML, "verified_on"); ok && !w.Nulled {
+		line += ", " + verifiedFields(w.MetaYAML)
 	}
-	return line
+	return line + ruleTail(w.Wrote)
 }
 
 // parseSource writes s's derived files under root (anchors.Write). On an

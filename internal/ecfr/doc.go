@@ -96,9 +96,10 @@
 // stored-state check fetch makes, then the root check fetch makes of a body
 // (storedRoot, ADR 0018), then sets the field and replaces meta.yaml whole;
 // setting the value a field has writes nothing unless the write clears an
-// unbound date or a stray hash (ADR 0018), which its line then names.
-// version_effective_date is set as given; only
-// its form is checked (internal/meta). Each citation, each given once, must
+// unbound date or a stray hash (ADR 0018), which its line then names
+// (ruleTail, from what l0.Update says it changed). version_effective_date is
+// set as given; only its form is checked (internal/meta). Each citation, each
+// given once, must
 // be cited in a citation note (<CITA>) of the raw XML meta.yaml describes
 // (anchors.Cited, which parse, fetch --verify and text make on the stored
 // citations too, since round 2 of PR #11, and fetch --latest on a slice of
@@ -115,10 +116,12 @@
 // (parsecmd.go), offline, the chief of staff's choice of command. Its handler
 // is here because the source table is; it passes each named source to
 // internal/anchors' Write, which, through l0.Update, writes tree.json and
-// text.md and sets sha256_text from the stored raw XML (and verified_on
-// to null when sha256_text changes or it is a date not bound to
-// sha256_text, removing a verified_sha256_text beside no date), printing
-// meta.yaml's sha256_text, verified_on and verified_sha256_text. Sections are named, never defaulted. Every
+// text.md and sets sha256_text from the stored raw XML (and verified_on,
+// if present, to null when sha256_text changes or it is a date not bound
+// to sha256_text, removing a verified_sha256_text beside no date),
+// printing meta.yaml's sha256_text, verified_on and verified_sha256_text,
+// or what that rule changed, in meta set's words (ruleTail). Sections are
+// named, never defaulted. Every
 // source in the table has its parser goldens (stage 01: a source joins the
 // table only in the change that adds them; 1024.30 and 1024.31 since plan
 // step 9, ADR 0017). A source can be refused for, say, what the stored-state

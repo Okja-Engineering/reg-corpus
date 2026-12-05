@@ -165,12 +165,10 @@ func parseSetting(key string, vals []string) (setting, error) {
 // apply sets st's field in s's meta.yaml under root through l0.Update, which
 // checks what is stored first, then the raw root (storedRoot), and keeps
 // every other field but an unbound date or a stray hash, which its line
-// names (ADR 0018), and returns the line to print: "wrote" or, when
-// meta.yaml already says it, "unchanged", with the field's line.
+// names (ruleTail; ADR 0018), and returns the line to print: "wrote" or,
+// when meta.yaml already says it, "unchanged", with the field's line.
 func (st setting) apply(root string, s Source) (string, error) {
-	var was meta.Meta // the stored values
 	b, w, err := l0.Update(root, s.stored(), func(m *meta.Meta, raw []byte, _ l0.State) (*l0.Derived, error) {
-		was = *m
 		rawPath := s.stored().RawPath(m.SourceVersionDate)
 		if err := storedRoot(s, rawPath, raw); err != nil {
 			return nil, err
@@ -184,14 +182,21 @@ func (st setting) apply(root string, s Source) (string, error) {
 	if w.Meta {
 		verb = "wrote "
 	}
-	line := verb + s.stored().MetaPath() + ": " + fieldLine(b, st.key)
-	if l, _ := field(b, "verified_on"); was.Dated() && l == "verified_on: null" {
-		line += "; verified_on: null (it was a date not bound to sha256_text; ADR 0018)"
+	return verb + s.stored().MetaPath() + ": " + fieldLine(b, st.key) + ruleTail(w), nil
+}
+
+// ruleTail is what every command that writes meta.yaml through l0.Update
+// (meta set, parse) ends its meta.yaml line with when the writer's rule
+// changed what the command left (w): a verified_on date it set to null, or
+// a verified_sha256_text beside no date it removed (ADR 0018); else "".
+func ruleTail(w l0.Wrote) string {
+	switch {
+	case w.Nulled:
+		return "; verified_on: null (it was a date not bound to sha256_text; ADR 0018)"
+	case w.Removed:
+		return "; verified_sha256_text removed (it stood beside no verified_on date; ADR 0018)"
 	}
-	if _, ok := field(b, "verified_sha256_text"); was.VerifiedSHA256Text != "" && !was.Dated() && !ok {
-		line += "; verified_sha256_text removed (it stood beside no verified_on date; ADR 0018)"
-	}
-	return line, nil
+	return ""
 }
 
 // verifiedFields is verified_on's line in b, a meta.yaml Marshal wrote (or

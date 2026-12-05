@@ -287,8 +287,14 @@ func (st State) Stored(root string, s Source) ([]byte, error) {
 // bytes: what Update writes to its tree.json and text.md.
 type Derived struct{ Tree, Text []byte }
 
-// Wrote says which of a source's files Update replaced.
-type Wrote struct{ Tree, Text, Meta bool }
+// Wrote says which of a source's files Update replaced, and what its rule
+// for verified_on changed of what set left in meta.yaml (ADR 0018), so
+// every command that writes through it can say so in the same words.
+type Wrote struct {
+	Tree, Text, Meta bool
+	Nulled           bool // a verified_on date not bound to the sha256_text written was set to null
+	Removed          bool // a verified_sha256_text beside no date was removed
+}
 
 // Update changes s's meta.yaml under root and, when set returns them, writes
 // s's derived files: it is how every command that changes an existing
@@ -310,7 +316,8 @@ type Wrote struct{ Tree, Text, Meta bool }
 // 0018), and only fetch --verify, which never changes sha256_text, sets a
 // date. A verified_sha256_text beside no date is removed in any write (the
 // owner's Q8). So a set that changes nothing else writes meta.yaml when
-// that rule changes it. Before writing anything it checks
+// that rule changes it, and Wrote says what the rule changed (Nulled,
+// Removed). Before writing anything it checks
 // each derived file: missing, or a regular file (anything else is a
 // *Conflict); one it can't read is an error, not a difference. Then it
 // replaces, in turn, tree.json, text.md and meta.yaml (what meta.Marshal
@@ -350,12 +357,15 @@ func Update(root string, s Source, set func(m *meta.Meta, raw []byte, st State) 
 	if err != nil {
 		return nil, w, err
 	}
+	dated, hashed := m.Dated(), m.VerifiedSHA256Text != ""
 	if m.SHA256Text != st.Meta.SHA256Text || m.Binding() != nil {
 		m.Unbind() // a date not bound to this sha256_text becomes null (ADR 0015; ADR 0018, the owner's Q1)
 	}
 	if !m.Dated() {
 		m.VerifiedSHA256Text = "" // a hash beside no date vouches for nothing (ADR 0018, the owner's Q8)
 	}
+	w.Nulled = dated && !m.Dated()
+	w.Removed = !dated && hashed && m.VerifiedSHA256Text == ""
 	b, err = meta.Marshal(m)
 	if err != nil {
 		return nil, w, err
