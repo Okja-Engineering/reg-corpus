@@ -111,6 +111,8 @@ var sliceFixtures = []struct {
 		parse.Malformed, "", "<HD3>41(l)", "outside the comments on 1024.41"},
 	{"an HD3 Paragraph 41() heading before the slice", intro, intro + "<HD3>Paragraph 41(b)(1).\n</HD3>\n",
 		parse.Malformed, "", "<HD3>Paragraph 41(b)(1)", "outside the comments on 1024.41"},
+	{"an HD3 41() heading as the last block", `<CITA TYPE="N">`, "<HD3>41(l) Another paragraph.\n</HD3>\n" + `<CITA TYPE="N">`,
+		parse.Malformed, "", "<HD3>41(l)", "a comment heading outside the comments on 1024.41"},
 	// §1: a <P> in the form of a 41() comment heading is refused outside
 	// the slice, after it and before it.
 	{"a 41() heading after Appendix MS opens", appendixMS, appendixMS + "<P><I>41(l) Another paragraph.</I></P>\n",
@@ -132,11 +134,15 @@ var sliceFixtures = []struct {
 		parse.Malformed, "", "<HD1>Section 1024.41, continued", `a heading element outside the comments on 1024.41, "Section 1024.41, continued", names 1024.41`},
 	{"an HD2 bare § 1024.41 before the slice", intro, intro + "<HD2>§ 1024.41\n</HD2>\n<P>2. Another comment.</P>\n",
 		parse.Malformed, "", "<HD2>§ 1024.41\n", `a heading element outside the comments on 1024.41, "§ 1024.41", names 1024.41`},
+	{"an HD2 § 1024.41(k)(5) continued as the first block", intro, "<HD2>§ 1024.41(k)(5) continued\n</HD2>\n" + intro,
+		parse.Malformed, "", "<HD2>§ 1024.41(k)(5)", `a heading element outside the comments on 1024.41, "§ 1024.41(k)(5) continued", names 1024.41`},
 	// Round 7, S2: as the appendix's last block too (its CITA isn't one).
 	{"an HD2 § 1024.41(k)(5) continued as the last block", `<CITA TYPE="N">`, "<HD2>§ 1024.41(k)(5) continued\n</HD2>\n" + `<CITA TYPE="N">`,
 		parse.Malformed, "", "<HD2>§ 1024.41(k)(5)", `a heading element outside the comments on 1024.41, "§ 1024.41(k)(5) continued", names 1024.41`},
 	// A second heading opens the comments on 1024.41 (CM19).
 	{"a second opening heading", appendixMS, appendixMS + "<HD2>§ 1024.41—Loss Mitigation Procedures, again\n</HD2>\n",
+		parse.Malformed, "", "<HD2>§ 1024.41—Loss Mitigation Procedures, again", "a second heading opens the comments on 1024.41"},
+	{"a second opening heading as the last block", `<CITA TYPE="N">`, "<HD2>§ 1024.41—Loss Mitigation Procedures, again\n</HD2>\n" + `<CITA TYPE="N">`,
 		parse.Malformed, "", "<HD2>§ 1024.41—Loss Mitigation Procedures, again", "a second heading opens the comments on 1024.41"},
 	// A heading element carries no attribute (CM20).
 	{"an attribute on an HD1", "<HD1>Appendix MS to Part 1024—", "<HD1 SOURCE=\"HD1\">Appendix MS to Part 1024—",
@@ -334,11 +340,18 @@ func TestNamesSection(t *testing.T) {
 		{"§ 1024.41—Loss Mitigation Procedures", true},
 		{"Section 1024.41 Loss mitigation procedures.", true},
 		{"§\xe2\x80\x891024.41(k)(5) continued", true}, // a thin space (U+2009) after "§"
+		{"§\xc2\xa01024.41(k)(5) continued", true},     // a no-break space (U+00A0) after "§"
+		{"§ 1024.41[k] continued", true},
+		{"§ 1024.41\xc2\xbd", true}, // ½ (U+00BD), a number but not a digit
+		{"§ 1024.41\xcc\x81", true}, // U+0301, a combining mark
 		{"§ 1024.410", false},
 		{"§ 1024.41a", false},
 		{"Section 1024.41A", false},
 		{"§ 1024.41\xc3\xa9", false},       // é (U+00E9), a letter
+		{"§ 1024.41\xce\xb1", false},       // α (U+03B1), a letter
 		{"Section 1024.41\xd9\xa0", false}, // U+0660, a digit
+		{" § 1024.41(k)(5) continued", false},
+		{"§-1024.41(k)(5) continued", false},
 		{"§  1024.41(k)(5) continued", false},
 		{"Section  1024.41, continued", false},
 		{"§1024.41(k)(5) continued", false},

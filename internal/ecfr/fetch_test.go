@@ -974,7 +974,7 @@ func TestFetchTemporariesAndRawBytesAreSafeFromGit(t *testing.T) {
 	}
 	// Every file under sources/ is L0 whose bytes matter: the raw XML, the
 	// meta.yaml fetch reads back (a CRLF checkout would make it unreadable),
-	// and the tree.json, text.md and overrides.yaml later steps add.
+	// tree.json, text.md and any overrides.yaml.
 	committed, err := exec.Command("git", "-C", top, "ls-files", "--", "sources/").Output()
 	if err != nil {
 		t.Fatal(err)

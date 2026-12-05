@@ -288,7 +288,7 @@ func TestParseUsageGivesExitCodes(t *testing.T) {
 		// Round 6, C-R4: 1024.41 is checked for the slice; C-A5: what
 		// text.md can't show, only what goes in it.
 		"there is no overrides.yaml, for supplement-i/41 the stored 1024.41 passes the check text makes of it, the raw XML parses as the kind the source table says",
-		"the check above fails, for supplement-i/41 its check of 1024.41 among it (no meta.yaml: run regcorpus fetch first)",
+		"the check above refuses, for supplement-i/41 its check of 1024.41 among it (no meta.yaml: run regcorpus fetch first)",
 		"or holds a heading, a paragraph or a citation note to go in text.md (for supplement-i/41, only the slice's heading and paragraphs) that text.md can't show as it reads",
 	} {
 		if !strings.Contains(usage, want) {

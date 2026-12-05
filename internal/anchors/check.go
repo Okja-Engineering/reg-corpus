@@ -143,9 +143,8 @@ func check(root string, s l0.Source, st l0.State, raw []byte, use string, on *De
 // reads s under root (l0.Read) and makes the Stored check (step
 // 1: meta.yaml names s, and raw/ holds exactly the raw file it describes,
 // with sha256_raw's bytes), then Check. It returns what it derived and the
-// meta.yaml it read. Every writer replaces a whole file by rename, so a
-// file it reads is never half written, and one replaced between two reads
-// differs from what it derives, and is refused.
+// meta.yaml it read. l0.Update replaces a file whole, by rename, so one it
+// replaces is never read half written.
 func CheckStored(root string, s l0.Source, use string) (*Derived, *meta.Meta, error) {
 	return checkStored(root, s, use, nil)
 }
