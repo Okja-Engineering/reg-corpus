@@ -39,10 +39,10 @@ Per source directory: `sources/ecfr/title-12/1024.41/`,
 `regcorpus parse <section>` writes `tree.json` and `text.md` and sets `sha256_text`,
 offline, from the stored raw XML (plan step 5), for each of the four sources, 1024.31
 read as definitions, as the source table says; it refuses 1024.31 (exit 1, nothing
-written) unless its first paragraph is its introductory paragraph (ADR 0017). A
-source's parser goldens come first: it joins the source table only in the change that
-adds them (ADR 0017). A new `sha256_text` sets `verified_on`, if present, to `null`
-(ADR 0015).
+written) on any failure spec decision 17 lists, among them a first paragraph that
+isn't its introductory paragraph (ADR 0017). A source's parser goldens come first: it
+joins the source table only in the change that adds them (ADR 0017). A new
+`sha256_text` sets `verified_on`, if present, to `null` (ADR 0015).
 
 Local exploratory downloads go in `.cache/` (git-ignored); the committed raw XML
 of L0 lives only under `sources/**/raw/`. A test fixture under `internal/*/testdata/`
