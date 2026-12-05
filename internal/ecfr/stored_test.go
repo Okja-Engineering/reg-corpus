@@ -414,26 +414,35 @@ func TestTextRefusesAnUnboundDate(t *testing.T) {
 // is a miss (lookup.ErrNoAnchor, its own words) in a source whose date is
 // unbound, a comment's too; and a paragraph of 1024.41 whose own date is
 // unbound gets supplement-i/41's stored-file refusal while that source
-// refuses. Each exits 1 with nothing printed and nothing written.
+// refuses. Of the dates themselves, the printed source's is checked first
+// (ADR 0018's "Where text checks"): a paragraph of 1024.41 with both dates
+// unbound names 1024.41's meta.yaml, not supplement-i/41's. Each exits 1
+// with nothing printed and nothing written.
 func TestTextRefusesAnUnboundDateLast(t *testing.T) {
 	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
 	for _, tc := range []struct {
-		name, unbound, id string
-		edit              func(t *testing.T, root string)
-		want, not         string // in stderr; not in it
-		miss              bool   // lookup.ErrNoAnchor
+		name      string
+		unbound   []string
+		id        string
+		edit      func(t *testing.T, root string)
+		want, not string // in stderr; not in it
+		miss      bool   // lookup.ErrNoAnchor
 	}{
-		{"no such paragraph", "1024.41", "1024-41-z", nil, `no anchor "1024-41-z" in 1024.41`, "verified_on", true},
-		{"no such comment", "supplement-i/41", "1024-41-b-2-i-interp-99", nil, `no anchor "1024-41-b-2-i-interp-99" in supplement-i/41`, "verified_on", true},
-		{"a paragraph while supplement-i/41 refuses", "1024.41", "1024-41-a",
+		{"no such paragraph", []string{"1024.41"}, "1024-41-z", nil, `no anchor "1024-41-z" in 1024.41`, "verified_on", true},
+		{"no such comment", []string{"supplement-i/41"}, "1024-41-b-2-i-interp-99", nil, `no anchor "1024-41-b-2-i-interp-99" in supplement-i/41`, "verified_on", true},
+		{"a paragraph while supplement-i/41 refuses", []string{"1024.41"}, "1024-41-a",
 			func(t *testing.T, root string) { writeFile(t, root, dirSupp+"text.md", "stale\n") },
 			dirSupp + "text.md", "verified_on", false},
+		{"a paragraph with comments while both dates are unbound", []string{"1024.41", "supplement-i/41"}, "1024-41-b-2-i", nil,
+			metaPath("1024.41") + `: verified_on "2026-11-20" has no verified_sha256_text`, metaPath("supplement-i/41"), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := corpusRoot(t)
 			stored41(t, root, date)
 			storedSuppOn(t, root, date)
-			setBinding(t, root, tc.unbound, date, "")
+			for _, id := range tc.unbound {
+				setBinding(t, root, id, date, "")
+			}
 			if tc.edit != nil {
 				tc.edit(t, root)
 			}
