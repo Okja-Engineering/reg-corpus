@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -462,8 +463,12 @@ func TestMetaSetWriteFailureExitsTwo(t *testing.T) {
 
 // TestCommittedSourcesCarryStep3Fields: each committed source's meta.yaml
 // has version_effective_date and version_fr_citations (R1, plan step 3), and
-// setting them again on a copy is a no-op: each citation is in the citation
-// note of the committed raw XML meta.yaml describes. Needs the repository.
+// setting them again on a copy keeps them: each citation is in the citation
+// note of the committed raw XML meta.yaml describes. It is a no-op unless
+// the writer's rule changes the copy, which it does for a
+// verified_sha256_text beside no date (the owner's Q8: the merge check
+// ignores one) and for an unbound date (TestCommittedVerifiedDatesAreBound
+// fails on that). Needs the repository.
 func TestCommittedSourcesCarryStep3Fields(t *testing.T) {
 	top := repoTop(t)
 	for _, s := range sources {
@@ -488,6 +493,7 @@ func TestCommittedSourcesCarryStep3Fields(t *testing.T) {
 			writeFile(t, root, s.dir()+"/meta.yaml", string(b))
 			writeFile(t, root, s.dir()+"/"+raw, string(body))
 			before := tree(t, root)
+			canonical := m.Binding() == nil && (m.VerifiedSHA256Text != "") == m.Dated()
 			cites := make([]string, len(m.VersionFRCitations))
 			for i, c := range m.VersionFRCitations {
 				cites[i] = string(c)
@@ -497,11 +503,18 @@ func TestCommittedSourcesCarryStep3Fields(t *testing.T) {
 				append([]string{"version_fr_citations"}, cites...),
 			} {
 				code, stdout, stderr := metaAt(t, root, append([]string{"set", s.Name}, args...)...)
-				if code != 0 || !strings.HasPrefix(stdout, s.Name+": unchanged ") {
-					t.Errorf("%q: exit %d, stdout %q, stderr %q; want 0, unchanged", args, code, stdout, stderr)
+				if code != 0 || canonical && !strings.HasPrefix(stdout, s.Name+": unchanged ") {
+					t.Errorf("%q: exit %d, stdout %q, stderr %q; want 0, and unchanged unless the writer's rule changes meta.yaml", args, code, stdout, stderr)
+				}
+				after, err := meta.Parse([]byte(readFile(t, root, s.dir()+"/meta.yaml")))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if after.VersionEffectiveDate != m.VersionEffectiveDate || !slices.Equal(after.VersionFRCitations, m.VersionFRCitations) {
+					t.Errorf("%q: version_effective_date %q, version_fr_citations %q; want them as committed", args, after.VersionEffectiveDate, after.VersionFRCitations)
 				}
 			}
-			if !equalTrees(before, tree(t, root)) {
+			if canonical && !equalTrees(before, tree(t, root)) {
 				t.Errorf("files changed")
 			}
 		})
