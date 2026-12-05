@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/okja-engineering/reg-corpus/internal/meta"
 )
 
 func latestAt(t *testing.T, root string, c *Client, args ...string) (int, string, string) {
@@ -199,6 +201,32 @@ func TestLatestRefusesARawFileWithAnotherRoot(t *testing.T) {
 				t.Errorf("exit %d, stdout %q, stderr %q; want 0", code, stdout, stderr)
 			}
 		})
+	}
+}
+
+// TestLatestPassesANewerAppendixWhoseOnlyChangeIsItsNote (ADR 0018, the
+// owner's Q2: "--latest doesn't change"): fetch --verify compares the
+// citation note, --latest doesn't. A newer appendix whose slice is the
+// stored one and whose note alone changed is information, exit 0.
+func TestLatestPassesANewerAppendixWhoseOnlyChangeIsItsNote(t *testing.T) {
+	raw := string(repoFile(t, rawPath("supplement-i/41")))
+	body := strings.Replace(raw, "90 FR 20793, May 16, 2025]", "90 FR 20793, May 16, 2025; 91 FR 1, Feb. 1, 2026]", 1)
+	if body == raw {
+		t.Fatal("the case changes nothing")
+	}
+	f, c := suppFake(t)
+	f.set(versionsURI("supplement-i/41"), reply{body: newerSupp(false)})
+	f.set(xmlURI("2026-02-01", "supplement-i/41"), reply{body: body})
+	root, _ := suppRoot(t, &meta.NullDate{Date: "2026-11-29", Valid: true})
+	before := tree(t, root)
+	code, stdout, stderr := latestAt(t, root, c, "supplement-i/41")
+	want := "supplement-i/41: information: stored source_version_date 2025-07-15, eCFR's latest 2026-02-01: newer versions 2026-02-01\n" +
+		"supplement-i/41: information: the comments on 1024.41 at 2026-02-01 hash to the stored sha256_text " + textSupp + "\n"
+	if code != 0 || stdout != want || stderr != "" {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, stdout, stderr, want)
+	}
+	if !equalTrees(before, tree(t, root)) {
+		t.Errorf("files changed")
 	}
 }
 

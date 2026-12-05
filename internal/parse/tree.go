@@ -27,6 +27,13 @@ type Tree struct {
 	// read back from it has none, nor does a section, whose Heading is its
 	// HEAD's (PR #13's round 1, §5).
 	HeadingFrom string `json:"-"`
+	// Note is the root's citation note (<CITA>) as ParseAs read it, verbatim:
+	// a section's, which Citation also holds, or for a slice of Supplement I
+	// the whole appendix's one note, which the slice leaves out. nil when the
+	// root holds none. It is not in tree.json, so a tree read back from it has
+	// none: only trees ParseAs built are compared by it (fetch --verify,
+	// ADR 0018).
+	Note *string `json:"-"`
 }
 
 // AnchorSection is the section t's anchor IDs are under: the section it
