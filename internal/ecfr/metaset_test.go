@@ -777,9 +777,11 @@ func TestCitationsComeOnlyFromXMLFetchWouldStore(t *testing.T) {
 // meta set checks that the stored raw file, the one meta.yaml records, is
 // one well-formed document whose root element, TYPE and N are the
 // source's, as fetch checks a body before storing it, before it sets
-// either field. Each raw file here has sha256_raw's bytes and a note that
-// cites the citation set, so only the root check can refuse it: exit 1,
-// the raw file named, nothing printed or written.
+// either field. Each raw file here has sha256_raw's bytes and, but in the
+// rows that pin the order, a note that cites the citation set, so only the
+// root check can refuse it: exit 1, the raw file named, nothing printed or
+// written. Where the note doesn't cite it either, the root is what is
+// refused, the root check running first.
 func TestMetaSetRefusesARawFileWithAnotherRoot(t *testing.T) {
 	const cite = "90 FR 1"
 	settings := [][]string{{keyEffective, "2001-01-01"}, {keyCitations, cite}}
@@ -806,6 +808,24 @@ func TestMetaSetRefusesARawFileWithAnotherRoot(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+	// The root check runs before either field's own check (ADR 0018): a
+	// raw file with another root whose note doesn't cite the citation set
+	// is refused for its root.
+	for _, s := range sources {
+		r := s.root()
+		w := rootElement{r.Name, r.Type, "1024.99"}
+		root := corpusRoot(t)
+		storedSourceBody(t, root, s.Name, rawOf(w, sectionContent, []meta.Citation{cite}))
+		before := tree(t, root)
+		code, stdout, stderr := metaAt(t, root, "set", s.Name, keyCitations, "99 FR 1")
+		want := rawPath(s.Name) + ": not " + s.Identifier + "'s eCFR XML: root element " + w.String()
+		if code != 1 || stdout != "" || !strings.Contains(stderr, want) {
+			t.Errorf("%s, another N and an uncited citation: exit %d, stdout %q, stderr %q; want 1, nothing printed, and %q", s.Name, code, stdout, stderr, want)
+		}
+		if !equalTrees(before, tree(t, root)) {
+			t.Errorf("%s, another N and an uncited citation: files changed", s.Name)
 		}
 	}
 	// Another source's committed raw file, whose note cites the citation:

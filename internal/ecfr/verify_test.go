@@ -341,7 +341,7 @@ func quotedNote(t *testing.T, note string) string {
 // alone, a final line break included. A note that differs, or is on one
 // side only, is a finding: exit 1, both notes named on stdout and in the
 // error, govinfo never asked, nothing written. An empty note is not no
-// note. Notes alike once normalized, no note on either side, and a
+// note, a section's or the appendix's, stored or fresh. Notes alike once normalized, no note on either side, and a
 // byte-only change outside Supplement I's slice still pass.
 func TestVerifyComparesTheCitationNote(t *testing.T) {
 	raw41, rawS := string(repoFile(t, rawPath("1024.41"))), string(repoFile(t, rawPath("supplement-i/41")))
@@ -356,6 +356,26 @@ func TestVerifyComparesTheCitationNote(t *testing.T) {
 		return strings.Replace(raw, old, new, 1)
 	}
 	noCITA41 := replaced(raw41, cita(raw41)+"\n", "")
+	emptyCITA41 := replaced(raw41, cita(raw41), `<CITA TYPE="N"></CITA>`)
+	// storedAs stores raw as 1024.41's version, citing nothing, as a note
+	// that is empty or missing cites nothing.
+	storedAs := func(raw string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			root := corpusRoot(t)
+			storeVersion(t, root, raw)
+			m, err := meta.Parse([]byte(readFile(t, root, metaPath("1024.41"))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.VersionFRCitations = nil
+			b, err := meta.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, root, metaPath("1024.41"), string(b))
+			return root
+		}
+	}
 	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
 	for _, tc := range []struct {
 		name, id string
@@ -377,6 +397,13 @@ func TestVerifyComparesTheCitationNote(t *testing.T) {
 			"differs: stored " + quotedNote(t, strings.TrimSuffix(note41, "\n")) + ", fresh " + quotedNote(t, note41), 1},
 		{"1024.41's fresh fetch with no note", "1024.41", noCITA41, nil,
 			"differs: stored " + quotedNote(t, note41) + ", fresh none", 1},
+		{"1024.41's fresh note empty", "1024.41", emptyCITA41, nil,
+			"differs: stored " + quotedNote(t, note41) + `, fresh ""`, 1},
+		// An empty note is not no note, either way round.
+		{"1024.41's stored note empty, the fresh fetch with none", "1024.41", noCITA41, storedAs(emptyCITA41),
+			`differs: stored "", fresh none`, 1},
+		{"1024.41's stored version with no note, the fresh note empty", "1024.41", emptyCITA41, storedAs(noCITA41),
+			`differs: stored none, fresh ""`, 1},
 		{"a page of the appendix's note, its 90 FR 20793 kept", "supplement-i/41", replaced(rawS, "88 FR 16542", "88 FR 16543"), nil,
 			"differs: stored " + quotedNote(t, noteS) + ", fresh " + quotedNote(t, strings.Replace(noteS, "88 FR 16542", "88 FR 16543", 1)), 1},
 		{"the appendix's fresh note empty", "supplement-i/41", replaced(rawS, cita(rawS), `<CITA TYPE="N"></CITA>`), nil,
@@ -387,23 +414,9 @@ func TestVerifyComparesTheCitationNote(t *testing.T) {
 			"differs: stored " + quotedNote(t, noteOf(t, raw30)) + ", fresh " + quotedNote(t, strings.Replace(noteOf(t, raw30), "Oct. 19, 2016]", "Oct. 20, 2016]", 1)), 1},
 		{"a word of 1024.31's note", "1024.31", replaced(raw31, "May 16, 2025]", "May 17, 2025]"), nil,
 			"differs: stored " + quotedNote(t, noteOf(t, raw31)) + ", fresh " + quotedNote(t, strings.Replace(noteOf(t, raw31), "May 16, 2025]", "May 17, 2025]", 1)), 1},
-		// Guard rows: each passes, before ADR 0018 and after.
-		{"no note on either side", "1024.41", noCITA41,
-			func(t *testing.T) string {
-				root := corpusRoot(t)
-				storeVersion(t, root, noCITA41)
-				m, err := meta.Parse([]byte(readFile(t, root, metaPath("1024.41"))))
-				if err != nil {
-					t.Fatal(err)
-				}
-				m.VersionFRCitations = nil
-				b, err := meta.Marshal(m)
-				if err != nil {
-					t.Fatal(err)
-				}
-				writeFile(t, root, metaPath("1024.41"), string(b))
-				return root
-			},
+		// Guard rows: each exits 0. Before ADR 0018 each did too, without
+		// the citation note line it now prints.
+		{"no note on either side", "1024.41", noCITA41, storedAs(noCITA41),
 			"none, stored or fresh", 0},
 		{"White_Space runs and a no-break space in the note", "1024.41", replaced(raw41, "[78 FR 10876, Feb. 14, 2013,", "[78 FR 10876,  Feb. 14,\t2013,"), nil,
 			"equal (normalized)", 0},
