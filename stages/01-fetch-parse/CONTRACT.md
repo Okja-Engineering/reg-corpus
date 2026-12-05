@@ -72,8 +72,8 @@ of L0 lives only under `sources/**/raw/`. A test fixture under `internal/*/testd
   Supplement I's too; from plan step 9, 1024.30's and 1024.31's too.
 - `regcorpus fetch --latest` exits 0 (R1b; spec decision 14). Exit 0 means eCFR's
   latest version of each stored section is its stored one, and each section's raw
-  XML has its root element (ADR 0018); a newer, an older or a removed latest
-  version exits 1. A reissue of a stored date is printed as
+  XML is one well-formed document whose root element, `TYPE` and `N` are the
+  section's (ADR 0018); a newer, an older or a removed latest version exits 1. A reissue of a stored date is printed as
   information only. For Supplement I, a newer latest version that removed nothing,
   dated no later than the date eCFR is up to date as of, is fetched and its 41() slice
   decides: fetched XML that doesn't build, or a slice with another `sha256_text` than
