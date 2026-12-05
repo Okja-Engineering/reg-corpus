@@ -237,6 +237,8 @@ var defsFailures = []defsFailure{
 	{"I2 before I3", []string{"For purposes of <I>this</I> subpart", day}, 0, "<I>", parse.Malformed, "", dIntroI},
 	{"I3: no colon", []string{"For purposes of this subpart", day}, 0, "<last>", parse.Unlabeled, "", dIntro},
 	{"I3: a reference last", []string{"For purposes of this subpart&#x2019;", day}, 0, "&", parse.Unlabeled, "", dIntro},
+	{"I1: no space after its words", []string{"For purposes ofthis subpart:", day}, 0, "For", parse.Unlabeled, "", dIntro},
+	{"I3: a dash last, at its first byte", []string{"For purposes of this subpart—", day}, 0, "—", parse.Unlabeled, "", dIntro},
 	{"a second introductory paragraph", []string{introP, introP, day}, 1, "For", parse.Unlabeled, "", dOther},
 	{"an introductory paragraph after a definition", []string{introP, day, introP}, 2, "For", parse.Unlabeled, "", dOther},
 	{"an introductory paragraph alone", []string{introP}, -1, "", parse.Malformed, "", dNoDef},
@@ -265,10 +267,25 @@ var defsFailures = []defsFailure{
 	{"D8: the wording in <I>", []string{introP, "<I>Day</I> <I>means</I> calendar day."}, 1, "<I>means", parse.Malformed, "", dItalic},
 	{"D9: a term twice", []string{introP, day, day}, 2, "Day", parse.Repeated, "", `its slug, "day", is the term's in paragraph 2`},
 	{"D9: a term in another case", []string{introP, day, "<I>day</I> means x."}, 2, "day", parse.Repeated, "", `its slug, "day", is the term's in paragraph 2`},
+	{"D9: the earlier term's paragraph", []string{introP, "<I>Night</I> means x.", day, day}, 3, "Day", parse.Repeated, "", `its slug, "day", is the term's in paragraph 3`},
+	{"D7: \"means\" with no space after it", []string{introP, "<I>Day</I> meanswhile x."}, 1, "meanswhile", parse.Unrecognized, "", dWording},
+	{"D7: \"has the meaning\" with no space after it", []string{introP, "<I>Day</I> has the meaningful x."}, 1, "has", parse.Unrecognized, "", dWording},
+	{"D8: an <I> inside the wording", []string{introP, "<I>Day</I> me<I>ans</I> calendar day."}, 1, "<I>ans", parse.Malformed, "", dItalic},
+	{"D8: the wording's last space in <I>", []string{introP, "<I>Day</I> means<I> x</I>."}, 1, "<I> x", parse.Malformed, "", dItalic},
+
+	// Two faults in one definition: the first check in the order D1 to D9
+	// that fails wins, wherever the other fault is.
+	{"D1 before D2", []string{introP, "<I>Day</I><I> means x.</I>"}, 1, "<I> means", parse.Malformed, "", dOneI},
+	{"D3 before D5", []string{introP, "<I>Or day2</I> means x."}, 1, "2", parse.Unrecognized, "", dChars},
+	{"D3 before D6", []string{introP, "<I>Day2</I>means x."}, 1, "2", parse.Unrecognized, "", dChars},
+	{"D5 before D6", []string{introP, "<I>Deed or note</I>means x."}, 1, "or note", parse.Unrecognized, "", dOr},
+	{"D6 before D9", []string{introP, day, "<I>Day</I>means x."}, 2, "means", parse.Unrecognized, "", dSpace},
+	{"D8 before D9", []string{introP, day, "<I>Day</I> <I>means</I> x."}, 2, "<I>means", parse.Malformed, "", dItalic},
 
 	// Labeled paragraphs: under a definition, on the levels below the
 	// letter (the chief of staff's C4), from (1), each after its sibling.
 	{"a label before the first definition", []string{introP, "(1) Text.", day}, 1, "(1)", parse.Unplaceable, "(1)", dNoTerm},
+	{"a label and no definition: the label's place is checked first", []string{introP, "(1) Text."}, 1, "(1)", parse.Unplaceable, "(1)", dNoTerm},
 	{"(2) first", []string{introP, day, "(2) Text."}, 2, "(2)", parse.Skipped, "(2)", `the first number label under "Day" is (1)`},
 	{"(1) twice", []string{introP, day, "(1) Text.", "(1) Text."}, 3, "(1)", parse.Repeated, "(1)", `it repeats "Day"(1)`},
 	{"(1) after (2)", []string{introP, day, "(1) Text.", "(2) Text.", "(1) Text."}, 4, "(1)", parse.OutOfOrder, "(1)", `it comes after "Day"(2)`},
@@ -277,9 +294,70 @@ var defsFailures = []defsFailure{
 
 	// Other paragraphs after a definition: unlabeled text fails as
 	// Unlabeled, and a "(" that starts no label as Unplaceable, as in
-	// every other section (the chief of staff's M-A).
+	// every other section (the chief of staff's M-A), an italic one too,
+	// since a paragraph that starts with "(" is read for a label before it
+	// is read for a term (the chief of staff's ruling on PR #16's code
+	// review, round 1).
 	{"text after a definition", []string{introP, day, "Text."}, 2, "Text", parse.Unlabeled, "", dOther},
+	{"text with a later <I> after a definition", []string{introP, day, "Text <I>x</I>."}, 2, "Text", parse.Unlabeled, "", dOther},
 	{"a parenthesis with no label after a definition", []string{introP, day, "(text without a label)"}, 2, "(text", parse.Unplaceable, "", dBroken},
+	{"an italic parenthesis with no label after a definition", []string{introP, day, "<I>(</I>text"}, 2, "(", parse.Unplaceable, "", dBroken},
+	{"a label in italic parentheses after a definition", []string{introP, day, "<I>(1)</I> a"}, 2, "(1)", parse.Unplaceable, "(1)", "its parentheses are italic"},
+}
+
+// TestDefinitionsReadALabelAsEverySectionDoes: a paragraph after a
+// definition that starts with "(", italic or not, fails with the reason,
+// label, location and detail it has after a label of a labeled section.
+func TestDefinitionsReadALabelAsEverySectionDoes(t *testing.T) {
+	for _, p := range []string{
+		"(text without a label)",
+		"<I>(</I>text",
+		"<I>(</I>1) a",
+		"<I>(1)</I> a",
+		"<I>(a)</I> a",
+		"(<I>a</I>) a",
+		"(1<I>2</I>) a",
+		"(01) a",
+	} {
+		var errs [2]*parse.Error
+		for i, c := range []struct {
+			data []byte
+			as   parse.As
+		}{
+			{defs(introP, day, p), definitions},
+			{section("(a) Text.", "(b) Text.", p), parse.As{}},
+		} {
+			_, err := parse.ParseAs(c.data, c.as)
+			if !errors.As(err, &errs[i]) {
+				t.Fatalf("%q in the %s form: %v; want a *parse.Error", p, c.as.Form, err)
+			}
+		}
+		if d, l := *errs[0], *errs[1]; d != l {
+			t.Errorf("%q: the definitions form gives %v\nthe labeled form gives %v", p, errs[0], errs[1])
+		}
+	}
+}
+
+// TestDefinitionsTermLetters: a term may hold every ASCII letter, A to Z
+// and a to z, the first and last of each range among them.
+func TestDefinitionsTermLetters(t *testing.T) {
+	tree, err := parse.ParseAs(defs(introP, "<I>AZ az</I> means x."), definitions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := tree.Children[1]; strings.Join(n.Path, "-") != "az-az" || n.Heading != "AZ az" {
+		t.Errorf("node = %+v; want the path az-az, the heading \"AZ az\"", n)
+	}
+}
+
+// TestDefinitionsErrorText: a definitions-form failure prints its reason as
+// the chief of staff's Q3 words it, "unrecognized term".
+func TestDefinitionsErrorText(t *testing.T) {
+	_, err := parse.ParseAs(defs(introP, "<I>Day</I> includes x."), definitions)
+	const want = `parse: line 5, column 15: unrecognized term: a term is followed by one space and "means " or "has the meaning "`
+	if err == nil || err.Error() != want {
+		t.Errorf("error = %v\nwant %s", err, want)
+	}
 }
 
 // TestDefinitionsFail: each failure's reason, label, line, column and
@@ -378,23 +456,34 @@ func TestWrongForm(t *testing.T) {
 
 // TestParseAsRefusesAnInconsistentAs: a form and a tree that don't go
 // together, or an unknown form, are refused before the XML is read, with a
-// plain error, not a *parse.Error, and nothing panics.
+// plain error, not a *parse.Error, whatever the bytes: well-formed XML or
+// not. Nothing panics, and each form is named as String names it.
 func TestParseAsRefusesAnInconsistentAs(t *testing.T) {
 	on, err := parse.Parse(section("(a) Text."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, as := range []parse.As{
-		{Form: parse.Comments},
-		{Form: parse.Labeled, On: on},
-		{Form: parse.Definitions, On: on},
-		{Form: parse.Form(3)},
-		{Form: parse.Form(-1)},
+	for _, c := range []struct {
+		as   parse.As
+		want string
+	}{
+		{parse.As{Form: parse.Comments}, "parse: the comments form is read against a section's tree, and none was given"},
+		{parse.As{Form: parse.Labeled, On: on}, "parse: only the comments form is read against a section's tree, and the labeled form was given one"},
+		{parse.As{Form: parse.Definitions, On: on}, "parse: only the comments form is read against a section's tree, and the definitions form was given one"},
+		{parse.As{Form: parse.Form(3)}, "parse: unknown form 3"},
+		{parse.As{Form: parse.Form(-1)}, "parse: unknown form -1"},
 	} {
-		tree, err := parse.ParseAs(section("(a) Text."), as)
-		var pe *parse.Error
-		if err == nil || errors.As(err, &pe) || tree != nil {
-			t.Errorf("ParseAs(%+v) = %v, %v; want a plain error", as, tree, err)
+		for _, data := range [][]byte{section("(a) Text."), []byte("<")} {
+			tree, err := parse.ParseAs(data, c.as)
+			var pe *parse.Error
+			if err == nil || errors.As(err, &pe) || tree != nil || err.Error() != c.want {
+				t.Errorf("ParseAs(%q, %+v) = %v, %v; want the plain error %q", data[:1], c.as, tree, err, c.want)
+			}
+		}
+	}
+	for f, want := range map[parse.Form]string{parse.Labeled: "labeled", parse.Definitions: "definitions", parse.Comments: "comments", parse.Form(3): "Form(3)"} {
+		if got := f.String(); got != want {
+			t.Errorf("Form(%d).String() = %q, want %q", int(f), got, want)
 		}
 	}
 }

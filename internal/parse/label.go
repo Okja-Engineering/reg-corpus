@@ -47,26 +47,21 @@ type reading struct {
 // text (headingLead), or a lead whose labels are a comment's "1." and a
 // sub-item's "i." (commentAt; the chief of staff's F9). In a definitions
 // section (plan step 9, ADR 0017) the first paragraph is the introductory
-// paragraph, whatever its shape (introLead; the owner's Q1); any other
-// that opens with an <I> is a definition (termLead), and one that opens
-// with a label a lead as in any section. Any other paragraph fails: one
-// that starts with a "(" that starts no label as Unplaceable, as in every
-// section, and the rest as Unlabeled.
+// paragraph, whatever its shape (introLead; the owner's Q1). Any other is
+// read for a label first, as in every section: one that starts with a
+// label is a lead, and one that starts with "(", italic or not, is one or
+// fails as Unplaceable (the chief of staff's M-A, and the ruling on PR
+// #16's code review, round 1). An unlabeled paragraph that opens with an
+// <I> is a definition (termLead). Any other paragraph fails as Unlabeled.
 func (p *parser) leads(pa *para, n int) ([]lead, error) {
 	if p.appendix() {
 		if ld, ok, err := p.headingLead(pa, n); ok || err != nil {
 			return []lead{ld}, err
 		}
 	}
-	if p.definitions() {
-		switch {
-		case n == 1:
-			ld, err := p.introLead(pa, n)
-			return []lead{ld}, err
-		case len(pa.opens) > 0 && pa.opens[0].at == 0:
-			ld, err := p.termLead(pa, n)
-			return []lead{ld}, err
-		}
+	if p.definitions() && n == 1 {
+		ld, err := p.introLead(pa, n)
+		return []lead{ld}, err
 	}
 	l, ok, err := p.tokenAt(pa, 0)
 	switch {
@@ -76,6 +71,9 @@ func (p *parser) leads(pa *para, n int) ([]lead, error) {
 		return nil, p.fail(pa.offset(0), Unlabeled, "", "the paragraph does not start with a comment heading, a comment number (\"1.\") or a sub-item number (\"i.\")")
 	case !ok && strings.HasPrefix(pa.text, "("):
 		return nil, p.broken(pa, 0)
+	case !ok && p.definitions() && len(pa.opens) > 0 && pa.opens[0].at == 0:
+		ld, err := p.termLead(pa, n)
+		return []lead{ld}, err
 	case !ok && p.definitions():
 		return nil, p.fail(pa.offset(0), Unlabeled, "", "the paragraph does not start with a label or a term in one <I>; only the first paragraph is introductory")
 	case !ok:
@@ -389,9 +387,10 @@ func (p *parser) introLead(pa *para, n int) (lead, error) {
 }
 
 // termLead reads a paragraph of a definitions section, not its first, that
-// opens with an <I>: a definition (the owner's F1 and F4). Its term is the
-// italic run the <I> opens, text[:end]; the checks run in this order, the
-// first failure winning, D3 and D4 together, byte by byte:
+// opens with an <I> and with no label or "(" (leads): a definition (the
+// owner's F1 and F4). Its term is the italic run the <I> opens,
+// text[:end]; the checks run in this order, the first failure winning, D3
+// and D4 together, byte by byte:
 //
 //	D1 the term is one <I>: no other starts inside it or right after it
 //	   (Malformed, at that <I>'s start tag);
@@ -405,7 +404,7 @@ func (p *parser) introLead(pa *para, n int) (lead, error) {
 //	D6 exactly one space, U+0020, follows the term (Unrecognized, at the
 //	   byte after the term if it isn't one, else at the second space);
 //	D7 "means " or "has the meaning " follows that space (Unrecognized,
-//	   at the byte after the space);
+//	   at the byte after the space, or at the <P> tag if none follows it);
 //	D8 none of that wording is italic (Malformed, at the start tag of the
 //	   <I> that opens inside it);
 //	D9 no earlier definition has its slug (Repeated, at its first

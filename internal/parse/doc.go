@@ -172,8 +172,8 @@
 // sha256, of its normalized own text, is empty in what ParseAs returns,
 // and an empty sha256 is left out of the JSON, as is an empty
 // "interprets"; internal/anchors sets each anchor's (Kind.Anchor: not a
-// comment heading's or an introductory paragraph's) and writes the form to
-// tree.json.
+// comment heading's or an introductory paragraph's) and writes the tree to
+// tree.json as that JSON.
 //
 // ParseAs(data, as) is the one parser; as (As) is how the caller reads the
 // XML: its Form and, for the comments form alone, On, the section's tree
@@ -273,23 +273,27 @@
 // never the XML; the section's form, its root and what may be in a P are
 // a labeled section's.
 //   - Paragraphs (label.go, leads): the first is the introductory
-//     paragraph, whatever its shape (introLead); any later one that opens
-//     with <I> is a definition (termLead); one that opens with a label is
-//     read as in a labeled section; one that starts with a "(" that starts
-//     no label fails as Unplaceable, as in every section; any other fails
-//     as Unlabeled at its first character, or its <P> tag if it is empty.
+//     paragraph, whatever its shape (introLead). Any later one is read for
+//     a label first, as in a labeled section: one that starts with a label
+//     is a lead, and one that starts with "(", italic or not, is one or
+//     fails as Unplaceable, as in every section; then an unlabeled one that
+//     opens with <I> is a definition (termLead); any other fails as
+//     Unlabeled at its first character, or its <P> tag if it is empty.
 //   - The introductory paragraph, checked in this order (I1, I2, I3): it
 //     starts "For purposes of " (else Unlabeled, at its first character or
 //     its <P> tag), holds no <I> (else Malformed, at the first <I>'s start
-//     tag), and ends with ":" (else Unlabeled, at its last character). It
-//     is a top-level node of kind Intro, with an empty path, Para 1, no
-//     heading and its whole <P> as own text: no anchor (the owner's F3).
-//   - A definition, checked in this order (D1 to D9; termLead's comment
-//     gives each location): its term is one <I> (Malformed); text follows
-//     it outside the <I>; the term holds only ASCII letters and single
-//     spaces, none first or last; no word of it is "or" or "interp"; one
-//     space, U+0020, follows it outside the <I>; then "means " or "has the
-//     meaning " (each Unrecognized, "unrecognized term"); no <I> opens in
+//     tag), and ends with ":" (else Unlabeled, at its last character's
+//     first byte). It is a top-level node of kind Intro, with an empty
+//     path, Para 1, no heading and its whole <P> as own text: no anchor
+//     (the owner's F3).
+//   - A definition, checked in this order, the first failure winning (D1
+//     to D9; termLead's comment gives each location, the <P> tag for D2
+//     and for D7 with nothing after the space): its term is one <I>
+//     (Malformed); text follows it outside the <I>; the term holds only
+//     ASCII letters and single spaces, none first or last; no word of it
+//     is "or" or "interp"; one space, U+0020, follows it outside the <I>;
+//     then "means " or "has the meaning " (each Unrecognized,
+//     "unrecognized term"); no <I> opens in
 //     those words (Malformed); and no earlier definition has its slug
 //     (Repeated). Its slug is the term in lowercase with a hyphen for each
 //     space. It is a top-level node of kind Definition, path [slug], the
@@ -302,8 +306,12 @@
 //     Unplaceable ("letter labels are not read here"), and so does a label
 //     before the first definition ("a label before the first definition is
 //     under no term"); Skipped, Repeated and OutOfOrder are as in every
-//     scheme. A definitions section with no definition fails as Malformed
-//     at its root's start tag.
+//     scheme, and so is a label's shape (labelAt). A definitions section
+//     with no definition fails as Malformed at its root's start tag, a
+//     check made last: every paragraph's lead and every label's place
+//     (ParseAs's second and third passes) come before it, so an
+//     introductory paragraph followed only by labels fails at the first
+//     label, as Unplaceable.
 //
 // Not built here:
 //   - Writing tree.json, text.md and per-node hashes into sources/,

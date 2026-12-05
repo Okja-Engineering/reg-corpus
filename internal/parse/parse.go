@@ -732,8 +732,10 @@ type para struct {
 type open struct{ at, offset int }
 
 // offset is the XML byte offset of the paragraph's text at index i, or of
-// its start tag past the text's end (for an empty <P>, or one that holds
-// only an italic comment number).
+// its start tag past the text's end: for an empty <P>, one that holds only
+// an italic comment number, and in the definitions form an empty first
+// <P> (I1), a definition's <I> that holds the whole <P> (D2) and a term
+// with nothing after its one space (D7; termLead).
 func (pa *para) offset(i int) int {
 	if i < len(pa.raw) {
 		return pa.raw[i]
