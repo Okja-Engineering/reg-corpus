@@ -1,0 +1,18 @@
+# One record in flow style, keys out of the spec's order, plain and quoted scalars, comments.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+{
+  "title": 'Test flow',          # single-quoted
+  id: "RX-41-TEST-17",           # double-quoted
+  kind: obligation,
+  rev: 1,
+  status: active,
+  prompt_version: extract-v1,
+  verification: { level: fetched },
+  modality: obligation,
+  duty_holder: test party,
+  action: { text: "alpha bravo charlie delta", cite: ['9999-99-a-1'], summary: test action },
+  conditions: [ { cite: 9999-99-a-2-i, text: "echo foxtrot golf hotel" } ],
+  # a comment between keys
+  deadline: { day_type: entity_business_day, amount: 3, anchor_event: servicing_transfer_date,
+    direction: before, bound: ceiling, inclusive: true, cite: 9999-99-a-1, text: "india juliet kilo lima" },
+}

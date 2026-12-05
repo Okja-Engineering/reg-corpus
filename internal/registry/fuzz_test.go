@@ -1,0 +1,83 @@
+// Fuzz tests (design section 8, test 13): seeded with the goldens and the
+// failure rows. `go test` runs the seeds only; `go test -fuzz` explores.
+package registry_test
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/okja-engineering/reg-corpus/internal/registry"
+)
+
+func seed(f *testing.F, glob string) {
+	files, err := filepath.Glob(glob)
+	if err != nil || len(files) == 0 {
+		f.Fatalf("no seeds at %s: %v", glob, err)
+	}
+	for _, p := range files {
+		f.Add(fixture(f, p[len("testdata/"):]))
+	}
+}
+
+// FuzzParseRecord: ParseRecord never panics, and a record it returns is one
+// Validate accepts, whose iterators run, and whose JSON reads back as it.
+func FuzzParseRecord(f *testing.F) {
+	seed(f, "testdata/records/*.yaml")
+	for _, row := range failRows() {
+		f.Add([]byte(row.src))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		r, err := registry.ParseRecord(data)
+		if err != nil {
+			if r != nil {
+				t.Fatal("a record and an error")
+			}
+			if _, ok := err.(*registry.SchemaError); !ok {
+				t.Fatalf("error %T", err)
+			}
+			return
+		}
+		if err := registry.Validate(r); err != nil {
+			t.Fatalf("Validate refuses what ParseRecord returned: %v", err)
+		}
+		for range r.CitedFields() {
+		}
+		_ = r.Anchors()
+		b, err := json.Marshal(r)
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		back, err := registry.ParseRecord(b)
+		if err != nil {
+			t.Fatalf("ParseRecord(json): %v\n%s", err, b)
+		}
+		if !reflect.DeepEqual(back, r) {
+			t.Fatalf("round trip differs:\n%#v\n%#v", back, r)
+		}
+	})
+}
+
+// FuzzParseInventory: ParseInventory never panics, and returns an inventory
+// or a *SchemaError, never both.
+func FuzzParseInventory(f *testing.F) {
+	seed(f, "testdata/inventory/*.yaml")
+	f.Fuzz(func(t *testing.T, data []byte) {
+		inv, err := registry.ParseInventory(data)
+		if (inv == nil) == (err == nil) {
+			t.Fatalf("inventory %v, error %v", inv, err)
+		}
+		if err != nil {
+			if _, ok := err.(*registry.SchemaError); !ok {
+				t.Fatalf("error %T", err)
+			}
+			return
+		}
+		for _, e := range inv.Entries {
+			if _, ok := inv.Entry(e.Anchor); !ok {
+				t.Fatalf("no entry for %s", e.Anchor)
+			}
+		}
+	})
+}

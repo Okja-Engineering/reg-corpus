@@ -1,0 +1,18 @@
+# A multi-anchor cite list, kept in the order written, and a scalar cite.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+id: RX-41-TEST-08
+rev: 1
+prompt_version: extract-v1
+kind: obligation
+status: active
+title: Test multi cite
+modality: obligation
+duty_holder: test party
+action:
+  summary: test action
+  cite:
+    - 9999-99-a-2-i
+    - 9999-99-a-1
+  text: "alpha bravo charlie delta"
+trigger: { cite: 9999-99-a-interp-1, text: "echo foxtrot golf hotel" }
+verification: { level: fetched }

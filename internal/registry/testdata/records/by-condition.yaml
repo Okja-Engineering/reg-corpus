@@ -1,0 +1,37 @@
+# A by_condition compound deadline: when on each part.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+id: RX-41-TEST-03
+rev: 1
+prompt_version: extract-v2
+kind: obligation
+status: active
+title: Test by condition
+modality: obligation
+duty_holder: test party
+action: { summary: test action, cite: 9999-99-a-1, text: "alpha bravo charlie delta" }
+deadline:
+  combine: by_condition
+  parts:
+    - amount: 37
+      day_type: calendar
+      day_type_cite: 9999-99-day
+      anchor_event: foreclosure_sale_date
+      direction: before
+      bound: ceiling
+      inclusive: false
+      cite: 9999-99-a-2-i
+      text: "echo foxtrot golf hotel"
+      when: { cite: 9999-99-a-2-i, text: "india juliet kilo lima" }
+    - amount: 90
+      day_type: calendar
+      day_type_cite: 9999-99-day
+      anchor_event: foreclosure_sale_date
+      direction: before
+      bound: ceiling
+      inclusive: false
+      cite: 9999-99-a-interp-1
+      text: "mike november oscar papa"
+      when: { cite: 9999-99-a-interp-1-ii, text: "quebec romeo sierra tango" }
+  cite: 9999-99-a-2-i
+  text: "uniform victor whiskey xray"
+verification: { level: fetched }

@@ -1,0 +1,22 @@
+# A permission with a floor and inclusive: false.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+id: RX-41-TEST-04
+rev: 1
+prompt_version: extract-v1
+kind: obligation
+status: active
+title: Test permission
+modality: permission
+duty_holder: test party
+action: { summary: test action, cite: 9999-99-a-2-i, text: "alpha bravo charlie delta" }
+deadline:
+  amount: 14
+  day_type: calendar
+  day_type_cite: 9999-99-day
+  anchor_event: determination_notice_provided
+  direction: after
+  bound: floor
+  inclusive: false
+  cite: 9999-99-a-2-i
+  text: "echo foxtrot golf hotel"
+verification: { level: fetched }

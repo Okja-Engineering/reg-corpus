@@ -1,0 +1,33 @@
+# A notice with contents and a simple excluding_weekends_holidays ceiling.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+id: RX-41-TEST-01
+rev: 1
+prompt_version: extract-v1
+kind: obligation
+status: active
+title: Test notice
+modality: obligation
+duty_holder: test party
+action: { summary: test action, cite: 9999-99-a-1, text: "alpha bravo charlie delta echo" }
+trigger: { cite: 9999-99-a-1, text: "foxtrot golf hotel india" }
+deadline:
+  amount: 5
+  day_type: excluding_weekends_holidays
+  anchor_event: application_received
+  direction: after
+  bound: ceiling
+  inclusive: true
+  cite: 9999-99-a-1
+  text: "juliet kilo lima mike"
+contents:
+  - { cite: 9999-99-a-2-i, text: "november oscar papa quebec" }
+  - { cite: 9999-99-a-interp-1, text: "romeo sierra tango uniform" }
+verification:
+  level: text-verified
+  by: Test Person
+  on: 2026-12-01
+  method: proposal_review
+  source_hashes:
+    9999-99-a-1: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    9999-99-a-2-i: 1123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    9999-99-a-interp-1: 2123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
