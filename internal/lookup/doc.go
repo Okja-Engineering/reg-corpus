@@ -27,10 +27,13 @@
 //     alone, the raw XML the source's section and interpreting what the
 //     source does (PR #13's round 3, §1), its citation note citing each of
 //     version_fr_citations, and anchors.Derived.Stale (tree.json, text.md
-//     and sha256_text are BuildAs's); then that meta.yaml's verified_on,
-//     refusing a date not bound to sha256_text (meta.Binding; ADR 0018, the
-//     owner's Q5); then it finds the node in the derived tree. Its errors are typed (ErrNotRoot, ErrNoSource, ErrNoAnchor;
-//     errors.Is), a stored file's refusal an *l0.Conflict, so C6's quote
+//     and sha256_text are BuildAs's); then it finds the node in the
+//     derived tree; and last, after every other check (for a paragraph of
+//     1024.41, supplement-i/41's too, below), the verified_on of each
+//     meta.yaml it checked, refusing a date not bound to sha256_text
+//     (meta.Binding; ADR 0018, the owner's Q5). Its errors are typed
+//     (ErrNotRoot, ErrNoSource, ErrNoAnchor; errors.Is), a stored file's
+//     refusal or an unbound date an *l0.Conflict, so C6's quote
 //     matching (plan step 13), inventory --init (14), show (15) and verify
 //     (19) can resolve anchors with the same meaning. Its cost: below, at
 //     the end of plan step 8's bullets.
@@ -44,9 +47,9 @@
 //     writes each line in one Write to the sink cmd/regcorpus gives it
 //     (internal/sink), which keeps a write's error for cmd/regcorpus to exit
 //     2 on. Exit codes: 0 printed; 1 no such anchor, a stored file that
-//     refuses, or an unbound date; 2 usage, not the corpus root, an ID that names no source,
-//     or a file it can't read (the chief of staff's F4 and F5; round 1, §2
-//     and §5).
+//     refuses, or an unbound date; 2 usage, not the corpus root, an ID
+//     that names no source, or a file it can't read (the chief of staff's
+//     F4 and F5; round 1, §2 and §5).
 //
 // Built (plan step 8; ADR 0016): Supplement I's official comments on
 // 1024.41.
