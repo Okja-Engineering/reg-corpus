@@ -491,10 +491,11 @@ func span(from, to, total int) string {
 }
 
 // noteText is a citation note as freshVersion names it: "none" for no note,
-// else the note normalized by decision 13 alone (nothing trimmed, so a
-// dropped final line break changes it, and a second one beside it doesn't:
-// the owner's Q6 and Q12) and quoted, since a fresh note is eCFR's (ADR
-// 0018).
+// else the note normalized by decision 13 alone (the owner's Q2 and Q6,
+// kept on Q12) and quoted, since a fresh note is eCFR's (ADR 0018). Nothing
+// is trimmed, so a dropped final line break changes it (the owner's Q6) and
+// a second one beside it doesn't (ADR 0018's correction to Q6, the chief of
+// staff's).
 func noteText(n *string) (string, error) {
 	if n == nil {
 		return "none", nil

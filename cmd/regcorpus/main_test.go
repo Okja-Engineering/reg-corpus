@@ -188,8 +188,8 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 		// ADR 0018, and the ship gate's R7 and R8: the binding in each
 		// summary that writes verified_on or meta.yaml.
 		"govinfo 2026 edition, and set verified_on, with verified_sha256_text, in its meta.yaml (R1);",
-		"set one of these two fields in a stored source's meta.yaml (R1), keeping the rest but a verified_on date not bound to sha256_text, which becomes null, and a verified_sha256_text beside no date, which is removed; the raw XML must be one well-formed document with the section's root element, TYPE and N, and each citation must be in its <CITA>",
-		"in its meta.yaml, offline, from its raw XML (R1, R1a); a new sha256_text sets verified_on, if present, to null, as does a date not bound to it, and a verified_sha256_text beside no date is removed",
+		"set one of these two fields in a stored source's meta.yaml (R1), keeping the rest but a verified_on date not bound to sha256_text, which becomes null, and a verified_sha256_text beside it or beside no date, which is removed; the raw XML must be one well-formed document with the section's root element, TYPE and N, and each citation must be in its <CITA>",
+		"in its meta.yaml, offline, from its raw XML (R1, R1a); a new sha256_text sets verified_on, if present, to null, as does a date not bound to it, and a verified_sha256_text beside a date set to null, or beside no date, is removed",
 		"which writes verified_on: null and removes verified_sha256_text), 2 anything that",
 		"2 anything that stops the command (usage, network, eCFR, govinfo,",
 		"an anchor text can't print (no such anchor), or a finding",

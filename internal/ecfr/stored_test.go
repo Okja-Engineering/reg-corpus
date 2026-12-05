@@ -407,17 +407,18 @@ func TestTextRefusesAnUnboundDate(t *testing.T) {
 	}
 }
 
-// TestTextRefusesAnUnboundDateLast (ADR 0018, the owner's Q9: a comment's
-// "refusal order, wording and exit codes … stay as they are"): text's
-// refusal of an unbound date comes after every refusal it made before ADR
-// 0018, still before anything is printed. So an ID that names no anchor
-// is a miss (lookup.ErrNoAnchor, its own words) in a source whose date is
-// unbound, a comment's too; and a paragraph of 1024.41 whose own date is
-// unbound gets supplement-i/41's stored-file refusal while that source
-// refuses. Of the dates themselves, the printed source's is checked first
-// (ADR 0018's "Where text checks"): a paragraph of 1024.41 with both dates
-// unbound names 1024.41's meta.yaml, not supplement-i/41's. Each exits 1
-// with nothing printed and nothing written.
+// TestTextRefusesAnUnboundDateLast (ADR 0018's "Where text checks", the
+// architect's, which for a comment is the owner's Q9: a comment's "refusal
+// order, wording and exit codes … stay as they are"): text's refusal of an
+// unbound date comes after every refusal it made before ADR 0018, still
+// before anything is printed. So an ID that names no anchor is a miss
+// (lookup.ErrNoAnchor, its own words) in a source whose date is unbound, a
+// comment's too; and a paragraph of 1024.41 whose own date is unbound gets
+// supplement-i/41's stored-file refusal while that source refuses. Of the
+// dates themselves, the printed source's is checked first (the same "Where
+// text checks"): a paragraph of 1024.41 with both dates unbound names
+// 1024.41's meta.yaml, not supplement-i/41's. Each exits 1 with nothing
+// printed and nothing written.
 func TestTextRefusesAnUnboundDateLast(t *testing.T) {
 	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
 	for _, tc := range []struct {

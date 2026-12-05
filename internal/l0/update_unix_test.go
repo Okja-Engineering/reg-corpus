@@ -60,12 +60,12 @@ func TestUpdateReportsWhatItWroteWhenAWriteFails(t *testing.T) {
 
 // TestUpdateReportsNoRuleWhenMetaYAMLsWriteFails: the stored verified_on is
 // a date with no verified_sha256_text, which the writer's rule sets to null
-// (ADR 0018), and set changes nothing else, so meta.yaml is the only file
-// to write. With the file size limit below its size, that write fails: the
+// (ADR 0018), and set changes nothing else, so meta.yaml is the only file to
+// write. With the file size limit below its size, that write fails: the
 // error names meta.yaml and is not a *Conflict, nothing changes, and Wrote
-// says nothing, not even what the rule would have changed, since it is
-// said only once meta.yaml is written. A re-run, without the limit, writes
-// it and says so.
+// says nothing, not even what the rule would have changed, since it is said
+// only once meta.yaml is written. A re-run, without the limit, writes it and
+// says so.
 func TestUpdateReportsNoRuleWhenMetaYAMLsWriteFails(t *testing.T) {
 	keep := func(*meta.Meta, []byte, State) (*Derived, error) { return nil, nil }
 	run := func(root string) any {

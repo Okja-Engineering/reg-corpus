@@ -163,18 +163,19 @@ func TestUpdateWritesOnlyTheSourcesOwnFiles(t *testing.T) {
 // names (ADR 0018, the owner's Q1). So the one writer sets verified_on to
 // null in any write whose sha256_text differs from the stored one, or that
 // would leave a date not bound to sha256_text, whatever set did with it,
-// and removes a verified_sha256_text beside no date (the owner's Q8). It
-// keeps a bound date in a write whose sha256_text is the stored one. A
-// verified_on that is absent (no run has vouched) stays absent. A call that
-// changes nothing else still writes when the rule changes the file. Wrote
-// says what the rule changed of what set left, so each command can say it
-// in the same words: a date it set to null and which rule did (Nulled:
-// NewText for a sha256_text other than the stored one, ADR 0015, named
-// whenever it holds; else Unbound, for a date not bound to the sha256_text
-// written, ADR 0018), or a verified_sha256_text beside no date it removed
-// (Removed), and only once meta.yaml is written: where the rule only undoes
-// what set did (a date with no hash set over a stored null), the file is as
-// it was, so nothing is written and Wrote says nothing.
+// and removes a verified_sha256_text beside a date it sets to null or beside
+// no date (the owner's Q8). It keeps a bound date in a write whose
+// sha256_text is the stored one. A verified_on that is absent (no run has
+// vouched) stays absent. A call that changes nothing else still writes when
+// the rule changes the file. Wrote says what the rule changed of what set
+// left, so each command can say it in the same words: a date it set to null
+// and which rule did (Nulled: NewText for a sha256_text other than the
+// stored one, ADR 0015, named whenever it holds; else Unbound, for a date
+// not bound to the sha256_text written, ADR 0018), or a verified_sha256_text
+// beside no date it removed (Removed), and only once meta.yaml is written:
+// where the rule only undoes what set did (a date with no hash set over a
+// stored null), the file is as it was, so nothing is written and Wrote says
+// nothing.
 func TestUpdateKeepsOnlyABoundVerifiedOn(t *testing.T) {
 	const (
 		old   = meta.SHA256("1111111111111111111111111111111111111111111111111111111111111111")

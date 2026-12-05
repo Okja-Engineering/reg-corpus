@@ -413,7 +413,7 @@ func TestParseUsageGivesExitCodes(t *testing.T) {
 		"the check above refuses, for supplement-i/41 its check of 1024.41 among it (no meta.yaml: run regcorpus fetch first)",
 		"or holds a heading, a paragraph or a citation note to go in text.md (for supplement-i/41, only the slice's heading and paragraphs) that text.md can't show as it reads",
 		// ADR 0018: the binding.
-		"keeping every other field but verified_on and verified_sha256_text: when sha256_text changes, or verified_on is a date not bound to sha256_text (verified_sha256_text absent or another), verified_on, if present, is set to null in the same write, since it vouches for no text this sha256_text names (only fetch --verify sets a date); and a verified_sha256_text beside no date is removed (ADR 0018).",
+		"keeping every other field but verified_on and verified_sha256_text: when sha256_text changes, or verified_on is a date not bound to sha256_text (verified_sha256_text absent or another), verified_on, if present, is set to null in the same write, since it vouches for no text this sha256_text names (only fetch --verify sets a date); and a verified_sha256_text beside a date so set to null, or beside no date, is removed (ADR 0018).",
 		// The ship gate's R4: the line says what the writer's rule
 		// changed, as meta set's does; round 2's S2: which rule set a
 		// date to null, and that a removed hash is added to the line.

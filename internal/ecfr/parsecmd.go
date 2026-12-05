@@ -32,8 +32,8 @@ field but verified_on and verified_sha256_text: when sha256_text changes,
 or verified_on is a date not bound to sha256_text (verified_sha256_text
 absent or another), verified_on, if present, is set to null in the same
 write, since it vouches for no text this sha256_text names (only fetch
---verify sets a date); and a verified_sha256_text beside no date is
-removed (ADR 0018).
+--verify sets a date); and a verified_sha256_text beside a date so set to
+null, or beside no date, is removed (ADR 0018).
 A file that already holds what would be written is left as it is, so a
 re-run changes nothing. Each file it writes is printed ("wrote"), and
 each it leaves ("unchanged"); meta.yaml's line gives its sha256_text and,
@@ -201,7 +201,8 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 // line with (ruleTail): a new sha256_text sets verified_on, if present, to
 // null (the owner's call Q5, 2026-11-28, on the chief of staff's round-2
 // ruling §1; ADR 0015), as does a date not bound to sha256_text, and a
-// write removes a verified_sha256_text beside no date (ADR 0018).
+// write removes a verified_sha256_text beside a date it sets to null or
+// beside no date (ADR 0018).
 func parsedFields(w anchors.Written) string {
 	line := fieldLine(w.MetaYAML, "sha256_text")
 	if _, ok := field(w.MetaYAML, "verified_on"); ok && w.Nulled == l0.NotNulled {

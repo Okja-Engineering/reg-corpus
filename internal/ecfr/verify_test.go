@@ -421,9 +421,10 @@ func TestVerifyComparesTheCitationNote(t *testing.T) {
 			"none, stored or fresh", 0},
 		{"White_Space runs and a no-break space in the note", "1024.41", replaced(raw41, "[78 FR 10876, Feb. 14, 2013,", "[78 FR 10876,  Feb. 14,\t2013,"), nil,
 			"equal (normalized)", 0},
-		// The owner's Q12: a second final line break collapses with the
-		// first under decision 13, so the notes compare equal; only a dropped
-		// one differs. (A section's fresh XML with it doesn't build:
+		// ADR 0018's correction to Q6, the chief of staff's: a second final
+		// line break collapses with the first under decision 13, so the
+		// notes compare equal; only a dropped one differs. (A section's
+		// fresh XML with it doesn't build:
 		// TestVerifyRefusesASectionNoteWithASecondFinalBreak.)
 		{"the appendix's fresh note with a second final line break", "supplement-i/41", replaced(rawS, "2025]\n</CITA>", "2025]\n\n</CITA>"), nil,
 			"equal (normalized)", 0},
@@ -474,10 +475,10 @@ func TestVerifyComparesTheCitationNote(t *testing.T) {
 	}
 }
 
-// TestVerifyRefusesASectionNoteWithASecondFinalBreak (the owner's Q12, ADR
-// 0018's correction to Q6): for a section, whose note text.md shows on one
-// line, a fresh note with a second final line break makes eCFR's fresh XML
-// fail to build as parse builds it, before the notes are compared, so
+// TestVerifyRefusesASectionNoteWithASecondFinalBreak (ADR 0018's correction
+// to Q6, the chief of staff's): for a section, whose note text.md shows on
+// one line, a fresh note with a second final line break makes eCFR's fresh
+// XML fail to build as parse builds it, before the notes are compared, so
 // --verify exits 1 and writes nothing, as for any fresh XML that doesn't
 // build; the appendix's note, outside text.md, compares equal
 // (TestVerifyComparesTheCitationNote).

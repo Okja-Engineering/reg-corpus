@@ -102,16 +102,16 @@ commands:
   meta set <section> version_fr_citations "<vol> FR <page>" ...
         set one of these two fields in a stored source's meta.yaml (R1),
         keeping the rest but a verified_on date not bound to sha256_text,
-        which becomes null, and a verified_sha256_text beside no date, which
-        is removed; the raw XML must be one well-formed document with the
-        section's root element, TYPE and N, and each citation must be in its
-        <CITA>
+        which becomes null, and a verified_sha256_text beside it or beside
+        no date, which is removed; the raw XML must be one well-formed
+        document with the section's root element, TYPE and N, and each
+        citation must be in its <CITA>
   parse <section> ...
         write a stored source's tree.json and text.md and set sha256_text
         in its meta.yaml, offline, from its raw XML (R1, R1a); a new
         sha256_text sets verified_on, if present, to null, as does a date
-        not bound to it, and a verified_sha256_text beside no date is
-        removed
+        not bound to it, and a verified_sha256_text beside a date set to
+        null, or beside no date, is removed
   text [--json] <anchor>
         print one anchor's own text, verbatim, its sha256, its children's
         anchor IDs, a paragraph's comment IDs and its source's meta.yaml,

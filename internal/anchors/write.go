@@ -42,10 +42,11 @@ func (d *Derived) Stale(root string, s l0.Source, st l0.State) ([]string, error)
 // interprets, checked too, s's section and what s interprets, the cited
 // version_fr_citations), sets sha256_text, and hands Update tree.json's and
 // text.md's bytes, which Update alone writes. Update keeps every other field
-// of meta.yaml but verified_on, which, if present, it sets to null when
-// sha256_text changes or it is a date not bound to sha256_text, and removes
-// a verified_sha256_text beside no date (the owner's call Q5, 2026-11-28, on
-// the chief of staff's round-2 ruling §1; ADR 0015; ADR 0018). A file that
+// of meta.yaml but verified_on and verified_sha256_text: it sets
+// verified_on, if present, to null when sha256_text changes or it is a date
+// not bound to sha256_text, and removes a verified_sha256_text beside a date
+// it sets to null or beside no date (the owner's call Q5, 2026-11-28, on the
+// chief of staff's round-2 ruling §1; ADR 0015; ADR 0018). A file that
 // already holds what BuildAs makes is left as it is, so a second run changes
 // nothing.
 //
