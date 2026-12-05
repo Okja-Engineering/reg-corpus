@@ -3,8 +3,8 @@
 // sha256_text sets verified_on, if present, to null (§1); since ADR 0018,
 // verified_sha256_text binds a date to the sha256_text a matching run saw:
 // parse and meta set clear a date not bound to it, and text refuses one.
-// Offline: fetch --verify runs against the package's fakes, and every refusal
-// here comes before any request but titles.json.
+// Offline: fetch --verify runs against the package's fakes, and every
+// refusal here comes before any request but titles.json.
 package ecfr
 
 import (

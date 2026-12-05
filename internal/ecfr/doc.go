@@ -107,33 +107,35 @@
 // its own, shorthand pages too), and raw XML that is not well-formed or has
 // another root refuses either field (exit 1); that checks membership only,
 // not that the page is the amendment that produced the version. The values
-// are read from the Federal Register and eCFR outside the tool (plan step 3's
-// diff record, in its PR); meta set checks only what L0 itself can check.
+// are read from the Federal Register and eCFR outside the tool (plan step
+// 3's diff record, in its PR); meta set checks only what L0 itself can
+// check.
 //
 // Built (plan step 5; ADR 0013): `regcorpus parse <section> ...`
-// (parsecmd.go), offline, the chief of staff's choice of command. Its handler
-// is here because the source table is; it passes each named source to
-// internal/anchors' Write, which, through l0.Update, writes tree.json and
+// (parsecmd.go), offline, the chief of staff's choice of command. Its
+// handler is here because the source table is; it passes each named source
+// to internal/anchors' Write, which, through l0.Update, writes tree.json and
 // text.md and sets sha256_text from the stored raw XML (and verified_on, if
 // present, to null when sha256_text changes or it is a date not bound to
 // sha256_text, removing a verified_sha256_text beside a date it sets to null
 // or beside no date), printing meta.yaml's sha256_text, verified_on and
-// verified_sha256_text, but a date that rule set to null, then what that rule
-// changed, in the words meta set ends its line with (ruleTail): a date it set
-// to null, and which rule did, or a stray hash it removed, not a hash it
-// removed with its date. Sections are named, never defaulted. Every
+// verified_sha256_text, but a date that rule set to null, then what that
+// rule changed, in the words meta set ends its line with (ruleTail): a date
+// it set to null, and which rule did, or a stray hash it removed, not a hash
+// it removed with its date. Sections are named, never defaulted. Every
 // source in the table has its parser goldens (stage 01: a source joins the
 // table only in the change that adds them; 1024.30 and 1024.31 since plan
 // step 9, ADR 0017). A source can be refused for, say, what the stored-state
 // check refuses; for a slice of Supplement I, its section's refusal (below);
 // an overrides.yaml; a name differing only in case from a source file's or a
-// directory's on the way; or raw XML that doesn't parse, is another kind's or
-// section's, interprets another, doesn't cite a version_fr_citations, or holds
-// a line break or an empty line text.md can't show. A refusal writes nothing
-// for that source, and the run exits 1 if nothing else in it exits 2. Help
-// aside, any error but a refusal exits 2, say no section, an unknown one, a
-// flag, a failed read of a raw file, or a write that fails part-way, after
-// printing the files it wrote, its error naming the file it was writing.
+// directory's on the way; or raw XML that doesn't parse, is another kind's
+// or section's, interprets another, doesn't cite a version_fr_citations, or
+// holds a line break or an empty line text.md can't show. A refusal writes
+// nothing for that source, and the run exits 1 if nothing else in it exits
+// 2. Help aside, any error but a refusal exits 2, say no section, an unknown
+// one, a flag, a failed read of a raw file, or a write that fails part-way,
+// after printing the files it wrote, its error naming the file it was
+// writing.
 //
 // Built (plan step 6; ADR 0014): `regcorpus fetch --verify` (verify.go,
 // R1) and `regcorpus fetch --latest` (newer.go, R1b), flags of fetch that
