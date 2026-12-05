@@ -75,16 +75,17 @@ each of version_fr_citations is cited in the raw XML's citation note
 (<CITA>), as meta set checks a citation; and sha256_text is what parse
 derives from it. These are printed as stored, checked for form only:
 version_effective_date, retrieved_at and ecfr_up_to_date_as_of, which
-fetch and meta set write, and verified_on, which fetch --verify writes
-and only it vouches for (a date, or null) by comparing govinfo's text.
-parse sets it, if present, to null when it writes a new sha256_text, but
-nothing binds a date to the text a run saw: a git merge of a re-parsed
-branch into one that ran fetch --verify, or a sha256_text or verified_on
-set by hand, can pair a date with text no run saw. Run fetch --verify to
-vouch for it. A comment is read from supplement-i/41, checked alike, and
-1024.41 with it, against which its headings resolve; a paragraph's
-comments line reads and checks supplement-i/41 too, so a paragraph of
-1024.41 prints nothing while either refuses.
+fetch and meta set write; and verified_on and verified_sha256_text, which
+fetch --verify writes together and only it vouches for (a date, or null)
+by comparing govinfo's text, once text has checked that a verified_on
+date is bound to sha256_text, verified_sha256_text being equal to it
+(ADR 0018). A verified_sha256_text beside no date is printed as stored;
+the next write of meta.yaml removes it. A comment is read from
+supplement-i/41, checked alike, and 1024.41 with it, against which its
+headings resolve; a paragraph's comments line reads and checks
+supplement-i/41 too, so a paragraph of 1024.41 prints nothing while
+either refuses or holds a verified_on date not bound to its sha256_text;
+a comment checks only supplement-i/41's date.
 
 Exit 0: printed. Exit 1, with nothing printed: no such anchor in the
 source the ID names or, for a comment's, in supplement-i/41 (an unknown
@@ -96,7 +97,10 @@ symlink, a directory or another non-regular file is where meta.yaml, the
 raw file, tree.json or text.md goes, a symlink or a file is where a
 directory on the way should be, or a name differs only in case from
 meta.yaml, tree.json, text.md or overrides.yaml, or from a directory on
-the way. Exit 2: a usage error (no anchor, more than one, a flag but
+the way; or the meta.yaml it would print, or for a paragraph of 1024.41
+supplement-i/41's, holds a verified_on date not bound to its sha256_text
+(run regcorpus fetch --verify to renew it, or regcorpus parse to clear
+it). Exit 2: a usage error (no anchor, more than one, a flag but
 --json and -h), an argument that names no source (an anchor ID starts
 with its section's: 1024-41, 1024-30 or 1024-31, which the message
 lists), no sources/ecfr/title-12/ (not the corpus root), a file that

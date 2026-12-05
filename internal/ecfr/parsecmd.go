@@ -27,13 +27,15 @@ one. In sources/ecfr/title-12/<section>/ it writes:
 and sets sha256_text in meta.yaml (the sha256 of that heading and the
 paragraphs, normalized as one string, a section's citation note left
 out) through internal/l0, under the source's lock, keeping every other
-field but verified_on: when sha256_text changes, verified_on, if meta.yaml
-has one, is set to null in the same write, since it vouched for the old
-text (only fetch --verify sets a date). A file that already holds what
-would be written is left as it is, so a re-run changes nothing. Each file
-it writes is printed ("wrote"), and each it leaves ("unchanged");
-meta.yaml's line gives its sha256_text and, when it has one, its
-verified_on.
+field but verified_on and verified_sha256_text: when sha256_text changes,
+or verified_on is a date not bound to sha256_text (verified_sha256_text
+absent or another), verified_on is set to null in the same write, since
+it vouches for no text this sha256_text names (only fetch --verify sets
+a date); and a verified_sha256_text beside no date is removed (ADR 0018).
+A file that already holds what would be written is left as it is, so a
+re-run changes nothing. Each file it writes is printed ("wrote"), and
+each it leaves ("unchanged"); meta.yaml's line gives its sha256_text and,
+when it has one, its verified_on and verified_sha256_text.
 
 supplement-i/41 is Supplement I's official comments on 1024.41 (plan step
 8, ADR 0016). Its raw XML is the whole appendix, whose form is checked;

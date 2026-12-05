@@ -54,7 +54,8 @@ eCFR is up to date as of. --latest asks for no such date either (below).
   --date YYYY-MM-DD   fetch that point in time into .cache/ecfr/title-12/
                       (git-ignored, exploratory); never into sources/
   --verify            compare each stored section with a fresh fetch and
-                      the govinfo 2026 edition, and set verified_on (R1)
+                      the govinfo 2026 edition, and set verified_on with
+                      verified_sha256_text (R1)
   --latest            check that eCFR's latest version of each stored
                       section is the stored one, or for supplement-i/41
                       a newer one that removed nothing, dated no later
@@ -83,7 +84,10 @@ stops at the first that fails.
      normalized own text, worked out for a Supplement I comment heading
      or 1024.31's introductory paragraph, which tree.json gives none) and
      the stored sha256_text, else what differs is named: nodes, or the
-     heading or a node's paragraph. The normalized text is the version:
+     heading or a node's paragraph. Its citation note (<CITA>; for
+     supplement-i/41 the whole appendix's), normalized by decision 13
+     alone, a final line break included, must be the stored raw XML's; a
+     note on one side only differs. The normalized text is the version:
      bytes that differ but normalize alike pass, and both sha256_raw
      values, with the nodes whose raw text differs, are printed as
      information only.
@@ -119,20 +123,26 @@ TITLE, and that in place of the SECTION it has an APPENDIX: an EAR ("Pt.
 order, then one citation note. Its VOL must be 8; its comments on
 1024.41, sliced alike, are the heading and paragraphs compared.
 It holds the source's lock from the stored-state check through the write
-of verified_on, and writes only verified_on in meta.yaml (through
-internal/l0), keeping every other field. On a match it sets the run's UTC
-date, unless verified_on is a date already, which stays, so a re-run that
-still matches changes nothing ("unchanged"). On a govinfo mismatch it
-prints what differs, each paragraph normalized, and writes verified_on:
-null over any date. Raw XML, tree.json and text.md are never written.
+of verified_on, and writes only verified_on and verified_sha256_text in
+meta.yaml (through internal/l0), keeping every other field. On a match it
+sets the run's UTC date and verified_sha256_text, the sha256_text it
+checked, unless verified_on is a date bound to sha256_text already
+(verified_sha256_text equal to it), which stays, so a re-run that still
+matches changes nothing ("unchanged"); a date not so bound is replaced
+(ADR 0018). On a govinfo mismatch it prints what differs, each paragraph
+normalized, writes verified_on: null over any date and removes
+verified_sha256_text. Raw XML, tree.json and text.md are never written.
 After the lock is released it keeps the granule, git-ignored, at
 .cache/govinfo/2026/title-12/<section>/<sha256>.xml: a cache, not
 evidence, which nothing reads back.
 
 --latest (plan step 6, ADR 0014) reads each section's meta.yaml, checked as
-above, and eCFR's version list, and prints the stored source_version_date,
-eCFR's latest date, the list's own ("(removed)" when that version removed
-the section), and every date after the stored one. An entry for the
+above, checks that a section's raw XML is one well-formed document with
+the section's root element, TYPE and N, as fetch checks a body before
+storing it (ADR 0018), and reads eCFR's version list, and prints the
+stored source_version_date, eCFR's latest date, the list's own
+("(removed)" when that version removed the section), and every date after
+the stored one. An entry for the
 stored date whose issue_date is on or after retrieved_at's day, a possible
 reissue, or isn't a date (but not "" or null), is printed as information
 and doesn't change the exit code, whatever else --latest finds: --verify
@@ -150,20 +160,23 @@ the date eCFR is up to date as of is never asked for: it exits 1, its
 comments unchecked. A request that fails, or a response that isn't UTF-8,
 isn't well-formed XML or has another root, exits 2.
 
-Exit 0: ok; with --verify, matched, verified_on set or kept; with --latest,
-eCFR's latest version is the stored one, or for supplement-i/41 a newer
-one that removed nothing, dated no later than the date eCFR is up to
-date as of, whose comments on 1024.41 hash to the stored sha256_text.
+Exit 0: ok; with --verify, matched, verified_on set with
+verified_sha256_text, or kept while bound; with --latest, eCFR's latest
+version is the stored one, or for supplement-i/41 a newer one that
+removed nothing, dated no later than the date eCFR is up to date as of,
+whose comments on 1024.41 hash to the stored sha256_text.
 Exit 1: under sources/, a conflict with a stored file, a symlink or a
 file in place of a directory, or a name that differs only in case from
 meta.yaml, tree.json, text.md or overrides.yaml, from a directory on the
 way, or from the file it stores (under .cache/ each is exit 2, below).
 With --verify, also a refusal or a finding, with nothing written: step 1
 refuses; eCFR's latest version is not the stored one (newer, older, or
-it removed the section); the fresh fetch doesn't build; or its tree or
-sha256_text differs.
+it removed the section); the fresh fetch doesn't build; its tree or
+sha256_text differs, or its citation note differs.
 And a govinfo mismatch, which writes verified_on: null and exits 1.
-With --latest, also: for supplement-i/41, --verify's step 1 refuses;
+With --latest, also: for a section, a stored raw file that isn't
+well-formed or whose root element isn't the section's; for
+supplement-i/41, --verify's step 1 refuses;
 eCFR's latest version is newer than the stored one (for supplement-i/41,
 when it removed nothing, only if it is dated after the date eCFR is up to
 date as of, its fetched XML doesn't build, or its comments on 1024.41

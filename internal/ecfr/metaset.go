@@ -20,15 +20,22 @@ Sets one of plan step 3's two fields in a stored source's meta.yaml,
 sources/ecfr/title-12/<section>/meta.yaml, run from the corpus root (R1).
 <section> is 1024.41, supplement-i/41, 1024.30 or 1024.31. meta.yaml is
 rewritten through internal/meta and internal/l0, under the source's lock:
-the field named is set and every other field is kept as it is. Setting
-the value a field already has is a no-op. Every other field is written by
-the command that computes it (fetch, and the commands of later plan
-steps), never by meta set.
+the field named is set and every other field is kept as it is, but that
+the write sets a verified_on date not bound to sha256_text to null and
+removes a verified_sha256_text beside no date, as every write of
+meta.yaml does, and the line says so (ADR 0018). Setting the value a
+field already has writes nothing unless it clears one of those. Every
+other field is written by the command that computes it (fetch, and the
+commands of later plan steps), never by meta set.
 
 Before setting either field, meta set checks what is stored, as fetch does:
 meta.yaml is in the spec's schema and names the section as the source table
 does (cfr, tier, role, source, official), and raw/ holds exactly
-raw/<source_version_date>.xml, a regular file with sha256_raw's bytes.
+raw/<source_version_date>.xml, a regular file with sha256_raw's bytes;
+and that raw file is one well-formed XML document whose root element is
+the section's (<DIV8 TYPE="SECTION" N="<section>">, or for
+supplement-i/41 <DIV9 TYPE="APPENDIX" N="Supplement I to Part 1024">),
+the check fetch makes before storing a body (ADR 0018).
 
   version_effective_date YYYY-MM-DD
         the effective date of the change that produced this version, as
@@ -44,9 +51,9 @@ naming another source; raw/ not holding exactly the raw file meta.yaml
 describes, with its bytes; a symlink or a file in place of meta.yaml, the
 raw file or a directory on the way; a name that differs only in case from
 meta.yaml, tree.json, text.md or overrides.yaml, or from a directory on the
-way; when setting citations, raw XML that
-is not well-formed (the form fetch checks before storing a body), or a
-citation the note doesn't cite. Nothing is written.
+way; raw XML that is not well-formed or whose root element isn't the
+section's (the check fetch makes before storing a body), or, when setting
+citations, a citation the note doesn't cite. Nothing is written.
 Exit 2: a usage error (no such section, any other field, a flag, a value not
 of its field's type, a citation given twice), no sources/ecfr/title-12/ (not
 the corpus root), a file that can't be read or written, or a platform
