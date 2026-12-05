@@ -66,23 +66,25 @@ no overrides.yaml (applying overrides isn't built yet, R1a); the raw XML
 builds as the source's kind (a section, or Supplement I's appendix) and
 in its form (1024.31 as definitions, every other section as labeled
 paragraphs), is the source's section (its root's N) and interprets what
-the source does, each as the source table says; and tree.json and
-text.md are, byte for byte, what parse derives from it. Of the meta.yaml
-it prints, these fields are checked: cfr, tier, role, source and
-official name the source as the source table does; source_version_date
-names the one raw file raw/ holds; sha256_raw is that file's sha256;
-each of version_fr_citations is cited in the raw XML's citation note
-(<CITA>), as meta set checks a citation; and sha256_text is what parse
-derives from it. These are printed as stored, checked for form only:
-version_effective_date, retrieved_at and ecfr_up_to_date_as_of, which
-fetch and meta set write; and verified_on and verified_sha256_text, which
-fetch --verify writes together and only it vouches for (a date, or null)
-by comparing govinfo's text, once text has checked that a verified_on
-date is bound to sha256_text, verified_sha256_text being equal to it
-(ADR 0018). A verified_sha256_text beside no date is printed as stored;
-the next write of meta.yaml removes it. A comment is read from
-supplement-i/41, checked alike, and 1024.41 with it, against which its
-headings resolve; a paragraph's comments line reads and checks
+the source does, each as the source table says; and tree.json and text.md
+are, byte for byte, what parse derives from it; and then, as neither of
+them does, that a verified_on date is bound to sha256_text (ADR 0018). Of
+the meta.yaml it prints, these fields are checked: cfr, tier, role,
+source and official name the source as the source table does;
+source_version_date names the one raw file raw/ holds; sha256_raw is that
+file's sha256; each of version_fr_citations is cited in the raw XML's
+citation note (<CITA>), as meta set checks a citation; and sha256_text is
+what parse derives from it; and verified_on, if it is a date, is bound to
+it: verified_sha256_text, which fetch --verify writes with the date, is
+equal to sha256_text (ADR 0018). These are printed as stored, checked for
+form only: version_effective_date, retrieved_at and
+ecfr_up_to_date_as_of, which fetch and meta set write. verified_on (a
+date, null or absent) and verified_sha256_text are printed as stored once
+that check passes; only fetch --verify vouches for verified_on, by
+comparing govinfo's text. A verified_sha256_text beside no date is
+printed as stored; the next write of meta.yaml removes it. A comment is
+read from supplement-i/41, checked alike, and 1024.41 with it, against
+which its headings resolve; a paragraph's comments line reads and checks
 supplement-i/41 too, so a paragraph of 1024.41 prints nothing while
 either refuses or holds a verified_on date not bound to its sha256_text;
 a comment checks only supplement-i/41's date.
