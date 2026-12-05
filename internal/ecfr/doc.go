@@ -116,11 +116,12 @@
 // (parsecmd.go), offline, the chief of staff's choice of command. Its handler
 // is here because the source table is; it passes each named source to
 // internal/anchors' Write, which, through l0.Update, writes tree.json and
-// text.md and sets sha256_text from the stored raw XML (and verified_on,
-// if present, to null when sha256_text changes or it is a date not bound
-// to sha256_text, removing a verified_sha256_text beside no date),
-// printing meta.yaml's sha256_text, verified_on and verified_sha256_text,
-// or what that rule changed, in meta set's words (ruleTail). Sections are
+// text.md and sets sha256_text from the stored raw XML (and verified_on, if
+// present, to null when sha256_text changes or it is a date not bound to
+// sha256_text, removing a verified_sha256_text beside no date), printing
+// meta.yaml's sha256_text, verified_on and verified_sha256_text, but a date
+// that rule set to null, then what that rule changed and, for a date, which
+// rule did, in the words meta set ends its line with (ruleTail). Sections are
 // named, never defaulted. Every
 // source in the table has its parser goldens (stage 01: a source joins the
 // table only in the change that adds them; 1024.30 and 1024.31 since plan

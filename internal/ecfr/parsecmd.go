@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/okja-engineering/reg-corpus/internal/anchors"
+	"github.com/okja-engineering/reg-corpus/internal/l0"
 	"github.com/okja-engineering/reg-corpus/internal/sink"
 )
 
@@ -36,9 +37,12 @@ removed (ADR 0018).
 A file that already holds what would be written is left as it is, so a
 re-run changes nothing. Each file it writes is printed ("wrote"), and
 each it leaves ("unchanged"); meta.yaml's line gives its sha256_text and,
-when it has one, its verified_on and verified_sha256_text; when the write
-set a verified_on date to null or removed a verified_sha256_text beside
-no date, it says so instead, in meta set's words.
+when it has one, its verified_on and verified_sha256_text, but a
+verified_on date the write set to null: the line ends instead with
+"verified_on: null" and the rule that set it, "sha256_text changed" or
+"it was a date not bound to sha256_text". When the write removed a
+verified_sha256_text beside no date, the line ends by saying so. meta
+set's line ends in the same words.
 
 supplement-i/41 is Supplement I's official comments on 1024.41 (plan step
 8, ADR 0016). Its raw XML is the whole appendix, whose form is checked;
@@ -192,17 +196,15 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 
 // parsedFields is what parse prints of w.MetaYAML, the meta.yaml it left:
 // its sha256_text and, when it has one, its verified_on and
-// verified_sha256_text (verifiedFields), or, when the writer's rule set the
-// date to null or removed a verified_sha256_text beside no date, what it
-// changed, in meta set's words (ruleTail): a new sha256_text sets
-// verified_on, if present, to null (the owner's call Q5, 2026-11-28, on
-// the chief of staff's round-2 ruling §1; ADR 0015), as does a date not
-// bound to sha256_text, and a write removes a verified_sha256_text beside
-// no date
-// (ADR 0018).
+// verified_sha256_text (verifiedFields), but a date the writer's rule set
+// to null, then what that rule changed, in the words meta set ends its
+// line with (ruleTail): a new sha256_text sets verified_on, if present, to
+// null (the owner's call Q5, 2026-11-28, on the chief of staff's round-2
+// ruling §1; ADR 0015), as does a date not bound to sha256_text, and a
+// write removes a verified_sha256_text beside no date (ADR 0018).
 func parsedFields(w anchors.Written) string {
 	line := fieldLine(w.MetaYAML, "sha256_text")
-	if _, ok := field(w.MetaYAML, "verified_on"); ok && !w.Nulled {
+	if _, ok := field(w.MetaYAML, "verified_on"); ok && w.Nulled == l0.NotNulled {
 		line += ", " + verifiedFields(w.MetaYAML)
 	}
 	return line + ruleTail(w.Wrote)

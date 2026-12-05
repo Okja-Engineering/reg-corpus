@@ -187,11 +187,15 @@ func (st setting) apply(root string, s Source) (string, error) {
 
 // ruleTail is what every command that writes meta.yaml through l0.Update
 // (meta set, parse) ends its meta.yaml line with when the writer's rule
-// changed what the command left (w): a verified_on date it set to null, or
-// a verified_sha256_text beside no date it removed (ADR 0018); else "".
+// changed what the command left (w): a verified_on date it set to null,
+// with the rule that did (a new sha256_text, ADR 0015, or a date not bound
+// to sha256_text), or a verified_sha256_text beside no date it removed
+// (ADR 0018); else "". meta set never changes sha256_text.
 func ruleTail(w l0.Wrote) string {
 	switch {
-	case w.Nulled:
+	case w.Nulled == l0.NewText:
+		return "; verified_on: null (sha256_text changed; ADR 0015)"
+	case w.Nulled == l0.Unbound:
 		return "; verified_on: null (it was a date not bound to sha256_text; ADR 0018)"
 	case w.Removed:
 		return "; verified_sha256_text removed (it stood beside no verified_on date; ADR 0018)"

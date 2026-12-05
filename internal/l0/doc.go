@@ -55,21 +55,22 @@
 //     checked, sets verified_on, if present, to null when the caller set
 //     another sha256_text than the stored one or left a date not bound to
 //     sha256_text by verified_sha256_text (verified_on vouches for one
-//     sha256_text: the owner's call Q5, 2026-11-28, on the chief of
-//     staff's round-2 ruling §1, which came from the owner's step 6 calls
-//     F1 and F5; ADR 0015; and the owner's Q1, ADR 0018), and removes a
-//     verified_sha256_text beside no date (the owner's Q8), returning what
-//     that rule changed (Wrote.Nulled, Wrote.Removed), then checks that
-//     each derived file is missing or a regular file before writing any,
-//     and replaces each file whose bytes
-//     differ whole (a temporary file renamed over it), so no update is lost
-//     and no reader sees half a file. No exported function replaces a file at a
-//     path its caller names: StoreOnce, given a path, stores a file that is
-//     not there and never replaces one, so raw XML is never overwritten,
-//     meta.yaml is only what internal/meta renders, and a derived file is
-//     only the source's own. A refusal (*Conflict) is found before the
-//     first write; an error while writing is not one, names the file it was
-//     writing, and Update reports the files it replaced before it.
+//     sha256_text: the owner's call Q5, 2026-11-28, on the chief of staff's
+//     round-2 ruling §1, which came from the owner's step 6 calls F1 and F5;
+//     ADR 0015; and the owner's Q1, ADR 0018), and removes a
+//     verified_sha256_text beside no date (the owner's Q8), then checks that
+//     each derived file is missing or a regular file before writing any, and
+//     replaces each file whose bytes differ whole (a temporary file renamed
+//     over it), so no update is lost and no reader sees half a file,
+//     returning, once meta.yaml is written, what that rule changed
+//     (Wrote.Nulled, naming the rule that set a date to null, and
+//     Wrote.Removed). No exported function replaces a file at a path its
+//     caller names: StoreOnce, given a path, stores a file that is not there
+//     and never replaces one, so raw XML is never overwritten, meta.yaml is
+//     only what internal/meta renders, and a derived file is only the
+//     source's own. A refusal (*Conflict) is found before the first write;
+//     an error while writing is not one, names the file it was writing, and
+//     Update reports the files it replaced before it.
 //
 // The source table (cfr, tier, role per source) is unexported, in
 // internal/ecfr (sources.go); a caller passes each Source from it. fetch,
