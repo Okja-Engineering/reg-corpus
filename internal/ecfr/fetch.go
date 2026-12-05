@@ -172,8 +172,9 @@ way, or from the file it stores (under .cache/ each is exit 2, below).
 With --verify, also a refusal or a finding, with nothing written: step 1
 refuses; eCFR's latest version is not the stored one (newer, older, or
 it removed the section); the fresh fetch doesn't build; its tree or
-sha256_text differs, or its citation note differs.
-And a govinfo mismatch, which writes verified_on: null and exits 1.
+sha256_text differs, or its citation note differs. And a govinfo
+mismatch, which writes verified_on: null, removes verified_sha256_text
+and exits 1.
 With --latest, also: for a section, a stored raw file that isn't
 well-formed or whose root element isn't the section's; for
 supplement-i/41, --verify's step 1 refuses;
