@@ -63,7 +63,7 @@ func TestVerifySupplementMatches(t *testing.T) {
 		"supplement-i/41: sha256_raw: fresh " + rawSupp + ", stored " + rawSupp + " (information only)\n" +
 		"supplement-i/41: govinfo: " + c.Govinfo + govContentSupp + " (DATE 2026-01-01, sha256 " + g + ")\n" +
 		"supplement-i/41: govinfo 2026 edition: the heading and each of the 123 paragraphs equal the stored version's, normalized, and the text hashes to sha256_text\n" +
-		"supplement-i/41: wrote " + metaPath("supplement-i/41") + ": verified_on: \"2026-11-29\"\n" +
+		"supplement-i/41: wrote " + metaPath("supplement-i/41") + ": verified_on: \"2026-11-29\"" + boundTail(`"2026-11-29"`, textSupp) + "\n" +
 		"supplement-i/41: govinfo: stored .cache/govinfo/2026/title-12/supplement-i/41/" + g + ".xml\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Fatalf("exit %d, stdout\n%s\nstderr %q; want 0 and\n%s", code, stdout, stderr, want)

@@ -122,17 +122,22 @@ func missf(kind error, format string, a ...any) error {
 //     tree.json, text.md and meta.yaml's sha256_text are what it builds
 //     (anchors.Derived.Stale). It takes no lock: it writes nothing,
 //     and every writer replaces a whole file by rename. meta.yaml's other
-//     fields (version_effective_date, retrieved_at, ecfr_up_to_date_as_of,
-//     verified_on) are printed as stored: nothing stored checks them, and
-//     only fetch --verify vouches for verified_on.
+//     fields (version_effective_date, retrieved_at, ecfr_up_to_date_as_of)
+//     are printed as stored, unchecked; verified_on is printed once a date
+//     there is bound to sha256_text (bound; ADR 0018), and only fetch
+//     --verify vouches for it.
+//   - That source's verified_on: a date not bound to sha256_text
+//     (meta.Binding) is a *l0.Conflict (bound; ADR 0018, the owner's Q5).
 //   - id is the anchor ID (anchors.ID) of a node in that tree that is an
 //     anchor (not a comment heading or 1024.31's introductory paragraph),
 //     else ErrNoAnchor.
 //   - For an ID with no "interp" segment, where the section has Comments:
 //     their stored files, checked as above against the check of the
-//     section just made (anchors.CheckStoredOn). So a
-//     paragraph the section holds fails when its comments source refuses,
-//     and one it doesn't hold fails without reading that source.
+//     section just made (anchors.CheckStoredOn), and then their verified_on
+//     as above (bound). So a paragraph the section holds fails when its
+//     comments source refuses or holds an unbound date, and one it doesn't
+//     hold fails without reading that source. A comment checks only its
+//     own source's date, the meta.yaml it prints (the owner's Q9).
 func (c Corpus) Anchor(id string) (*Anchor, error) {
 	if err := l0.CorpusRoot(c.Root, c.Dir, "regcorpus"); err != nil {
 		return nil, err
@@ -156,6 +161,9 @@ func (c Corpus) Anchor(id string) (*Anchor, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := bound(from, m); err != nil {
+		return nil, err
+	}
 	n := find(d.Tree, id)
 	if n == nil {
 		return nil, missf(ErrNoAnchor, "no anchor %q in %s", id, from.Name)
@@ -170,6 +178,19 @@ func (c Corpus) Anchor(id string) (*Anchor, error) {
 		}
 	}
 	return a, nil
+}
+
+// bound is nil unless m, s's meta.yaml as its check read it, holds a
+// verified_on date not bound to sha256_text (meta.Binding): then a
+// *l0.Conflict naming that meta.yaml and the two commands that repair it,
+// so text prints nothing (the owner's Q5; ADR 0018). A verified_sha256_text
+// beside no date passes, printed as stored (the owner's Q8).
+func bound(s Source, m *meta.Meta) error {
+	if err := m.Binding(); err != nil {
+		return l0.Conflictf("%s: %v; regcorpus text prints verified_on only as a date bound to sha256_text, null or absent (ADR 0018): run regcorpus fetch --verify %s to renew it, or regcorpus parse %s to clear it offline; nothing is printed (R8)",
+			s.Stored.MetaPath(), err, s.Name, s.Name)
+	}
+	return nil
 }
 
 // checkUse is what text does only with what it derives again, as a
@@ -206,8 +227,11 @@ func (c Corpus) comments(s Source, id string, on *anchors.Derived) ([]string, er
 	if s.Comments == nil {
 		return nil, nil
 	}
-	d, _, err := anchors.CheckStoredOn(c.Root, s.Comments.Stored, on, checkUse)
+	d, cm, err := anchors.CheckStoredOn(c.Root, s.Comments.Stored, on, checkUse)
 	if err != nil {
+		return nil, err
+	}
+	if err := bound(*s.Comments, cm); err != nil {
 		return nil, err
 	}
 	out := []string{}

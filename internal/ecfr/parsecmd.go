@@ -186,13 +186,15 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 }
 
 // parsedFields is what parse prints of b, the meta.yaml it left: its
-// sha256_text and, when it has one, its verified_on, which a new
-// sha256_text sets to null (the owner's call Q5, 2026-11-28, on the chief
-// of staff's round-2 ruling §1; ADR 0015).
+// sha256_text and, when it has one, its verified_on and verified_sha256_text
+// (verifiedFields): a new sha256_text sets verified_on to null (the owner's
+// call Q5, 2026-11-28, on the chief of staff's round-2 ruling §1; ADR
+// 0015), as does a date not bound to sha256_text, and a write removes a
+// verified_sha256_text beside no date (ADR 0018).
 func parsedFields(b []byte) string {
 	line := fieldLine(b, "sha256_text")
-	if v, ok := field(b, "verified_on"); ok {
-		line += ", " + v
+	if _, ok := field(b, "verified_on"); ok {
+		line += ", " + verifiedFields(b)
 	}
 	return line
 }

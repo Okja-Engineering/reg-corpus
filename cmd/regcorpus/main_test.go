@@ -329,9 +329,9 @@ func storedSource(t *testing.T, edit func(string) string) func(*testing.T) strin
 
 // derivedSource returns a maker of corpus roots, each a storedSource(t,
 // edit) root beside what regcorpus parse derives from its raw XML: its
-// tree.json and text.md, and sha256_text in its meta.yaml, and
-// supplement-i/41's committed files (committedComments), so text prints
-// its anchors.
+// tree.json and text.md, and sha256_text in its meta.yaml, verified_on
+// null as parse leaves it (ADR 0018), and supplement-i/41's committed
+// files (committedComments), so text prints its anchors.
 func derivedSource(t *testing.T, edit func(string) string) func(*testing.T) string {
 	t.Helper()
 	stored := storedSource(t, edit)
@@ -361,6 +361,7 @@ func derivedSource(t *testing.T, edit func(string) string) func(*testing.T) stri
 			t.Fatal(err)
 		}
 		m.SHA256Text = d.SHA256Text
+		m.Unbind() // the committed date vouched for no text derived here (ADR 0018)
 		if mb, err = meta.Marshal(m); err != nil {
 			t.Fatal(err)
 		}

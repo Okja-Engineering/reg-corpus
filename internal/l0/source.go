@@ -346,8 +346,11 @@ func Update(root string, s Source, set func(m *meta.Meta, raw []byte, st State) 
 	if err != nil {
 		return nil, w, err
 	}
-	if m.SHA256Text != st.Meta.SHA256Text && m.VerifiedOn != nil {
-		m.VerifiedOn = &meta.NullDate{}
+	if m.SHA256Text != st.Meta.SHA256Text || m.Binding() != nil {
+		m.Unbind() // a date not bound to this sha256_text becomes null (ADR 0015; ADR 0018, the owner's Q1)
+	}
+	if !m.Dated() {
+		m.VerifiedSHA256Text = "" // a hash beside no date vouches for nothing (ADR 0018, the owner's Q8)
 	}
 	b, err = meta.Marshal(m)
 	if err != nil {

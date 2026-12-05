@@ -163,7 +163,8 @@ func storedAll(t *testing.T) string {
 // regcorpus parse derives from it (anchors.Build): its tree.json and
 // text.md, and the committed meta.yaml with raw's sha256_raw and Build's
 // sha256_text, and no version_fr_citations, since raw has no citation
-// note to cite one (round 2 of PR #11, §2).
+// note to cite one (round 2 of PR #11, §2); its verified_on, which vouched
+// for the committed sha256_text, is null, as parse leaves it (ADR 0018).
 func built(t *testing.T, raw []byte) string {
 	t.Helper()
 	d, err := anchors.Build(raw)
@@ -173,6 +174,7 @@ func built(t *testing.T, raw []byte) string {
 	root := t.TempDir()
 	m := committedMeta(t)
 	m.SHA256Raw, m.SHA256Text, m.VersionFRCitations = meta.SHA256(l0.SHA256Hex(raw)), d.SHA256Text, nil
+	m.Unbind()
 	put(t, root, rawPath(t), raw)
 	put(t, root, treePath, d.TreeJSON)
 	put(t, root, textPath, d.TextMD)

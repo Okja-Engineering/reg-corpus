@@ -160,7 +160,9 @@ func parseSetting(key string, vals []string) (setting, error) {
 // line to print: "wrote" or, when meta.yaml already says it, "unchanged",
 // with the field's line.
 func (st setting) apply(root string, s Source) (string, error) {
+	var was meta.Meta // the stored values
 	b, w, err := l0.Update(root, s.stored(), func(m *meta.Meta, raw []byte, _ l0.State) (*l0.Derived, error) {
+		was = *m
 		rawPath := s.stored().RawPath(m.SourceVersionDate)
 		if err := storedRoot(s, rawPath, raw); err != nil {
 			return nil, err
@@ -174,7 +176,25 @@ func (st setting) apply(root string, s Source) (string, error) {
 	if w.Meta {
 		verb = "wrote "
 	}
-	return verb + s.stored().MetaPath() + ": " + fieldLine(b, st.key), nil
+	line := verb + s.stored().MetaPath() + ": " + fieldLine(b, st.key)
+	if l, _ := field(b, "verified_on"); was.Dated() && l == "verified_on: null" {
+		line += "; verified_on: null (it was a date not bound to sha256_text; ADR 0018)"
+	}
+	if _, ok := field(b, "verified_sha256_text"); was.VerifiedSHA256Text != "" && !was.Dated() && !ok {
+		line += "; verified_sha256_text removed (it stood beside no verified_on date; ADR 0018)"
+	}
+	return line, nil
+}
+
+// verifiedFields is verified_on's line in b, a meta.yaml Marshal wrote (or
+// "verified_on absent"), then, when b has one, verified_sha256_text's: the
+// pair fetch --verify writes (ADR 0018).
+func verifiedFields(b []byte) string {
+	line := fieldLine(b, "verified_on")
+	if h, ok := field(b, "verified_sha256_text"); ok {
+		line += ", " + h
+	}
+	return line
 }
 
 // fieldLine is key's line in b, a meta.yaml Marshal wrote, or "<key>

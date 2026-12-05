@@ -77,9 +77,9 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 		}
 		switch {
 		case !g.matches:
-			m.VerifiedOn = &meta.NullDate{}
-		case m.VerifiedOn == nil || !m.VerifiedOn.Valid:
-			m.VerifiedOn = &meta.NullDate{Date: today, Valid: true}
+			m.VerifiedOn, m.VerifiedSHA256Text = &meta.NullDate{}, ""
+		case !m.Verified():
+			m.VerifiedOn, m.VerifiedSHA256Text = &meta.NullDate{Date: today, Valid: true}, m.SHA256Text
 		}
 		return nil, nil
 	})
@@ -90,7 +90,7 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 	if w.Meta {
 		verb = "wrote"
 	}
-	say("%s %s: %s", verb, s.stored().MetaPath(), fieldLine(b, "verified_on"))
+	say("%s %s: %s", verb, s.stored().MetaPath(), verifiedFields(b))
 	var mismatch error
 	if !g.matches {
 		mismatch = findingf("the govinfo %s edition's normalized text differs from the stored text, so verified_on is null, written (exit 1)", govinfo.EditionYear)

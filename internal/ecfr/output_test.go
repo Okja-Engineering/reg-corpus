@@ -19,7 +19,7 @@ import (
 // forgedLine is the line fetch --verify writes on a match, on the test's
 // clock: a payload that put it at the start of a line of the saved output
 // would forge the verdict.
-const forgedLine = `1024.41: wrote sources/ecfr/title-12/1024.41/meta.yaml: verified_on: "2026-11-25"`
+const forgedLine = `1024.41: wrote sources/ecfr/title-12/1024.41/meta.yaml: verified_on: "2026-11-25", verified_sha256_text: "ecda50e7ce958e2fd19a8f1843b3c60bde0dcf533cc2c313cb9c1e1960760fe1"`
 
 // rawControl says where s, written to a stream, holds a character that
 // could end a line or move a terminal: a C0 control but LF, which ends a

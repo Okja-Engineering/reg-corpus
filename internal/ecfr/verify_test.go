@@ -298,7 +298,7 @@ func TestVerifyPassesAByteOnlyReissue(t *testing.T) {
 		"1024.41: sha256_text: equal, " + text41 + "\n",
 		"1024.41: sha256_raw: fresh " + l0.SHA256Hex([]byte(fresh)) + ", stored " + raw41 + " (information only)\n",
 		"1024.41: raw text differs, normalized alike (information only): 1024-41-b-1\n",
-		"1024.41: wrote " + metaPath("1024.41") + ": verified_on: \"2026-11-25\"\n",
+		"1024.41: wrote " + metaPath("1024.41") + ": verified_on: \"2026-11-25\"" + boundTail(`"2026-11-25"`, text41) + "\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout lacks %q", want)
@@ -697,6 +697,16 @@ func storedCommittedOn(t *testing.T, root, id string, v *meta.NullDate) string {
 	return string(b)
 }
 
+// committedText is source id's committed sha256_text.
+func committedText(t *testing.T, id string) string {
+	t.Helper()
+	m, err := meta.Parse(repoFile(t, metaPath(id)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(m.SHA256Text)
+}
+
 // TestVerifyEverySource: with no section, --verify covers every source,
 // and with each stored as committed and served as eCFR and govinfo served
 // it, each passes, writes verified_on, the run's UTC date, and keeps its
@@ -716,7 +726,7 @@ func TestVerifyEverySource(t *testing.T) {
 		t.Errorf("exit %d, stderr %q; want 0 and nothing\n%s", code, stderr, stdout)
 	}
 	for _, id := range []string{"1024.41", "supplement-i/41", "1024.30", "1024.31"} {
-		if want := id + ": wrote " + metaPath(id) + `: verified_on: "2026-11-25"` + "\n"; !strings.Contains(stdout, want) {
+		if want := id + ": wrote " + metaPath(id) + `: verified_on: "2026-11-25"` + boundTail(`"2026-11-25"`, committedText(t, id)) + "\n"; !strings.Contains(stdout, want) {
 			t.Errorf("stdout lacks %q\n%s", want, stdout)
 		}
 		if !strings.Contains(readFile(t, root, metaPath(id)), `verified_on: "2026-11-25"`) {
@@ -779,7 +789,7 @@ func TestVerifyMatchesTheCiteOnlyGranules(t *testing.T) {
 					tc.id + ": sha256_text: equal, " + tc.text + "\n",
 					tc.id + ": govinfo: " + c.Govinfo + served + " (DATE 2026-01-01, sha256 " + g + ")\n",
 					tc.id + ": govinfo 2026 edition: the heading and each of the " + tc.paragraphs + " paragraphs equal the stored version's, normalized, and the text hashes to sha256_text\n",
-					tc.id + ": " + verb + " " + metaPath(tc.id) + `: verified_on: "2026-11-25"` + "\n",
+					tc.id + ": " + verb + " " + metaPath(tc.id) + `: verified_on: "2026-11-25"` + boundTail(`"2026-11-25"`, tc.text) + "\n",
 					cache + "\n",
 				} {
 					if !strings.Contains(stdout, want) {
@@ -1230,7 +1240,7 @@ func TestVerifyDecidesBeforeTheCache(t *testing.T) {
 				if code != 2 {
 					t.Errorf("exit %d, want 2 (the cache failed)", code)
 				}
-				if want := "1024.41: wrote " + metaPath("1024.41") + ": verified_on: " + m.verified + "\n"; !strings.Contains(stdout, want) {
+				if want := "1024.41: wrote " + metaPath("1024.41") + ": verified_on: " + m.verified + boundTail(m.verified, text41) + "\n"; !strings.Contains(stdout, want) {
 					t.Errorf("stdout lacks %q\n%s", want, stdout)
 				}
 				if got := readFile(t, root, metaPath("1024.41")); !strings.Contains(got, "verified_on: "+m.verified+"\n") {
@@ -1530,7 +1540,7 @@ func TestVerifyComparesGovinfoWithTheStoredVersion(t *testing.T) {
 			if code != tc.code || !strings.Contains(stdout, "1024.41: tree: equal") {
 				t.Errorf("exit %d, want %d and the trees equal; stdout\n%s\nstderr %q", code, tc.code, stdout, stderr)
 			}
-			for _, want := range append(tc.stdout, "1024.41: wrote "+metaPath("1024.41")+": verified_on: "+tc.verified+"\n") {
+			for _, want := range append(tc.stdout, "1024.41: wrote "+metaPath("1024.41")+": verified_on: "+tc.verified+boundTail(tc.verified, text41)+"\n") {
 				if !strings.Contains(stdout, want) {
 					t.Errorf("stdout lacks %q\n%s", want, stdout)
 				}

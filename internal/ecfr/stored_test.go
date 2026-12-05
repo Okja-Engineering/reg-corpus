@@ -216,17 +216,18 @@ func TestTextPrintsTheUncheckedFieldsAsStored(t *testing.T) {
 // TestParseNullsVerifiedOnOnlyForANewSHA256Text: verified_on vouches for
 // one sha256_text (the owner's call Q5, 2026-11-28, on the chief of staff's
 // round-2 ruling §1, which came from the owner's step 6 calls F1 and F5;
-// ADR 0015). A parse that writes the sha256_text it finds keeps verified_on
-// and writes nothing; a parse that writes another (a raw XML edited, its
-// sha256_raw made to match: round 2's code confirm's c-rawedit-parse) sets
-// verified_on to null in the same write and says so, and text then prints
-// that null; a parse after that changes nothing.
+// ADR 0015). A parse that writes the sha256_text it finds keeps verified_on,
+// bound to it (ADR 0018), and writes nothing; a parse that writes another (a
+// raw XML edited, its sha256_raw made to match: round 2's code confirm's
+// c-rawedit-parse) sets verified_on to null and removes verified_sha256_text
+// in the same write and says so, and text then prints that null; a parse
+// after that changes nothing.
 func TestParseNullsVerifiedOnOnlyForANewSHA256Text(t *testing.T) {
 	root := corpusRoot(t)
 	kept := stored41(t, root, &meta.NullDate{Date: "2026-11-20", Valid: true})
 	storedSupp(t, root)
 	metaLine := func(verb string, sum meta.SHA256, verified string) string {
-		return "1024.41: " + verb + " " + metaPath("1024.41") + `: sha256_text: "` + string(sum) + `", verified_on: ` + verified + "\n"
+		return "1024.41: " + verb + " " + metaPath("1024.41") + `: sha256_text: "` + string(sum) + `", verified_on: ` + verified + boundTail(verified, string(sum)) + "\n"
 	}
 	code, stdout, stderr := parseAt(t, root, "1024.41")
 	if want := "1024.41: unchanged " + dir41 + "tree.json\n1024.41: unchanged " + dir41 + "text.md\n" + metaLine("unchanged", meta.SHA256(text41), `"2026-11-20"`); code != 0 || stdout != want || stderr != "" {
