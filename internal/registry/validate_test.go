@@ -107,9 +107,9 @@ func TestValidateGoBuiltRecords(t *testing.T) {
 		{"a part with a zero term", func(r *registry.Record) { parts(r)[0].Term = registry.Term{} },
 			[]registry.Problem{p("deadline.parts[0].anchor_event", mRequired), p("deadline.parts[0].day_type", mRequired)}},
 		{"a by_condition part with nil when", func(r *registry.Record) { parts(r)[1].When = nil },
-			[]registry.Problem{p("deadline.parts[1].when", mRequired)}},
+			[]registry.Problem{p("deadline.parts[1].when", mWhenReq)}},
 		{"zero status", func(r *registry.Record) { r.Status = registry.Status{} }, []registry.Problem{p("status", mRequired)}},
-		{"zero modality", func(r *registry.Record) { oblig(r).Modality = registry.Modality{} }, []registry.Problem{p("modality", mRequired)}},
+		{"zero modality", func(r *registry.Record) { oblig(r).Modality = registry.Modality{} }, []registry.Problem{p("modality", mKindReq)}},
 		{"zero level", func(r *registry.Record) { r.Verification.Level = registry.Level{} }, []registry.Problem{p("verification.level", mRequired)}},
 		{"zero combine", func(r *registry.Record) { oblig(r).Deadline.(*registry.Compound).Combine = registry.Combine{} },
 			[]registry.Problem{p("deadline.combine", mRequired)}},
@@ -137,11 +137,11 @@ func TestValidateGoBuiltRecords(t *testing.T) {
 			// key order (a1's bad hash, then the bad key).
 		}, []registry.Problem{p("verification.on", mDate), p("verification.source_hashes", mSHA), p("verification.source_hashes", mAnchorID)}},
 		{"nil Verification", func(r *registry.Record) { r.Verification = nil }, []registry.Problem{p("verification", mRequired)}},
-		{"nil Action", func(r *registry.Record) { oblig(r).Action = nil }, []registry.Problem{p("action", mRequired)}},
+		{"nil Action", func(r *registry.Record) { oblig(r).Action = nil }, []registry.Problem{p("action", mKindReq)}},
 		{"an empty Action", func(r *registry.Record) { oblig(r).Action = &registry.Labeled{} }, []registry.Problem{p("action.summary", mRequired)}},
 		{"nil Effect", func(r *registry.Record) {
 			r.Body = &registry.AnchorRule{AppliesTo: []registry.ID{"RX-41-TEST-02"}}
-		}, []registry.Problem{p("effect", mRequired)}},
+		}, []registry.Problem{p("effect", mKindReq)}},
 		{"a deadline of another type", func(r *registry.Record) {
 			oblig(r).Deadline = foreignDeadline{&registry.Term{DayType: registry.DayCalendar}}
 		}, []registry.Problem{p("deadline", mNotDL)}},
@@ -177,7 +177,7 @@ func TestValidateGoBuiltRecords(t *testing.T) {
 		}, []registry.Problem{p("status", mRequired)}},
 		{"release_conditions with no modality: only the modality is reported", func(r *registry.Record) {
 			oblig(r).Modality, oblig(r).ReleaseConditions = registry.Modality{}, []registry.Cited{cited("alpha", a1)}
-		}, []registry.Problem{p("modality", mRequired)}},
+		}, []registry.Problem{p("modality", mKindReq)}},
 		{"an empty superseded_by is absent", func(r *registry.Record) { r.SupersededBy = []registry.ID{} }, nil},
 		{"an empty source_hashes is absent at fetched", func(r *registry.Record) {
 			r.Verification.SourceHashes = map[registry.AnchorID]meta.SHA256{}

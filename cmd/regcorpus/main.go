@@ -13,7 +13,6 @@ import (
 	"io"
 	"os"
 
-	"github.com/okja-engineering/reg-corpus/internal/check"
 	"github.com/okja-engineering/reg-corpus/internal/ecfr"
 	"github.com/okja-engineering/reg-corpus/internal/sink"
 	"github.com/okja-engineering/reg-corpus/internal/verify"
@@ -27,7 +26,7 @@ func main() {
 // sinks: run calls each at one place, so none can be given a file to write
 // past the sink (worklist round 4, §1).
 var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
-	"check": check.Main,
+	"check": ecfr.CheckMain,
 	"fetch": ecfr.Main,
 	"meta":  ecfr.MetaMain,
 	"parse": ecfr.ParseMain,
@@ -80,8 +79,11 @@ func dispatch(args []string, stdin, stdoutFile *os.File, stdout, stderr io.Write
 const usage = `usage: regcorpus <command> [flags]
 
 commands:
-  check --corpus [--root DIR] [--tree TREE-ISH]
-        run the per-commit corpus check (C6)
+  check --corpus [--complete] [--root DIR] [--tree TREE-ISH]
+        run the per-commit corpus check (C6); --complete adds every
+        operative anchor cited or na and reviewed, topics, and a report
+  check --staging [--root DIR] [--tree TREE-ISH]
+        run the check that ends stage 02 on staging/'s proposals (C6, R2a)
   fetch [--date YYYY-MM-DD | --verify | --latest] [section ...]
         store eCFR's latest raw XML for 1024.41, supplement-i/41 (Supplement
         I, whole), 1024.30, 1024.31 under sources/ (R1), or with --date a

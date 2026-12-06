@@ -28,6 +28,12 @@
 //     White_Space is the heading's one space. Same kind, same path, same
 //     heading and same normalized own text give the same verdict. 75 of 1024.41's 91
 //     nodes are operative.
+//   - ConditionalLeadIn: an operative anchor with a child that is an anchor,
+//     whose whole own text normalized holds "if", "unless", "except",
+//     "provided that" or "notwithstanding" as whole words, in any case (ADR
+//     0021, F5). C6 lead-ins (plan step 13) requires a record citing an
+//     anchor to cite each such ancestor of it too. 10 of 1024.41's
+//     anchors are, and one comment of Supplement I's.
 //   - Document: a tree's nodes in document order, each before its children,
 //     this package's one notion of document order and of nodes consecutive
 //     in it (internal/parse lists a section's paths in the same order, to

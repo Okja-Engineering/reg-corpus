@@ -3,7 +3,8 @@
 # it calls; C6, R5).
 #
 # Builds a throwaway corpus repo (ORIGIN) from this checkout's go.mod, cmd/,
-# internal/ and stages/ (working-tree copies): main is a commit before the
+# internal/ and stages/ (working-tree copies) and sources/ (HEAD's committed
+# bytes, so no untracked or ignored file comes along): main is a commit before the
 # checker, then the checker. Each case runs c6.sh, as the workflow does, in a
 # clone of it (so refs/remotes/origin/main is origin's main) holding the
 # c6.sh and build-checker.sh under test, on a BASE and a COMMIT made there.
@@ -32,9 +33,10 @@ die() { echo "c6_test: $*" >&2; exit 1; }
 g() { git -C "$R" "$@"; }
 commit() { g add -A && g commit -q -m "$1" && g rev-parse HEAD; } # commit all, print the oid
 
-# scaffold DIR: copy the checker and the stages into DIR.
+# scaffold DIR: copy the checker, the stages and the L0 sources C6 checks into DIR.
 scaffold() {
   (cd "$src" && tar -cf - go.mod $(test -f go.sum && echo go.sum) cmd internal stages) | tar -xf - -C "$1" || die "scaffold"
+  git -C "$src" archive --format=tar HEAD -- sources | tar -xf - -C "$1" || die "scaffold sources"
 }
 rec() { # write the unlogged record RX-41-TEST-01 in R
   mkdir -p "$R/registry/records"
@@ -62,7 +64,7 @@ printf '.github/\n.githooks/\n' >>"$R/.git/info/exclude"
 
 # Commits under test.
 g checkout -q -b good "$main"
-mkdir -p "$R/staging" && printf 'notes\n' >"$R/staging/notes.txt"
+printf 'notes\n' >"$R/notes.txt"
 good=$(commit "a good change") || die "commit"
 g checkout -q -b weak "$main"
 cp "$tmp/evil.go" "$R/internal/check/check.go" && rec

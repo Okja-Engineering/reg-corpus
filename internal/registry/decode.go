@@ -14,27 +14,30 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/meta"
 )
 
-// The decoder's messages. None repeats a value from the file (design 3.7).
-const (
-	msgNotYAML   = "not valid YAML"
-	msgEmpty     = "an empty document"
-	msgSecond    = "a second document; a file holds one"
-	msgNotList   = "not a list"
-	msgNotString = "not a string"
-	msgKeyString = "not a string key"
-	msgUnknown   = "unknown key"
-	msgAlias     = "an alias; write the value out"
-	msgAnchor    = "an anchor; anchors and aliases are not allowed"
-	msgMerge     = "a merge key; write the keys out"
-	msgTag       = "an explicit tag; tags are not allowed"
-	msgNull      = "null; omit it instead"
-	msgBool      = "not true or false"
-	msgCite      = "not an anchor ID or a list of them"
-	msgCompound  = "not a key of a compound deadline"
-	msgNest      = "not a key of a part; parts don't nest"
-	msgNotUTF8   = "not UTF-8; write UTF-8 without a byte order mark"
-	msgBOM       = "a byte order mark; write UTF-8 without one"
-	msgBreak     = `a raw NEL, LS or PS line break; write it escaped (\N, \L or \P) in a double-quoted string`
+// The decoder's messages, each with its code (ADR 0021). None repeats a
+// value from the file (design 3.7).
+var (
+	msgNotYAML   = problem("S01", "not valid YAML")
+	msgEmpty     = problem("S02", "an empty document")
+	msgSecond    = problem("S03", "a second document; a file holds one")
+	msgNotUTF8   = problem("S04", "not UTF-8; write UTF-8 without a byte order mark")
+	msgBOM       = problem("S05", "a byte order mark; write UTF-8 without one")
+	msgBreak     = problem("S06", `a raw NEL, LS or PS line break; write it escaped (\N, \L or \P) in a double-quoted string`)
+	msgNotList   = problem("S08", "not a list")
+	msgNotString = problem("S09", "not a string")
+	msgKeyString = problem("S10", "not a string key")
+	msgUnknown   = problem("S11", "unknown key")
+	msgOblKey    = problem("S12", "not a key of an obligation record")
+	msgRuleKey   = problem("S13", "not a key of an anchor_rule record")
+	msgCompound  = problem("S14", "not a key of a compound deadline")
+	msgNest      = problem("S15", "not a key of a part; parts don't nest")
+	msgAlias     = problem("S16", "an alias; write the value out")
+	msgAnchor    = problem("S17", "an anchor; anchors and aliases are not allowed")
+	msgMerge     = problem("S18", "a merge key; write the keys out")
+	msgTag       = problem("S19", "an explicit tag; tags are not allowed")
+	msgNull      = problem("S20", "null; omit it instead")
+	msgBool      = problem("S22", "not true or false")
+	msgCite      = problem("S26", "not an anchor ID or a list of them")
 )
 
 // ParseRecord reads one record file's bytes (spec "L1 record", "Anchor
@@ -71,14 +74,14 @@ func ParseRecord(data []byte) (*Record, error) {
 // from the YAML library, whose text is never passed on, since it can repeat
 // the file's (design 3.7, rule 3).
 func document(data []byte) (*yaml.Node, []Problem) {
-	if p, ok := encoding(data); !ok {
-		return nil, []Problem{p}
+	if ps := encoding(data); ps != nil {
+		return nil, ps
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var doc yaml.Node
 	if err := dec.Decode(&doc); err != nil {
 		if errors.Is(err, io.EOF) {
-			return nil, []Problem{{Msg: msgEmpty}}
+			return nil, []Problem{msgEmpty.at("", 0, 0)}
 		}
 		return nil, []Problem{libraryProblem(err)}
 	}
@@ -88,17 +91,17 @@ func document(data []byte) (*yaml.Node, []Problem) {
 	case err != nil:
 		return nil, []Problem{libraryProblem(err)}
 	default:
-		return nil, []Problem{{Line: next.Line, Column: next.Column, Msg: msgSecond}}
+		return nil, []Problem{msgSecond.at("", next.Line, next.Column)}
 	}
 	if len(doc.Content) == 0 {
-		return nil, []Problem{{Msg: msgEmpty}}
+		return nil, []Problem{msgEmpty.at("", 0, 0)}
 	}
 	root := doc.Content[0]
 	if root.Kind == yaml.ScalarNode && root.Tag == "!!null" && root.Value == "" && root.Style == 0 {
-		return nil, []Problem{{Msg: msgEmpty}}
+		return nil, []Problem{msgEmpty.at("", 0, 0)}
 	}
 	if root.Kind != yaml.MappingNode {
-		return nil, []Problem{{Line: root.Line, Column: root.Column, Msg: msgNotMapping}}
+		return nil, []Problem{msgNotMapping.at("", root.Line, root.Column)}
 	}
 	return root, nil
 }
@@ -107,29 +110,27 @@ func document(data []byte) (*yaml.Node, []Problem) {
 // one byte form and its sha256 (verify.log's) one meaning, and that it
 // holds no raw NEL, LS or PS, which the YAML library reads as a line break
 // or folds into a space, so a quote would not read back as written (ADR
-// 0020). It returns the first problem, where it is.
-func encoding(data []byte) (Problem, bool) {
+// 0020). It returns the first problem, where it is, or nil.
+func encoding(data []byte) []Problem {
 	if bytes.HasPrefix(data, []byte("\uFEFF")) {
-		return Problem{Line: 1, Column: 1, Msg: msgBOM}, false
+		return []Problem{msgBOM.at("", 1, 1)}
 	}
-	p := Problem{Line: 1, Column: 1}
+	line, col := 1, 1
 	for i := 0; i < len(data); {
 		r, n := utf8.DecodeRune(data[i:])
 		switch {
 		case r == utf8.RuneError && n == 1:
-			p.Msg = msgNotUTF8
-			return p, false
+			return []Problem{msgNotUTF8.at("", line, col)}
 		case r == '\u0085' || r == '\u2028' || r == '\u2029':
-			p.Msg = msgBreak
-			return p, false
+			return []Problem{msgBreak.at("", line, col)}
 		case r == '\n' || (r == '\r' && (i+1 == len(data) || data[i+1] != '\n')):
-			p.Line, p.Column = p.Line+1, 1
+			line, col = line+1, 1
 		case r != '\r':
-			p.Column++
+			col++
 		}
 		i += n
 	}
-	return Problem{}, true
+	return nil
 }
 
 var libraryLine = regexp.MustCompile(`\bline ([0-9]+)\b`)
@@ -137,11 +138,11 @@ var libraryLine = regexp.MustCompile(`\bline ([0-9]+)\b`)
 // libraryProblem is a YAML library error as one problem: "not valid YAML",
 // with the line its message gives, if any.
 func libraryProblem(err error) Problem {
-	p := Problem{Msg: msgNotYAML}
+	line := 0
 	if m := libraryLine.FindStringSubmatch(err.Error()); m != nil {
-		p.Line, _ = strconv.Atoi(m[1])
+		line, _ = strconv.Atoi(m[1])
 	}
-	return p
+	return msgNotYAML.at("", line, 0)
 }
 
 // position is where a node starts.
@@ -155,16 +156,39 @@ type decoder struct {
 	problems []Problem
 	keys     map[string]position // a key's path: the key; a list item's: the item
 	mappings map[string]position // a mapping's path: the mapping
+	refs     map[string]keyRef   // an object key's path: which key of which mapping it is
+}
+
+// keyRef is an object key's place: the path of its mapping, and its
+// 1-based place there (Problem.KeyIn and Key).
+type keyRef struct {
+	in string
+	n  int
 }
 
 func newDecoder() *decoder {
-	return &decoder{keys: map[string]position{}, mappings: map[string]position{}}
+	return &decoder{keys: map[string]position{}, mappings: map[string]position{}, refs: map[string]keyRef{}}
 }
 
-func (d *decoder) add(path string, n *yaml.Node, msg string) { d.addAt(path, at(n), msg) }
+func (d *decoder) add(path string, n *yaml.Node, msg issue) { d.addAt(path, at(n), msg) }
 
-func (d *decoder) addAt(path string, p position, msg string) {
-	d.problems = append(d.problems, Problem{Path: path, Line: p.line, Column: p.column, Msg: msg})
+// addAt adds a problem of msg at path, and when path is an object key's,
+// which key it is about.
+func (d *decoder) addAt(path string, p position, msg issue) {
+	pr := msg.at(path, p.line, p.column)
+	if r, ok := d.refs[path]; ok {
+		pr.KeyIn, pr.Key = r.in, r.n
+	}
+	d.problems = append(d.problems, pr)
+}
+
+// addKey adds a problem of msg about the i'th key of the mapping at path,
+// one with no path of its own (an alias or a key that isn't a string): at
+// path, with "<key N>" as its closed path.
+func (d *decoder) addKey(path string, i int, k *yaml.Node, msg issue) {
+	pr := msg.at(path, k.Line, k.Column)
+	pr.KeyIn, pr.Key = path, i+1
+	d.problems = append(d.problems, pr)
 }
 
 // place is where a problem at path goes: path's key or item, or else the
@@ -240,20 +264,27 @@ func (d *decoder) mapping(path string, n *yaml.Node) bool {
 // given once, with the key's path, refusing the others. A key is judged by
 // its text, as a word is, whatever type YAML would give it: a key YAML reads
 // as a number or a bool is an unknown key, or a malformed anchor ID, not a
-// different kind of problem. keyPath
-// names the i'th key k: an object's key by its name, a map's entry (an
-// inventory's anchor, a source_hashes key) by its index, so no path
-// repeats a value.
-func (d *decoder) pairs(path string, n *yaml.Node, keyPath func(i int, k *yaml.Node) string, each func(kpath string, k, v *yaml.Node)) {
+// different kind of problem. named says how a key's path names the i'th
+// key k: an object's by its name (byName), keeping which key it is for
+// ClosedPath; a map's entry (an inventory's anchor, a source_hashes key)
+// by its index, so no path repeats a value.
+func (d *decoder) pairs(path string, n *yaml.Node, named bool, each func(kpath string, k, v *yaml.Node)) {
+	keyPath := byIndex(path)
+	if named {
+		keyPath = byName(path)
+	}
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		k, v := n.Content[i], n.Content[i+1]
 		kpath := keyPath(i/2, k)
+		if named {
+			d.refs[kpath] = keyRef{path, i/2 + 1}
+		}
 		switch {
 		case k.Kind == yaml.AliasNode:
-			d.add(path, k, msgAlias)
+			d.addKey(path, i/2, k, msgAlias)
 		case k.Kind != yaml.ScalarNode:
-			d.add(path, k, msgKeyString)
+			d.addKey(path, i/2, k, msgKeyString)
 		case k.Tag == "!!merge":
 			d.add(kpath, k, msgMerge)
 		case k.Anchor != "":
@@ -297,19 +328,19 @@ type field struct {
 }
 
 // object decodes mapping n by fields. A key not among them is refused with
-// other(key), or "unknown key" when other is nil or returns "".
-func (d *decoder) object(path string, n *yaml.Node, fields []field, other func(key string) string) {
+// other(key), or "unknown key" when other is nil or returns no issue.
+func (d *decoder) object(path string, n *yaml.Node, fields []field, other func(key string) issue) {
 	if !d.mapping(path, n) {
 		return
 	}
-	d.pairs(path, n, byName(path), func(kpath string, k, v *yaml.Node) {
+	d.pairs(path, n, true, func(kpath string, k, v *yaml.Node) {
 		i := slices.IndexFunc(fields, func(f field) bool { return f.key == k.Value })
 		if i < 0 {
-			msg := ""
+			var msg issue
 			if other != nil {
 				msg = other(k.Value)
 			}
-			if msg == "" {
+			if msg.code == "" {
 				msg = msgUnknown
 			}
 			d.add(kpath, k, msg)
@@ -345,7 +376,7 @@ func (d *decoder) items(path string, n *yaml.Node, each func(path string, item *
 // scalar returns n's value when n is a scalar that may hold one, any style
 // but tagged; else it reports msg. Words, IDs, dates and hashes are read so,
 // their form checked exactly, never trimmed.
-func (d *decoder) scalar(path string, n *yaml.Node, msg string) (string, bool) {
+func (d *decoder) scalar(path string, n *yaml.Node, msg issue) (string, bool) {
 	if !d.value(path, n) {
 		return "", false
 	}
@@ -371,7 +402,7 @@ func (d *decoder) text(path string, n *yaml.Node) string {
 func (d *decoder) label(path string, n *yaml.Node, rule textRule) string {
 	s, ok := d.str(path, n)
 	if ok {
-		if msg := freeText(s, rule); msg != "" {
+		if msg := freeText(s, rule); msg.code != "" {
 			d.addAt(path, d.keys[path], msg)
 		}
 	}
@@ -419,7 +450,7 @@ func (d *decoder) boolean(path string, n *yaml.Node) *bool {
 }
 
 // form is a scalar that must match check exactly.
-func (d *decoder) form(path string, n *yaml.Node, check func(string) bool, msg string) (string, bool) {
+func (d *decoder) form(path string, n *yaml.Node, check func(string) bool, msg issue) (string, bool) {
 	s, ok := d.scalar(path, n, msg)
 	if !ok {
 		return "", false
@@ -540,18 +571,18 @@ func (d *decoder) record(n *yaml.Node) *Record {
 		kind = enumOf(d, kinds, "kind", v)
 	}
 	fields := d.envelopeFields(r)
-	var other func(string) string
+	var other func(string) issue
 	switch kind {
 	case kindObligation:
 		o := &Obligation{}
 		r.Body = o
 		fields = append(fields, d.obligationFields(o)...)
-		other = notAKeyOf(d.anchorRuleFields(&AnchorRule{}), "not a key of an obligation record")
+		other = notAKeyOf(d.anchorRuleFields(&AnchorRule{}), msgOblKey)
 	case kindAnchorRule:
 		a := &AnchorRule{}
 		r.Body = a
 		fields = append(fields, d.anchorRuleFields(a)...)
-		other = notAKeyOf(d.obligationFields(&Obligation{}), "not a key of an anchor_rule record")
+		other = notAKeyOf(d.obligationFields(&Obligation{}), msgRuleKey)
 	default:
 		for _, f := range append(d.obligationFields(&Obligation{}), d.anchorRuleFields(&AnchorRule{})...) {
 			if !slices.ContainsFunc(fields, func(g field) bool { return g.key == f.key }) {
@@ -596,12 +627,12 @@ func keys(fs []field) []string {
 }
 
 // notAKeyOf refuses a key of fs with msg.
-func notAKeyOf(fs []field, msg string) func(string) string {
-	return func(k string) string {
+func notAKeyOf(fs []field, msg issue) func(string) issue {
+	return func(k string) issue {
 		if slices.Contains(keys(fs), k) {
 			return msg
 		}
-		return ""
+		return issue{}
 	}
 }
 
@@ -717,7 +748,7 @@ func (d *decoder) sourceHashes(path string, n *yaml.Node) map[AnchorID]meta.SHA2
 		return nil
 	}
 	var out map[AnchorID]meta.SHA256
-	d.pairs(path, n, byIndex(path), func(epath string, k, v *yaml.Node) {
+	d.pairs(path, n, false, func(epath string, k, v *yaml.Node) {
 		a, ok := d.form(epath, k, anchorIDForm.MatchString, msgAnchorID)
 		h, ok2 := d.form(epath, v, func(s string) bool { return validSHA256(meta.SHA256(s)) }, msgSHA256)
 		if ok && ok2 {

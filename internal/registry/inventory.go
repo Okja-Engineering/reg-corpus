@@ -65,9 +65,9 @@ func validateInventory(inv *Inventory) []Problem {
 			c.add(p, msgTwice)
 		}
 		seen[e.Anchor] = true
-		c.label(p+".na", e.NA, ruleLabel, false)
+		c.label(p+".na", e.NA, ruleLabel, issue{})
 		if s := e.Reviewed; s != nil {
-			c.label(p+".reviewed.by", s.By, ruleName, true)
+			c.label(p+".reviewed.by", s.By, ruleName, msgRequired)
 			if s.On == "" {
 				c.add(p+".reviewed.on", msgRequired)
 			} else if !validDate(s.On) {
@@ -78,7 +78,7 @@ func validateInventory(inv *Inventory) []Problem {
 	return c.ps
 }
 
-const msgNullEntry = "null; write {} for an empty entry"
+var msgNullEntry = problem("S21", "null; write {} for an empty entry")
 
 // ParseInventory reads one inventory file's bytes: a mapping of anchor ID
 // to entry, where an entry is a mapping holding only na and reviewed,
@@ -96,7 +96,7 @@ func ParseInventory(data []byte) (*Inventory, error) {
 	d := newDecoder()
 	inv := &Inventory{}
 	if d.mapping("", root) {
-		d.pairs("", root, byIndex(""), func(path string, k, v *yaml.Node) {
+		d.pairs("", root, false, func(path string, k, v *yaml.Node) {
 			a, _ := d.form(path, k, anchorIDForm.MatchString, msgAnchorID)
 			if v.Kind == yaml.ScalarNode && v.ShortTag() == "!!null" && v.Style&yaml.TaggedStyle == 0 {
 				d.add(path, v, msgNullEntry)

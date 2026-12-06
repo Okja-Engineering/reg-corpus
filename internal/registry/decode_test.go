@@ -17,6 +17,9 @@ import (
 // The messages, as the tests pin them.
 const (
 	mRequired   = "required"
+	mKindReq    = "required for this kind of record"
+	mQualReq    = "required unless the deadline is qualitative"
+	mWhenReq    = "required in a by_condition part"
 	mBlank      = "blank"
 	mUnknown    = "unknown key"
 	mTwice      = "given twice"
@@ -58,7 +61,7 @@ const (
 	mBreak      = `a raw NEL, LS or PS line break; write it escaped (\N, \L or \P) in a double-quoted string`
 	mUTF8       = "not valid UTF-8"
 	mNotDL      = "not a simple or compound deadline"
-	mName       = "not a name: letters, marks, digits, . ' or -, one space between words, 1 to 80 in all"
+	mName       = "not a name: letters, marks, ASCII digits, . ' or -, one space between words, 1 to 80 in all"
 
 	mKinds      = "not one of obligation, anchor_rule"
 	mStatuses   = "not one of active, superseded, withdrawn"
@@ -291,20 +294,20 @@ func failRows() []failRow {
 		failRow{"title blank", with(oblBase, "title: Test record", `title: "  "`), []want{{"title", "|title", mBlank}}, ""},
 		failRow{"verification missing", without(oblBase, "verification: {level: fetched}"), []want{{"verification", "|id: RX", mRequired}}, ""},
 		failRow{"verification.level missing", withVerification("verification: {}"), []want{{"verification.level", "verification: |{}", mRequired}}, ""},
-		failRow{"modality missing", without(oblBase, "modality: obligation"), []want{{"modality", "|id: RX", mRequired}}, ""},
-		failRow{"duty_holder missing", without(oblBase, "duty_holder: test party"), []want{{"duty_holder", "|id: RX", mRequired}}, ""},
+		failRow{"modality missing", without(oblBase, "modality: obligation"), []want{{"modality", "|id: RX", mKindReq}}, ""},
+		failRow{"duty_holder missing", without(oblBase, "duty_holder: test party"), []want{{"duty_holder", "|id: RX", mKindReq}}, ""},
 		failRow{"duty_holder blank", with(oblBase, "duty_holder: test party", "duty_holder: ' '"), []want{{"duty_holder", "|duty_holder", mBlank}}, ""},
 		failRow{"action missing", without(oblBase, "action: {summary: test action, cite: 9999-99-a-1, text: alpha bravo charlie delta}"),
-			[]want{{"action", "|id: RX", mRequired}}, ""},
+			[]want{{"action", "|id: RX", mKindReq}}, ""},
 		failRow{"action.summary missing", with(oblBase, "summary: test action, ", ""), []want{{"action.summary", "action: |{", mRequired}}, ""},
 		failRow{"action.summary blank", with(oblBase, "summary: test action", `summary: " "`), []want{{"action.summary", "|summary", mBlank}}, ""},
 		failRow{"action: {}", with(oblBase, "action: {summary: test action, cite: 9999-99-a-1, text: alpha bravo charlie delta}", "action: {}"),
 			[]want{{"action.summary", "action: |{}", mRequired}}, ""},
 		failRow{"effect missing", without(ruleBase, "effect: {summary: test effect, cite: 9999-99-a-1, text: alpha bravo charlie delta}"),
-			[]want{{"effect", "|id: RX", mRequired}}, ""},
+			[]want{{"effect", "|id: RX", mKindReq}}, ""},
 		failRow{"effect.summary missing", with(ruleBase, "summary: test effect, ", ""), []want{{"effect.summary", "effect: |{", mRequired}}, ""},
-		failRow{"applies_to missing", without(ruleBase, "applies_to: [RX-41-TEST-01]"), []want{{"applies_to", "|id: RX", mRequired}}, ""},
-		failRow{"applies_to: []", with(ruleBase, "[RX-41-TEST-01]", "[]"), []want{{"applies_to", "|applies_to", mRequired}}, ""},
+		failRow{"applies_to missing", without(ruleBase, "applies_to: [RX-41-TEST-01]"), []want{{"applies_to", "|id: RX", mKindReq}}, ""},
+		failRow{"applies_to: []", with(ruleBase, "[RX-41-TEST-01]", "[]"), []want{{"applies_to", "|applies_to", mKindReq}}, ""},
 		failRow{"substitution.from missing", ruleBase + "substitution: {to: application_complete}\n",
 			[]want{{"substitution.from", "substitution: |{", mRequired}}, ""},
 		failRow{"substitution.to missing", ruleBase + "substitution: {from: application_complete}\n",
@@ -321,7 +324,7 @@ func failRows() []failRow {
 	for _, k := range []string{"amount: 11, ", "direction: after, ", "bound: ceiling, ", "inclusive: true, "} {
 		key := k[:strings.Index(k, ":")]
 		rows = append(rows, failRow{"non-qualitative term missing " + key, deadline(with(calTerm, k, "")),
-			[]want{{"deadline." + key, "deadline: |{", mRequired}}, ""})
+			[]want{{"deadline." + key, "deadline: |{", mQualReq}}, ""})
 	}
 	for _, dt := range []string{"excluding_weekends_holidays", "entity_business_day", "qualitative"} {
 		rows = append(rows, failRow{"day_type_cite on " + dt, deadline(with(calTerm, "day_type: calendar", "day_type: "+dt)),
@@ -344,7 +347,7 @@ func failRows() []failRow {
 		failRow{"a simple key beside combine", with(compound("earliest_of", partA+", "+partB), "{combine:", "{amount: 11, combine:"),
 			[]want{{"deadline.amount", "|amount: 11,", mCompound}}, ""},
 		failRow{"a by_condition part without when", compound("by_condition", with(partA, "}", whenA)+", "+partB),
-			[]want{{"deadline.parts[1].when", "|{amount: 13", mRequired}}, ""},
+			[]want{{"deadline.parts[1].when", "|{amount: 13", mWhenReq}}, ""},
 		failRow{"an earliest_of part with when", compound("earliest_of", with(partA, "}", whenA)+", "+partB),
 			[]want{{"deadline.parts[0].when", "|when", mWhenOnly}}, ""},
 		failRow{"a part missing its term's keys", compound("earliest_of", "{cite: 9999-99-a-2-i, text: echo foxtrot golf hotel}, "+partB),
@@ -451,7 +454,7 @@ func failRows() []failRow {
 			[]want{{"rev", "rev: |0", mInt}, {"status", "status: |bogus", mStatuses}}, ""},
 		failRow{"several validate problems, sorted by path at one position",
 			without(without(oblBase, "title: Test record"), "duty_holder: test party"),
-			[]want{{"duty_holder", "|id: RX", mRequired}, {"title", "|id: RX", mRequired}}, ""},
+			[]want{{"duty_holder", "|id: RX", mKindReq}, {"title", "|id: RX", mRequired}}, ""},
 		failRow{"validate problems sorted by line",
 			with(oblBase, "title: Test record", `title: " "`, "duty_holder: test party", `duty_holder: " "`),
 			[]want{{"title", "|title", mBlank}, {"duty_holder", "|duty_holder", mBlank}}, ""},
