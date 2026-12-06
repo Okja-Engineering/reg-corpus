@@ -295,12 +295,24 @@ func TestDrawPicksByTheRule(t *testing.T) {
 	}
 }
 
-// TestDrawSkipsOverlaps: every list holds anchors related to others'
-// (a paragraph and its children and comments, and each other list's
-// entries), so entries are skipped; the draw is still the rule's, no two
-// seeds are related, and every skipped entry names a drawn anchor it
-// overlaps.
-func TestDrawSkipsOverlaps(t *testing.T) {
+// picksOf is drawSeeds' picks as expected gives them: anchor to
+// "<type>/<check_detectable>".
+func picksOf(picks map[string]seed) map[string]string {
+	got := map[string]string{}
+	for a, p := range picks {
+		got[a] = p.Type + "/" + p.CheckDetectable.String()
+	}
+	return got
+}
+
+// TestDrawSeedsSkipsOverlaps: readLists refuses related lists, so the skip
+// rule never fires in a draw; it stays as a seatbelt, tested here on
+// drawSeeds directly (the chief of staff's Round 14). Every list holds
+// anchors related to others' (a paragraph and its children and comments,
+// and each other list's entries), so entries are skipped; the picks are
+// still the rule's, no two are related, and every skipped entry names a
+// drawn anchor it overlaps.
+func TestDrawSeedsSkipsOverlaps(t *testing.T) {
 	k := testCorpus(t)
 	family := []string{"1024-41-c-1", "1024-41-c-1-i", "1024-41-c-1-ii", "1024-41-b-2-i", "1024-41-b-2-i-A", "1024-41-b-2-i-B", "1024-41-b-2-i-interp-1"}
 	base := standardLists(t, k, family...)
@@ -313,29 +325,33 @@ func TestDrawSkipsOverlaps(t *testing.T) {
 	}
 	skips := 0
 	for _, tag := range []string{"a", "b", "c", "d", "e", "f"} {
-		dir, seed := setUp(t, lists, tag)
-		if _, ok := expected(k, seed, lists); !ok {
+		_, seed := beacon(1000, tag)
+		want, ok := expected(k, seed, lists)
+		if !ok {
 			continue
 		}
-		if code, _, stderr := drawIn(t, k, dir); code != 0 {
-			t.Fatalf("draw: exit %d, %s", code, stderr)
+		td, picks, err := drawSeeds(seed, lists, k.c1able)
+		if err != nil {
+			t.Fatalf("drawSeeds: %v", err)
 		}
-		s := checkSelection(t, k, dir, seed, lists)
-		for i, a := range s.Seeds {
-			for _, b := range s.Seeds[i+1:] {
-				if related(a.Anchor, b.Anchor) {
-					t.Errorf("seeds %s and %s are related", a.Anchor, b.Anchor)
+		if got := picksOf(picks); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("picks %v; want %v", got, want)
+		}
+		for a := range picks {
+			for b := range picks {
+				if a != b && related(a, b) {
+					t.Errorf("seeds %s and %s are related", a, b)
 				}
 			}
 		}
-		for _, td := range s.Draw {
-			for _, e := range td.Entries {
+		for _, d := range td {
+			for _, e := range d.Entries {
 				if e.Outcome != "skipped" {
 					continue
 				}
 				skips++
 				other, _ := strings.CutPrefix(e.Reason, "overlaps ")
-				if typeOf(s, other) == "" || !related(other, e.Anchor) {
+				if _, ok := picks[other]; !ok || !related(other, e.Anchor) {
 					t.Errorf("%s skipped for %q", e.Anchor, e.Reason)
 				}
 			}
@@ -346,19 +362,17 @@ func TestDrawSkipsOverlaps(t *testing.T) {
 	}
 }
 
-// TestDrawFails: the only failures (ADR 0019, "Failure"): a type with fewer
-// than 2 surviving entries, and wrong date anchor with no surviving C1-able
-// entry. Either writes nothing and exits 1.
-func TestDrawFails(t *testing.T) {
+// TestDrawSeedsFails: drawSeeds' only failures (ADR 0019, "Failure"), a
+// seatbelt readLists' no-fail condition keeps from firing, tested on
+// drawSeeds directly (Round 14): a type with fewer than 2 surviving
+// entries, and wrong date anchor with no surviving C1-able entry.
+func TestDrawSeedsFails(t *testing.T) {
 	k := testCorpus(t)
 	same := pool(t, k, 6, true)
 	lists := [][]string{same, same, same, same, same}
-	dir, _ := setUp(t, lists, "a")
-	if code, _, stderr := drawIn(t, k, dir); code != 1 || !strings.Contains(stderr, "fewer than 2 surviving entries") {
-		t.Errorf("five lists of the same six: exit %d, %s", code, stderr)
-	}
-	if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(selectionPath))); !os.IsNotExist(err) {
-		t.Errorf("a failed draw wrote %s: %v", selectionPath, err)
+	_, seed := beacon(1000, "a")
+	if _, _, err := drawSeeds(seed, lists, k.c1able); err == nil || !strings.Contains(err.Error(), "fewer than 2 surviving entries") {
+		t.Errorf("five lists of the same six: %v", err)
 	}
 
 	// The C1-able leaves of wrong date anchor's list are all under the
@@ -389,12 +403,12 @@ func TestDrawFails(t *testing.T) {
 		if n == 200 {
 			t.Fatal("no seed string draws the ancestor first")
 		}
-		dir, seed := setUp(t, lists, fmt.Sprint("search-", n))
+		_, seed := beacon(1000, fmt.Sprint("search-", n))
 		if slices.ContainsFunc(first[1:], func(id string) bool { return hexH(seed, id) < hexH(seed, parent) }) {
 			continue
 		}
-		if code, _, stderr := drawIn(t, k, dir); code != 1 || !strings.Contains(stderr, "no surviving C1-able entry") {
-			t.Errorf("wrong date anchor's C1-able entries all overlapped: exit %d, %s", code, stderr)
+		if _, _, err := drawSeeds(seed, lists, k.c1able); err == nil || !strings.Contains(err.Error(), "no surviving C1-able entry") {
+			t.Errorf("wrong date anchor's C1-able entries all overlapped: %v", err)
 		}
 		break
 	}
@@ -404,7 +418,7 @@ func TestDrawFails(t *testing.T) {
 // named, exit 1, and nothing is written.
 func TestDrawValidates(t *testing.T) {
 	k := testCorpus(t)
-	good := standardLists(t, k)
+	good := standardLists(t, k, "1024-41-c-1", "1024-41-k")
 	notOperative := "1024-41-b-2" // a heading-only lead-in
 	if k.operative(notOperative) {
 		t.Fatalf("%s is operative", notOperative)
@@ -427,6 +441,20 @@ func TestDrawValidates(t *testing.T) {
 		{"(a)", map[string]string{eligiblePath: eligibleYAML(edit(4, func(l []string) []string { return append(l, "1024-41-a") }))}, "fixed na scope"},
 		{"under (c)(2)(v)", map[string]string{eligiblePath: eligibleYAML(edit(4, func(l []string) []string { return append(l, "1024-41-c-2-v-A-1") }))}, "fixed na scope"},
 		{"too few C1-able", map[string]string{eligiblePath: eligibleYAML(edit(1, func(l []string) []string { return l[2:] }))}, "2 C1-able"},
+		// The no-fail condition (R10 F-T5): no two IDs related, in one list
+		// or two, under the footprint rule (Round 15, F41).
+		{"one anchor in two lists", map[string]string{eligiblePath: eligibleYAML(edit(3, func(l []string) []string { return append(l, good[0][0]) }))}, "are related"},
+		{"a paragraph and its child, in two lists", map[string]string{eligiblePath: eligibleYAML(func() [][]string {
+			l := edit(0, func(l []string) []string { return append(l, "1024-41-c-1") })
+			l[4] = append(slices.Clone(l[4]), "1024-41-c-1-i")
+			return l
+		}())}, "1024-41-c-1 (missing_trigger, line 11) and 1024-41-c-1-i (too_narrow_scope, line 52) are related"},
+		{"a comment and a child of the paragraph it glosses, in two lists", map[string]string{eligiblePath: eligibleYAML(func() [][]string {
+			l := edit(0, func(l []string) []string { return append(l, "1024-41-c-1-i") })
+			l[4] = append(slices.Clone(l[4]), "1024-41-c-1-interp-2")
+			return l
+		}())}, "1024-41-c-1-i (missing_trigger, line 11) and 1024-41-c-1-interp-2 (too_narrow_scope, line 52) are related"},
+		{"a comment and a child of the paragraph it glosses, in one list", map[string]string{eligiblePath: eligibleYAML(edit(4, func(l []string) []string { return append(l, "1024-41-k-3", "1024-41-k-interp-1") }))}, "1024-41-k-3 (too_narrow_scope, line 51) and 1024-41-k-interp-1 (too_narrow_scope, line 52) are related"},
 		{"keys out of order", map[string]string{eligiblePath: strings.Replace(eligibleYAML(good), "\nmissing_trigger:\n", "\nzz:\n", 1)}, "keys"},
 		{"a mapping in a list", map[string]string{eligiblePath: strings.Replace(eligibleYAML(good), "  - "+good[0][0]+"\n", "  - {id: x}\n", 1)}, "not an anchor ID"},
 		{"not YAML", map[string]string{eligiblePath: "a: [\n"}, eligiblePath},
