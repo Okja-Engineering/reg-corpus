@@ -12,10 +12,13 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -878,16 +881,27 @@ func TestFailuresBeforeTheXMLExitTwoAndStoreNothing(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f, c := newFake(t)
 			want := tc.want
+			var mu sync.Mutex
+			var dialed, wantDialed []string // "network address" of each dial the client refused
 			switch tc.uri {
 			case "refused":
 				// The client refuses every dial, so the connection fails
 				// even with the fake listening at its URL. A closed server's
 				// port can't stand in for this: the OS may give it to the
 				// next listener, as Linux gave one to this fake in CI.
-				c.HTTP.Transport.(*http.Transport).DialContext = func(context.Context, string, string) (net.Conn, error) {
+				// Refused dials never reach the fake, so they are counted
+				// here: one, for titles.json, and then fetch stops.
+				c.HTTP.Transport.(*http.Transport).DialContext = func(_ context.Context, network, addr string) (net.Conn, error) {
+					mu.Lock()
+					defer mu.Unlock()
+					dialed = append(dialed, network+" "+addr)
 					return nil, syscall.ECONNREFUSED
 				}
-				want = c.BaseURL
+				u, err := url.Parse(c.BaseURL + "/titles.json")
+				if err != nil {
+					t.Fatal(err)
+				}
+				want, wantDialed = c.BaseURL, []string{"tcp " + u.Host}
 			case "":
 			default:
 				f.set(tc.uri, tc.reply)
@@ -906,6 +920,11 @@ func TestFailuresBeforeTheXMLExitTwoAndStoreNothing(t *testing.T) {
 				if strings.Contains(r.URL.Path, "/full/") {
 					t.Errorf("requested %s after an earlier failure", r.URL)
 				}
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(dialed, wantDialed) {
+				t.Errorf("dialed %q; want %q", dialed, wantDialed)
 			}
 		})
 	}
