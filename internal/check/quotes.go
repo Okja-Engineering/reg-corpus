@@ -42,7 +42,10 @@ func schemaInventories(_ *Snapshot, c *corpusData) []Violation {
 // case-sensitive substring of one run of the cite's anchors, joined and
 // normalized, runs taken per source document (Q06). A field citing an
 // anchor of a source L0 refuses is skipped: its source's C6 hashes line
-// says why.
+// says why. A term's day_type_cite is a cite too (Q05). So every anchor a
+// record cites (Record.Anchors) either resolves, is reported here, or is
+// in a refused source, which is what lets lead-ins and hashes skip one
+// that doesn't resolve.
 func quotes(c *corpusData, recs []*record) []Violation {
 	var out []Violation
 	for _, rec := range recs {
@@ -77,6 +80,13 @@ func quotes(c *corpusData, recs []*record) []Violation {
 				out = append(out, violation(qNotFound, rec.path, p+".text", ""))
 			}
 		}
+		for p, t := range rec.r.Terms() {
+			if a := t.DayTypeCite; a != "" {
+				if _, err := c.ix.Resolve(string(a)); err != nil && !errors.Is(err, lookup.ErrRefused) {
+					out = append(out, violation(qNoAnchor, rec.path, p+".day_type_cite", ""))
+				}
+			}
+		}
 	}
 	return out
 }
@@ -100,11 +110,11 @@ func resolveCite(ix *lookup.Index, path, p string, cite []registry.AnchorID) ([]
 	for i, a := range cite {
 		res, err := ix.Resolve(string(a))
 		switch {
-		case errors.Is(err, lookup.ErrNoSource), errors.Is(err, lookup.ErrNoAnchor):
-			vs = append(vs, violation(qNoAnchor, path, p+".cite["+strconv.Itoa(i)+"]", ""))
+		case errors.Is(err, lookup.ErrRefused):
 			ok = false
 			continue
-		case err != nil:
+		case err != nil: // ErrNoSource or ErrNoAnchor, Resolve's only others
+			vs = append(vs, violation(qNoAnchor, path, p+".cite["+strconv.Itoa(i)+"]", ""))
 			ok = false
 			continue
 		}
