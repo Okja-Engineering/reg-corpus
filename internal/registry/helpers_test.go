@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -115,6 +116,49 @@ func schemaProblems(t *testing.T, err error) []registry.Problem {
 		t.Fatalf("error %v (%T), want a *registry.SchemaError", err, err)
 	}
 	return se.Problems
+}
+
+// aName is one person's name for the name rule's rows (round 2, item 1): a
+// row's name, the Go string, and the same written as a YAML double-quoted
+// scalar.
+type aName struct{ name, s, yaml string }
+
+func named(name, s string) aName { return aName{name, s, strconv.Quote(s)} }
+
+// badNames are names the rule refuses that aren't blank: each holds a
+// visible character, so the label rule alone would take it.
+func badNames() []aName {
+	return []aName{
+		named("with a comma", "Person, Test"),
+		named("with a semicolon", "Test; Person"),
+		named("with a tab", "Test\tPerson"),
+		named("with a control", "Test\x07Person"),
+		named("with a line feed", "Test\nPerson"),
+		named("with two spaces", "Test  Person"),
+		named("with a leading space", " Test Person"),
+		named("with a trailing space", "Test Person "),
+		named("with a no-break space", "Test Person"),
+		named("with an underscore", "Test_Person"),
+		named("with a non-ASCII digit", "Test Person ٣"),
+		named("with a typographic apostrophe", "Test O’Person"),
+		named("with a symbol", "Test Person ©"),
+		named("with a default-ignorable letter", "TestㅤPerson"),
+		named("with a zero-width space", "Test​Person"),
+		named("of 81 characters", strings.Repeat("é", 81)),
+	}
+}
+
+// goodNames are names the rule takes.
+func goodNames() []aName {
+	return []aName{
+		named("plain", "Test Person"),
+		named("with . ' and -", "Zoë O'Person-Test Jr."),
+		named("with a combining mark", "José Test"),
+		named("with digits", "Test Person 2"),
+		named("of one letter", "T"),
+		named("of 80 characters", strings.Repeat("é", 80)),
+		named("in another script", "名前 テスト"),
+	}
 }
 
 func showProblems(ps []registry.Problem) string {

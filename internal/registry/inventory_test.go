@@ -52,7 +52,12 @@ func TestInventoryEntry(t *testing.T) {
 // its exact problems.
 func inventoryRows() []failRow {
 	const signed = "9999-99-a-1: {reviewed: {by: Test Person, on: 2026-12-01}}\n"
-	return []failRow{
+	var rows []failRow
+	for _, v := range badNames() {
+		rows = append(rows, failRow{"reviewed by " + v.name, "9999-99-a-1: {reviewed: {by: " + v.yaml + ", on: 2026-12-01}}\n",
+			[]want{{"[0].reviewed.by", "|by", mName}}, v.s})
+	}
+	return append(rows, []failRow{
 		{"unknown entry key", "9999-99-a-1: {bogus_key: 1}\n", []want{{"[0].bogus_key", "|bogus_key", mUnknown}}, "bogus_key"},
 		{"unknown reviewed key", "9999-99-a-1: {reviewed: {by: Test Person, on: 2026-12-01, bogus_key: 1}}\n",
 			[]want{{"[0].reviewed.bogus_key", "|bogus_key", mUnknown}}, "bogus_key"},
@@ -85,7 +90,10 @@ func inventoryRows() []failRow {
 		{"a byte order mark", "\uFEFF" + signed, []want{{"", "@1:1", mBOM}}, ""},
 		{"UTF-16", utf16LE(signed), []want{{"", "@1:1", mNotUTF8}}, ""},
 		{"a raw NEL", "9999-99-a-1: {na: \"alpha\u0085bravo\"}\n", []want{{"", "alpha|\u0085", mBreak}}, ""},
-	}
+		{"na a Hangul filler", "9999-99-a-1: {na: \"\\u3164\"}\n", []want{{"[0].na", "|na", mBlank}}, ""},
+		{"reviewed by a braille pattern blank", "9999-99-a-1: {reviewed: {by: \"\\u2800\", on: 2026-12-01}}\n",
+			[]want{{"[0].reviewed.by", "|by", mBlank}}, ""},
+	}...)
 }
 
 // TestInventoryValidate: an inventory built in Go is held to the schema
@@ -132,6 +140,47 @@ func TestInventoryValidate(t *testing.T) {
 				t.Errorf("problems:%s\nwant:%s", showProblems(got), showProblems(tc.want))
 			}
 		})
+	}
+}
+
+// TestTheNameRule: one rule for a person's name, verification.by and
+// reviewed.by alike, in a file and in Go (round 2, item 1): a good name
+// passes all four ways in; a bad one is refused all four ways, as not a
+// name.
+func TestTheNameRule(t *testing.T) {
+	byRecord := func(by string) *registry.Record {
+		r := valid()
+		r.Verification = &registry.Verification{Level: registry.LevelTextVerified, By: by}
+		return r
+	}
+	byInventory := func(by string) *registry.Inventory {
+		return &registry.Inventory{Entries: []registry.InventoryEntry{{Anchor: a1, Reviewed: &registry.Signoff{By: by, On: "2026-12-01"}}}}
+	}
+	recordSrc := func(n aName) string { return withVerification(with(verified, "by: Test Person", "by: "+n.yaml)) }
+	inventorySrc := func(n aName) string { return "9999-99-a-1: {reviewed: {by: " + n.yaml + ", on: 2026-12-01}}\n" }
+	for _, n := range goodNames() {
+		if _, err := registry.ParseRecord([]byte(recordSrc(n))); err != nil {
+			t.Errorf("verification.by %s: ParseRecord = %v", n.name, err)
+		}
+		if err := registry.Validate(byRecord(n.s)); err != nil {
+			t.Errorf("verification.by %s: Validate = %v", n.name, err)
+		}
+		if _, err := registry.ParseInventory([]byte(inventorySrc(n))); err != nil {
+			t.Errorf("reviewed.by %s: ParseInventory = %v", n.name, err)
+		}
+		if err := byInventory(n.s).Validate(); err != nil {
+			t.Errorf("reviewed.by %s: Validate = %v", n.name, err)
+		}
+	}
+	for _, n := range badNames() {
+		want := []registry.Problem{{Path: "verification.by", Msg: mName}}
+		if got := schemaProblems(t, registry.Validate(byRecord(n.s))); !reflect.DeepEqual(got, want) {
+			t.Errorf("verification.by %s: Validate:%s", n.name, showProblems(got))
+		}
+		want = []registry.Problem{{Path: "[0].reviewed.by", Msg: mName}}
+		if got := schemaProblems(t, byInventory(n.s).Validate()); !reflect.DeepEqual(got, want) {
+			t.Errorf("reviewed.by %s: Validate:%s", n.name, showProblems(got))
+		}
 	}
 }
 

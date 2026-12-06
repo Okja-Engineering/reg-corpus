@@ -58,6 +58,7 @@ const (
 	mBreak      = `a raw NEL, LS or PS line break; write it escaped (\N, \L or \P) in a double-quoted string`
 	mUTF8       = "not valid UTF-8"
 	mNotDL      = "not a simple or compound deadline"
+	mName       = "not a name: letters, marks, digits, . ' or -, one space between words, 1 to 80 in all"
 
 	mKinds      = "not one of obligation, anchor_rule"
 	mStatuses   = "not one of active, superseded, withdrawn"
@@ -400,6 +401,10 @@ func failRows() []failRow {
 	for name, v := range map[string]string{
 		"an empty string": `""`, "a space": `" "`, "a zero-width space": `"\u200b"`, "a soft hyphen": `"\u00ad"`,
 		"NUL": `"\0"`, "ESC": `"\e"`, "a tab and a no-break space": `"\t\u00a0"`,
+		// Default-ignorable runes that are letters or marks, and U+2800, a
+		// symbol that shows no ink, are blank too (round 2, item 5).
+		"a combining grapheme joiner": `"\u034f"`, "a variation selector": `"\ufe0f"`, "a Hangul filler": `"\u3164"`,
+		"a braille pattern blank": `"\u2800"`, "a halfwidth Hangul filler and a space": `"\uffa0 "`,
 	} {
 		rows = append(rows,
 			failRow{"verification.by " + name, withVerification(with(verified, "by: Test Person", "by: "+v)),
@@ -413,6 +418,13 @@ func failRows() []failRow {
 		failRow{"verification.by empty at fetched", withVerification(`verification: {level: fetched, by: ""}`),
 			[]want{{"verification.by", "|by", mBlank}}, ""},
 	)
+
+	// A name (verification.by, as reviewed.by): not blank, and of a name's
+	// form, so verify.log's comma-split line can hold it (round 2, item 1).
+	for _, v := range badNames() {
+		rows = append(rows, failRow{"verification.by " + v.name, withVerification(with(verified, "by: Test Person", "by: "+v.yaml)),
+			[]want{{"verification.by", "|by", mName}}, v.s})
+	}
 
 	// Encoding: UTF-8 with no byte order mark, and no raw NEL, LS or PS,
 	// which the YAML library folds into a line break or a space.

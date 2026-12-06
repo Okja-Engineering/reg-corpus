@@ -5,6 +5,7 @@
 package registry_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -69,7 +70,9 @@ func topKeys(block []string) []string {
 	return out
 }
 
-// nestedKeys is the keys of the lines indented under block's line key:.
+// nestedKeys is the keys of the lines indented under block's line key:, a
+// key commented out ("# day_type_cite:", kept so the block parses) among
+// them.
 func nestedKeys(t *testing.T, block []string, key string) []string {
 	t.Helper()
 	i := slices.IndexFunc(block, func(l string) bool { return strings.HasPrefix(l, key+":") })
@@ -81,11 +84,48 @@ func nestedKeys(t *testing.T, block []string, key string) []string {
 		if !strings.HasPrefix(l, " ") {
 			break
 		}
-		if m := blockKey.FindStringSubmatch(strings.TrimSpace(l)); m != nil {
+		l = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "#"))
+		if m := blockKey.FindStringSubmatch(l); m != nil {
 			out = append(out, m[1])
 		}
 	}
 	return out
+}
+
+// flowLine is the flow mapping's keys on the one line of block that starts,
+// once trimmed, with prefix: its entry's keys, or a list's entries'.
+func flowLine(t *testing.T, block []string, prefix string) []string {
+	t.Helper()
+	var found []string
+	for _, l := range block {
+		if strings.HasPrefix(strings.TrimSpace(l), prefix) {
+			found = append(found, l)
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("the block has %d lines starting %q, want 1", len(found), prefix)
+	}
+	keys := flowKeys(found)[1]
+	if len(keys) == 0 {
+		t.Fatalf("the %q line has no flow mapping of keys", prefix)
+	}
+	return keys
+}
+
+// partAdds is what the block's "part adds" line writes in backticks: the
+// key it adds to a simple deadline, and that key's own keys.
+func partAdds(t *testing.T, block []string) (string, []string) {
+	t.Helper()
+	i := slices.IndexFunc(block, func(l string) bool { return strings.Contains(l, "part adds `") })
+	if i < 0 {
+		t.Fatal(`no "part adds" line in the L1 record block`)
+	}
+	m := backticked.FindStringSubmatch(block[i])
+	key := topKeys([]string{m[1]})
+	if len(key) != 1 {
+		t.Fatalf("the part adds %q, want one key", m[1])
+	}
+	return key[0], flowKeys([]string{m[1]})[1]
 }
 
 // flowKeys is the keys at each depth of the flow mappings in the values of
@@ -114,19 +154,40 @@ func flowKeys(block []string) map[int][]string {
 }
 
 // TestKeysMatchTheSpec: the keys the decoder reads equal, as sets, the
-// keys the spec's blocks show (C5): the L1 record block's top-level keys
-// (the envelope and an obligation's), its verification's, the Anchor
-// rules block's beside the envelope its bullet names, and an inventory
-// entry's and sign-off's. A key added, renamed or dropped on one side
-// shows.
+// keys the spec's blocks show (C5; round 2, item 2), for every object it
+// reads: the L1 record block's top-level keys (the envelope and an
+// obligation's), its verification's, its simple deadline's (the lines under
+// deadline:), its compound's (the commented compound line), a part's (a
+// simple deadline's, and what the "part adds" line adds), action's, and a
+// cited field's (trigger's, and the part's when); the Anchor rules block's
+// beside the envelope its bullet names, its effect's, its substitution's
+// and its conditions' entries'; and an inventory entry's and sign-off's. A
+// key added, renamed or dropped on one side shows.
 func TestKeysMatchTheSpec(t *testing.T) {
 	lines := specLines(t)
 	code := registry.Keys()
+	objects := slices.Sorted(maps.Keys(code))
+	if want := []string{"anchor_rule", "cited", "compound", "entry", "envelope", "labeled", "obligation", "part",
+		"signoff", "substitution", "term", "verification"}; !slices.Equal(objects, want) {
+		t.Errorf("Keys() has objects %q, want %q", objects, want)
+	}
 	l1 := l1Block(t, lines)
 	sameSet(t, "L1 record keys", topKeys(l1), append(slices.Clone(code["envelope"]), code["obligation"]...))
 	sameSet(t, "verification keys", nestedKeys(t, l1, "verification"), code["verification"])
+	term := nestedKeys(t, l1, "deadline")
+	sameSet(t, "simple deadline keys", term, code["term"])
+	sameSet(t, "compound deadline keys", flowLine(t, l1, "#   deadline:"), code["compound"])
+	when, whenKeys := partAdds(t, l1)
+	sameSet(t, "part keys", append(slices.Clone(term), when), code["part"])
+	sameSet(t, "when keys", whenKeys, code["cited"])
+	sameSet(t, "action keys", flowLine(t, l1, "action:"), code["labeled"])
+	sameSet(t, "trigger keys", flowLine(t, l1, "trigger:"), code["cited"])
 
-	rule := topKeys(yamlBlock(t, lines, "**Anchor rules:**"))
+	ruleBlock := yamlBlock(t, lines, "**Anchor rules:**")
+	sameSet(t, "effect keys", flowLine(t, ruleBlock, "effect:"), code["labeled"])
+	sameSet(t, "substitution keys", flowLine(t, ruleBlock, "substitution:"), code["substitution"])
+	sameSet(t, "anchor rule conditions keys", flowLine(t, ruleBlock, "conditions:"), code["cited"])
+	rule := topKeys(ruleBlock)
 	sameSet(t, "anchor rule keys", slices.DeleteFunc(rule, func(k string) bool { return slices.Contains(code["envelope"], k) }),
 		code["anchor_rule"])
 	i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "- An anchor rule also carries the envelope") })

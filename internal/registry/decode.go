@@ -511,9 +511,13 @@ func (d *decoder) citedList(path string, n *yaml.Node) []Cited {
 
 func (d *decoder) labeled(path string, n *yaml.Node) *Labeled {
 	l := &Labeled{}
-	fields := append([]field{{"summary", func(p string, v *yaml.Node) { l.Summary = d.label(p, v) }}}, d.citedFields(&l.Cited)...)
-	d.object(path, n, fields, nil)
+	d.object(path, n, d.labeledFields(l), nil)
 	return l
+}
+
+// labeledFields are action's and effect's: a summary, and a cited field's.
+func (d *decoder) labeledFields(l *Labeled) []field {
+	return append([]field{{"summary", func(p string, v *yaml.Node) { l.Summary = d.label(p, v) }}}, d.citedFields(&l.Cited)...)
 }
 
 // record decodes a record's root mapping. Its kind is read first, since it
@@ -628,14 +632,18 @@ func (d *decoder) anchorRuleFields(a *AnchorRule) []field {
 		{"effect", func(p string, v *yaml.Node) { a.Effect = d.labeled(p, v) }},
 		{"substitution", func(p string, v *yaml.Node) {
 			s := &Substitution{}
-			d.object(p, v, []field{
-				{"from", func(p string, v *yaml.Node) { s.From = enumOf(d, events, p, v) }},
-				{"to", func(p string, v *yaml.Node) { s.To = enumOf(d, events, p, v) }},
-			}, nil)
+			d.object(p, v, d.substitutionFields(s), nil)
 			a.Substitution = s
 		}},
 		{"applies_to", func(p string, v *yaml.Node) { a.AppliesTo = d.ids(p, v) }},
 		{"conditions", func(p string, v *yaml.Node) { a.Conditions = d.citedList(p, v) }},
+	}
+}
+
+func (d *decoder) substitutionFields(s *Substitution) []field {
+	return []field{
+		{"from", func(p string, v *yaml.Node) { s.From = enumOf(d, events, p, v) }},
+		{"to", func(p string, v *yaml.Node) { s.To = enumOf(d, events, p, v) }},
 	}
 }
 
@@ -663,9 +671,13 @@ func (d *decoder) compoundFields(c *Compound) []field {
 
 func (d *decoder) part(path string, n *yaml.Node) Part {
 	var p Part
-	fields := append(d.termFields(&p.Term), field{"when", func(path string, v *yaml.Node) { p.When = d.citedPtr(path, v) }})
-	d.object(path, n, fields, notAKeyOf(d.compoundFields(&Compound{}), msgNest))
+	d.object(path, n, d.partFields(&p), notAKeyOf(d.compoundFields(&Compound{}), msgNest))
 	return p
+}
+
+// partFields are a simple term's, and when.
+func (d *decoder) partFields(p *Part) []field {
+	return append(d.termFields(&p.Term), field{"when", func(path string, v *yaml.Node) { p.When = d.citedPtr(path, v) }})
 }
 
 func (d *decoder) termFields(t *Term) []field {

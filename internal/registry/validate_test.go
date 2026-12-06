@@ -158,6 +158,16 @@ func TestValidateGoBuiltRecords(t *testing.T) {
 		{"a label of a mark, a symbol, a number or punctuation is visible", func(r *registry.Record) {
 			r.Title, oblig(r).DutyHolder, oblig(r).Action.Summary = "\u0301", "€ 5", "."
 		}, nil},
+		// Default-ignorable runes show nothing, though Unicode files some
+		// as marks or letters, and U+2800, a symbol, shows no ink: all blank
+		// (round 2, item 5). Beside a visible rune, one is allowed.
+		{"a title of a combining grapheme joiner", func(r *registry.Record) { r.Title = "͏" }, []registry.Problem{p("title", mBlank)}},
+		{"a duty_holder of a variation selector", func(r *registry.Record) { oblig(r).DutyHolder = "️" },
+			[]registry.Problem{p("duty_holder", mBlank)}},
+		{"a summary of a Hangul filler", func(r *registry.Record) { oblig(r).Action.Summary = "ㅤ" },
+			[]registry.Problem{p("action.summary", mBlank)}},
+		{"a title of a braille pattern blank", func(r *registry.Record) { r.Title = "⠀ ⠀" }, []registry.Problem{p("title", mBlank)}},
+		{"a symbol and its variation selector are visible", func(r *registry.Record) { r.Title = "❤️" }, nil},
 		{"superseded_by with no status: only the status is reported", func(r *registry.Record) {
 			r.Status, r.SupersededBy = registry.Status{}, []registry.ID{"RX-41-TEST-02"}
 		}, []registry.Problem{p("status", mRequired)}},
@@ -197,19 +207,37 @@ func TestValidateNilRecord(t *testing.T) {
 	}
 }
 
-// TestOutsideCanBuildOnlyTheZeroEnum: each enum is a struct of one
-// unexported field, so from outside the package its only constructible
-// value is the zero one, which means absent (F9); the named values are
-// copies of the package's own.
-func TestOutsideCanBuildOnlyTheZeroEnum(t *testing.T) {
-	for _, ty := range []reflect.Type{
+// TestEnumsAreClosed: Go itself keeps each enum to its set outside the
+// package (F9; round 2, item 3). Each is a struct of one unexported field,
+// so another package can write only the zero literal, which means absent,
+// and reflect can't set the field; and no enum type converts to another,
+// nor from a struct of the same shape another package declares, so no
+// conversion makes a value outside its set. What is left to build is the
+// zero value and copies of the package's own values.
+func TestEnumsAreClosed(t *testing.T) {
+	types := []reflect.Type{
 		reflect.TypeFor[registry.Kind](), reflect.TypeFor[registry.Status](), reflect.TypeFor[registry.Modality](),
 		reflect.TypeFor[registry.DayType](), reflect.TypeFor[registry.Event](), reflect.TypeFor[registry.Direction](),
 		reflect.TypeFor[registry.Bound](), reflect.TypeFor[registry.Combine](), reflect.TypeFor[registry.Level](),
 		reflect.TypeFor[registry.Method](),
-	} {
-		if ty.Kind() != reflect.Struct || ty.NumField() != 1 || ty.Field(0).IsExported() {
-			t.Errorf("%v is not a struct of one unexported field", ty)
+	}
+	for i, a := range types {
+		if a.Kind() != reflect.Struct || a.NumField() != 1 || a.Field(0).IsExported() {
+			t.Errorf("%v is not a struct of one unexported field", a)
+			continue
+		}
+		if reflect.New(a).Elem().Field(0).CanSet() {
+			t.Errorf("reflect can set %v's field", a)
+		}
+		f := a.Field(0)
+		look := reflect.StructOf([]reflect.StructField{{Name: f.Name, PkgPath: "example.com/other", Type: f.Type}})
+		if look.ConvertibleTo(a) {
+			t.Errorf("another package's %v converts to %v", look, a)
+		}
+		for j, b := range types {
+			if i != j && a.ConvertibleTo(b) {
+				t.Errorf("%v converts to %v", a, b)
+			}
 		}
 	}
 }

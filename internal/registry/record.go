@@ -74,6 +74,9 @@ type Cited struct {
 	Text string     `json:"text,omitempty"` // "" is absent
 }
 
+// CiteKey is a stub (round 2, red).
+func (c Cited) CiteKey() string { return "" }
+
 // SameAs reports whether c and o quote the same text from the same set of
 // anchors, in whatever order each cite is written: plan step 16's
 // duplicate proposal is two records with the same action cite and text

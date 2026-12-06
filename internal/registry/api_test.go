@@ -74,6 +74,54 @@ func TestTerms(t *testing.T) {
 	}
 }
 
+// TestCiteKey: two cites have the same key exactly when they hold the same
+// set of anchors, whatever the order written, for any strings at all, so
+// step 13 can group cited fields by it (round 2, item 6); SameAs is the
+// key's equality and the text's; and neither reorders a cite.
+func TestCiteKey(t *testing.T) {
+	alphabet := []registry.AnchorID{"", ",", `"`, `","`, "a", "a,b", "b", a1}
+	var cites [][]registry.AnchorID
+	var grow func(c []registry.AnchorID)
+	grow = func(c []registry.AnchorID) {
+		cites = append(cites, c)
+		if len(c) == 3 {
+			return
+		}
+		for _, a := range alphabet {
+			grow(append(slices.Clip(c), a))
+		}
+	}
+	grow(nil)
+	set := func(c []registry.AnchorID) string {
+		s := slices.Clone(c)
+		slices.Sort(s)
+		return fmt.Sprintf("%q", slices.Compact(s))
+	}
+	keys := make([]string, len(cites))
+	for i, c := range cites {
+		keys[i] = registry.Cited{Cite: c}.CiteKey()
+	}
+	for i, a := range cites {
+		for j, b := range cites {
+			if (keys[i] == keys[j]) != (set(a) == set(b)) {
+				t.Fatalf("CiteKey(%q) = %q, CiteKey(%q) = %q", a, keys[i], b, keys[j])
+			}
+			x, y := registry.Cited{Cite: a, Text: "alpha"}, registry.Cited{Cite: b, Text: "alpha"}
+			if x.SameAs(y) != (keys[i] == keys[j]) {
+				t.Fatalf("SameAs(%q, %q) = %v", a, b, x.SameAs(y))
+			}
+			if y.Text = "bravo"; x.SameAs(y) {
+				t.Fatalf("SameAs(%q, %q) with other texts", a, b)
+			}
+		}
+	}
+	c := cited("alpha", a2i, a1)
+	_ = c.CiteKey()
+	if !slices.Equal(c.Cite, []registry.AnchorID{a2i, a1}) {
+		t.Errorf("CiteKey reordered its cite: %q", c.Cite)
+	}
+}
+
 // TestSameAs: two cited fields are the same when they quote the same text
 // from the same set of anchors, in any order written (ADR 0020: a cite's
 // order carries no meaning); step 16's duplicate-proposal check reads this.
@@ -91,6 +139,7 @@ func TestSameAs(t *testing.T) {
 		{"other anchor", cited("alpha bravo", a1), cited("alpha bravo", a2i), false},
 		{"a subset", cited("alpha bravo", a1, a2i), cited("alpha bravo", a1), false},
 		{"same length, a repeat", cited("alpha bravo", a1, a1), cited("alpha bravo", a1, a2i), false},
+		{"a repeat is the same set", cited("alpha bravo", a1, a1), cited("alpha bravo", a1), true},
 	} {
 		if got := tc.a.SameAs(tc.b); got != tc.want {
 			t.Errorf("%s: a.SameAs(b) = %v, want %v", tc.name, got, tc.want)
