@@ -51,10 +51,10 @@ Order (plan, decision-critical path):
 | 18 | walk test, saved to `eval/walk/` | a person starts a fresh session | R10; stage 05 contract |
 | 20 | `regcorpus topics` | agent builds; a person writes `registry/topics.yaml` | R8; C6 `--complete` |
 | 21 | guard check, saved to `eval/guard/` | a person, in a Claude Code session | R11; stage 05 contract |
-| 22 | C1–C5; `eval/levels/{cover,strict}` | agent | R4; spec "Check rules" |
+| 22 | C1–C5; `eval/levels/{cover,strict}` | agent | R4; spec "Check rules"; ADR 0019 step 22 pins and builder bar |
 | 23 | `skill/regcorpus/SKILL.md`; 8-word check | agent drafts; a person reviews | R9 |
 | 24 | `eval/negative/`, `make negative` | agent | spec "Acceptance" R4/R5 |
-| 25 | `make build CORPUS_REF=`/`LOOKUP_ONLY=1`; `eval/render` | agent | spec "Releases and distribution"; stage 05 |
+| 25 | `make build CORPUS_REF=`/`LOOKUP_ONLY=1`; `eval/render` | agent | spec "Releases and distribution"; stage 05; ADR 0019 |
 
 A tool step ends when it is built, `make test` passes and its acceptance command behaves as
 the spec says (e.g. `check --complete` names each gap), not when the requirement is met.
@@ -76,8 +76,8 @@ else: the table above), read its Inputs and Check, and act within "Who may run i
 - L0 text is verbatim. A source defect is fixed only by a reviewed `overrides.yaml`
   entry (location, replacement, reason), never in parser code or stored text.
 - No interpretations of the regulation. Records hold verbatim quotes in cited fields plus
-  the label fields and decomposition the schema asks for; the eval fixture's seeded errors
-  and `must_say` are deliberate. Neither is guidance. No product or compliance guidance here.
+  the label fields and decomposition the schema asks for. Files under `eval/` (fixtures, seed
+  lists, grades) are deliberate test material, not guidance. No product or compliance guidance here.
 - CLI only: no server, API or MCP (decision 6).
 - CI is the C6 gate: `.github/workflows/c6.yml`, `.github/c6.sh`, `.githooks/build-checker.sh`.
   The hook and the R11 guard are seatbelts against shortcuts, not attackers. A PR can edit the gate;

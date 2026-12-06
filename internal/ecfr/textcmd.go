@@ -19,16 +19,18 @@ func TextMain(args []string, stdout, stderr io.Writer) int {
 }
 
 func textMain(root string, args []string, stdout, stderr io.Writer) int {
-	return lookup.TextMain(corpus(root), args, stdout, stderr)
+	return lookup.TextMain(Corpus(root), args, stdout, stderr)
 }
 
-// corpus is the source table as internal/lookup reads it, under root: each
+// Corpus is the source table as internal/lookup reads it, under root: each
 // section by its name and stored form, and the source holding Supplement
 // I's comments on it, if the table has one (commentsOn: supplement-i/41
 // for 1024.41; plan step 8, ADR 0016). A slice of Supplement I is reached
 // only through the section it interprets, since its anchor IDs are under
-// that section's.
-func corpus(root string) lookup.Corpus {
+// that section's. Exported for the eval's seed tool (eval/seed; plan step
+// 10, ADR 0019), which lists operative anchors through it
+// (lookup.Corpus.Operative).
+func Corpus(root string) lookup.Corpus {
 	c := lookup.Corpus{Root: root, Dir: sourcesDir}
 	for _, s := range sources {
 		if s.isSlice() {

@@ -1,0 +1,246 @@
+// The eval's freeze test (plan step 10; ADR 0019, "Freeze and hash"; design
+// §2.5): once the freeze commit writes eval/freeze.sha256, it keeps the
+// frozen files as frozen. Checks, by number (its messages name a check and
+// a path, never key.yaml's content):
+//
+//  1. eval/freeze.sha256 is the manifest of the frozen set, byte for byte:
+//     the four seed files, the three fixture files, eval/judge-v1.md and
+//     every non-test .go file of internal/c1pattern, each line "<sha256>
+//     <path>" (sha256sum's form), sorted by path. A file added to, changed
+//     in or removed from that set fails it, c1pattern's included (the cap).
+//  2. The fixture hash, sha256 of the manifest, equals eval/fixture-hash
+//     and ADR 0019's "Fixture hash" line.
+//  3. eval/fixture-src/ holds exactly its three files, and no other
+//     key.yaml exists under eval/.
+//
+// Checks 4 to 7 (key.yaml against selection.yaml, markers resolving, draw
+// -check, and their retirement once a source moves past drawn_against)
+// arrive with the freeze commit, which this scaffold is built for. Before
+// it, the test skips on the committed tree and checks itself on a scratch
+// one.
+package eval_test
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The frozen set, by slash path from the repo root; c1pattern's files are
+// found at test time.
+var frozen = []string{
+	"eval/fixture-src/applicability.yaml",
+	"eval/fixture-src/key.yaml",
+	"eval/fixture-src/spec.md",
+	"eval/judge-v1.md",
+	"eval/seed/beacon.json",
+	"eval/seed/eligible.yaml",
+	"eval/seed/round.txt",
+	"eval/seed/selection.yaml",
+}
+
+const (
+	manifestPath = "eval/freeze.sha256"
+	hashPath     = "eval/fixture-hash"
+	c1patternDir = "internal/c1pattern"
+)
+
+// adrLine is the one form every reader of the ADR's fixture hash uses.
+var adrLine = regexp.MustCompile("(?m)^- \\*\\*Fixture hash:\\*\\* `([0-9a-f]{64})`$")
+
+// frozenSet is the frozen set under root: the fixed files and c1pattern's
+// non-test .go files, sorted.
+func frozenSet(root string) ([]string, error) {
+	ents, err := os.ReadDir(filepath.Join(root, c1patternDir))
+	if err != nil {
+		return nil, err
+	}
+	set := slices.Clone(frozen)
+	for _, e := range ents {
+		if n := e.Name(); strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
+			set = append(set, path.Join(c1patternDir, n))
+		}
+	}
+	slices.Sort(set)
+	return set, nil
+}
+
+// manifest is the manifest of the frozen set under root, as the freeze
+// commit writes it.
+func manifest(root string) ([]byte, error) {
+	set, err := frozenSet(root)
+	if err != nil {
+		return nil, err
+	}
+	var b bytes.Buffer
+	for _, p := range set {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+		if err != nil {
+			return nil, err
+		}
+		sum := sha256.Sum256(data)
+		fmt.Fprintf(&b, "%s  %s\n", hex.EncodeToString(sum[:]), p)
+	}
+	return b.Bytes(), nil
+}
+
+// checkFrozen is checks 1 to 3 on the tree at root, frozen: each fault,
+// numbered.
+func checkFrozen(root string) []string {
+	var faults []string
+	fault := func(c int, format string, a ...any) {
+		faults = append(faults, fmt.Sprintf("check %d: ", c)+fmt.Sprintf(format, a...))
+	}
+	got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(manifestPath)))
+	if err != nil {
+		fault(1, "%s: %v", manifestPath, err)
+		return faults
+	}
+	want, err := manifest(root)
+	if err != nil {
+		fault(1, "%v", err)
+	} else if !bytes.Equal(got, want) {
+		gl, wl := strings.Split(string(got), "\n"), strings.Split(string(want), "\n")
+		for _, l := range wl {
+			if !slices.Contains(gl, l) {
+				fault(1, "%s: the manifest's line for %s is not the file's", manifestPath, l[min(len(l), 66):])
+			}
+		}
+		for _, l := range gl {
+			if !slices.Contains(wl, l) && len(l) > 66 && !slices.ContainsFunc(wl, func(w string) bool { return strings.HasSuffix(w, "  "+l[66:]) }) {
+				fault(1, "%s lists %s, which is not in the frozen set", manifestPath, l[66:])
+			}
+		}
+	}
+
+	sum := sha256.Sum256(got)
+	h := hex.EncodeToString(sum[:])
+	if b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(hashPath))); err != nil || string(b) != h+"\n" {
+		fault(2, "%s is not the manifest's sha256 and a newline", hashPath)
+	}
+	adrs, _ := filepath.Glob(filepath.Join(root, "docs", "adr", "0019-*.md"))
+	if len(adrs) != 1 {
+		fault(2, "no one ADR 0019 in docs/adr")
+	} else if b, err := os.ReadFile(adrs[0]); err != nil {
+		fault(2, "%v", err)
+	} else if m := adrLine.FindAllSubmatch(b, -1); len(m) != 1 || string(m[0][1]) != h {
+		fault(2, "ADR 0019's Fixture hash line is not the manifest's sha256")
+	}
+
+	ents, err := os.ReadDir(filepath.Join(root, "eval", "fixture-src"))
+	var names []string
+	for _, e := range ents {
+		names = append(names, e.Name())
+	}
+	if err != nil || !slices.Equal(names, []string{"applicability.yaml", "key.yaml", "spec.md"}) {
+		fault(3, "eval/fixture-src holds %v; want exactly applicability.yaml, key.yaml and spec.md", names)
+	}
+	filepath.WalkDir(filepath.Join(root, "eval"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && d.Name() == "key.yaml" && filepath.ToSlash(p) != filepath.ToSlash(filepath.Join(root, "eval", "fixture-src", "key.yaml")) {
+			rel, _ := filepath.Rel(root, p)
+			fault(3, "%s: the only key.yaml under eval/ is eval/fixture-src/key.yaml", filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	return faults
+}
+
+// TestFreeze runs the checks on the committed tree once it is frozen.
+func TestFreeze(t *testing.T) {
+	if _, err := os.Stat(filepath.Join("..", filepath.FromSlash(manifestPath))); err != nil {
+		t.Skipf("not frozen yet: the freeze commit writes %s (ADR 0019)", manifestPath)
+	}
+	for _, f := range checkFrozen("..") {
+		t.Error(f)
+	}
+}
+
+// TestFreezeChecksAScratchTree: on a tree made here, frozen as the freeze
+// commit freezes one, the checks pass; then each kind of drift fails its
+// check: a frozen file edited, a c1pattern file added, a hash line that
+// disagrees, a fourth fixture file and a second key.yaml.
+func TestFreezeChecksAScratchTree(t *testing.T) {
+	frozenTree := func(t *testing.T) string {
+		root := t.TempDir()
+		put := func(p, s string) {
+			full := filepath.Join(root, filepath.FromSlash(p))
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(s), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, p := range frozen {
+			put(p, "content of "+p+"\n")
+		}
+		put(c1patternDir+"/c1pattern.go", "package c1pattern\n")
+		put(c1patternDir+"/c1pattern_test.go", "package c1pattern_test\n")
+		m, err := manifest(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(manifestPath, string(m))
+		sum := sha256.Sum256(m)
+		h := hex.EncodeToString(sum[:])
+		put(hashPath, h+"\n")
+		put("docs/adr/0019-the-eval-freeze.md", "# 0019\n\n- **Fixture hash:** `"+h+"`\n")
+		return root
+	}
+	if f := checkFrozen(frozenTree(t)); f != nil {
+		t.Fatalf("a frozen tree: %v", f)
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(root string) error
+		say  string
+	}{
+		{"a frozen file edited", func(r string) error {
+			return os.WriteFile(filepath.Join(r, "eval", "judge-v1.md"), []byte("edited\n"), 0o644)
+		}, "check 1: eval/freeze.sha256: the manifest's line for eval/judge-v1.md"},
+		{"a c1pattern file added", func(r string) error {
+			return os.WriteFile(filepath.Join(r, "internal", "c1pattern", "more.go"), []byte("package c1pattern\n"), 0o644)
+		}, "internal/c1pattern/more.go"},
+		{"a c1pattern file edited", func(r string) error {
+			return os.WriteFile(filepath.Join(r, "internal", "c1pattern", "c1pattern.go"), []byte("package c1pattern // new\n"), 0o644)
+		}, "internal/c1pattern/c1pattern.go"},
+		{"a test file added is not frozen", func(r string) error {
+			return os.WriteFile(filepath.Join(r, "internal", "c1pattern", "more_test.go"), []byte("package c1pattern\n"), 0o644)
+		}, ""},
+		{"fixture-hash disagrees", func(r string) error {
+			return os.WriteFile(filepath.Join(r, "eval", "fixture-hash"), []byte(strings.Repeat("0", 64)+"\n"), 0o644)
+		}, "check 2: eval/fixture-hash"},
+		{"the ADR line disagrees", func(r string) error {
+			return os.WriteFile(filepath.Join(r, "docs", "adr", "0019-the-eval-freeze.md"), []byte("- **Fixture hash:** `"+strings.Repeat("0", 64)+"`\n"), 0o644)
+		}, "check 2: ADR 0019"},
+		{"a fourth fixture file", func(r string) error {
+			return os.WriteFile(filepath.Join(r, "eval", "fixture-src", ".gitkeep"), nil, 0o644)
+		}, "check 3: eval/fixture-src holds"},
+		{"a second key.yaml", func(r string) error {
+			if err := os.MkdirAll(filepath.Join(r, "eval", "fixture"), 0o755); err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(r, "eval", "fixture", "key.yaml"), nil, 0o644)
+		}, "check 3: eval/fixture/key.yaml"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := frozenTree(t)
+			if err := tc.edit(root); err != nil {
+				t.Fatal(err)
+			}
+			f := checkFrozen(root)
+			if tc.say == "" && f != nil || tc.say != "" && !strings.Contains(strings.Join(f, "\n"), tc.say) {
+				t.Errorf("faults %q; want one saying %q", f, tc.say)
+			}
+		})
+	}
+}

@@ -97,6 +97,22 @@
 //     stored-source checks: a paragraph's 1024.41 and supplement-i/41
 //     builds, a comment's supplement-i/41 build on its check of 1024.41.
 //
+// Built (plan step 10; ADR 0019): Corpus.Operative (operative.go), every
+// operative anchor (anchors.Operative) of an inventoried section and then
+// of its 41() comments, in document order, each the Anchor that
+// Corpus.Anchor resolves for its ID; a cite-only section is refused
+// (ErrCiteOnly). Both read through one loader, load (anchor.go), the one
+// place a stored source is checked (anchors.CheckStored, or CheckStoredOn
+// for a comments source against its section's check), so every
+// stored-file fault Anchor refuses, Operative refuses with the same error.
+// load checks one source a call, so Anchor still reads a comments source
+// only once its paragraph is found. Both end with one check of the
+// verified_on dates of what they loaded, the section's first (bound; ADR
+// 0018), so an unbound date is refused alike and after every other
+// refusal, as ADR 0018 orders it. The eval's seed tool (eval/seed) reads
+// it through internal/ecfr's exported Corpus; inventory --init (plan step
+// 14) will.
+//
 // The source table is internal/ecfr's (sources.go), whose TextMain passes
 // it in as a Corpus (the chief of staff's F7). This package never imports
 // internal/ecfr, so nothing it imports is net/http: it reads the working

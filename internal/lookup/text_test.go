@@ -388,9 +388,11 @@ func forgeries() []refusal {
 	)
 }
 
-// TestTextRefuses: each refusal exits with its code (F4, F5; round 1, §1,
-// §2, §5), prints nothing to stdout, and says why on stderr.
-func TestTextRefuses(t *testing.T) {
+// refusals is every row TestTextRefuses runs: usage, IDs that name no
+// source or no anchor, and each stored-file fault (a row with a root),
+// forgeries() among them. Operative's parity test runs the stored-file
+// faults too (operative_test.go).
+func refusals(t *testing.T) []refusal {
 	setMeta := func(edit func(m *meta.Meta)) func(t *testing.T) string {
 		return func(t *testing.T) string {
 			root := stored(t)
@@ -547,7 +549,13 @@ func TestTextRefuses(t *testing.T) {
 		{name: "an unreadable tree.json", args: []string{"1024-41-a"}, code: 2, root: unreadable(treePath), say: []string{"tree.json"}},
 		{name: "an unreadable raw XML", args: []string{"1024-41-a"}, code: 2, root: unreadable(""), say: []string{".xml"}},
 	}
-	for _, tc := range append(rows, forgeries()...) {
+	return append(rows, forgeries()...)
+}
+
+// TestTextRefuses: each refusal exits with its code (F4, F5; round 1, §1,
+// §2, §5), prints nothing to stdout, and says why on stderr.
+func TestTextRefuses(t *testing.T) {
+	for _, tc := range refusals(t) {
 		t.Run(tc.name, func(t *testing.T) {
 			var root string
 			if tc.root != nil {
