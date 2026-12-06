@@ -17,8 +17,10 @@
 //   - CitedFields, Terms and Anchors are the one meaning of "cited field",
 //     "simple term" and "anchors a record cites" every later step shares,
 //     and Validate checks each cite, quote and term through the first two.
-//     Cited.SameAs is when two cited fields are the same (step 16's
-//     duplicate proposal). Record's JSON form is derived from the types and
+//     Cited.CiteKey is a cite as a set, the same exactly when two cites
+//     hold the same anchors (step 13 groups by it), and Cited.SameAs is
+//     when two cited fields are the same (step 16's duplicate proposal).
+//     Record's JSON form is derived from the types and
 //     reads back through YAML as the same record, an empty, non-nil list or
 //     map reading back nil.
 //   - Enums (Kind, Status, Modality, DayType, Event, Direction, Bound,

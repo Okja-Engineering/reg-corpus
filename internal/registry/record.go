@@ -4,6 +4,7 @@ import (
 	"iter"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/okja-engineering/reg-corpus/internal/meta"
 )
@@ -68,28 +69,34 @@ type Substitution struct {
 // Multi-anchor cite). Either may be absent, which is C6 quotes' to report.
 // The cite's anchors are each given once; the order written carries no
 // meaning, since the spec joins them in document order (ADR 0020), so two
-// cites are equal when they hold the same anchors (SameAs).
+// cites are equal when they hold the same set of anchors (CiteKey).
 type Cited struct {
 	Cite []AnchorID `json:"cite,omitempty"` // nil is absent
 	Text string     `json:"text,omitempty"` // "" is absent
 }
 
-// CiteKey is a stub (round 2, red).
-func (c Cited) CiteKey() string { return "" }
+// CiteKey is c's cite as a set: its anchors sorted, each once, each quoted
+// as Go quotes a string, joined by commas. Two cites have the same key
+// exactly when they hold the same anchors, whatever the order written and
+// whatever the strings, so step 13 can group cited fields by it (round 2).
+// An absent cite's key is "". c's cite is not reordered.
+func (c Cited) CiteKey() string {
+	a := slices.Clone(c.Cite)
+	slices.Sort(a)
+	var b strings.Builder
+	for i, x := range slices.Compact(a) {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(strconv.Quote(string(x)))
+	}
+	return b.String()
+}
 
 // SameAs reports whether c and o quote the same text from the same set of
-// anchors, in whatever order each cite is written: plan step 16's
-// duplicate proposal is two records with the same action cite and text
-// (R2a).
-func (c Cited) SameAs(o Cited) bool {
-	if c.Text != o.Text || len(c.Cite) != len(o.Cite) {
-		return false
-	}
-	a, b := slices.Clone(c.Cite), slices.Clone(o.Cite)
-	slices.Sort(a)
-	slices.Sort(b)
-	return slices.Equal(a, b)
-}
+// anchors (CiteKey): plan step 16's duplicate proposal is two records with
+// the same action cite and text (R2a).
+func (c Cited) SameAs(o Cited) bool { return c.Text == o.Text && c.CiteKey() == o.CiteKey() }
 
 // Labeled is a cited field with a summary label: action and effect.
 type Labeled struct {

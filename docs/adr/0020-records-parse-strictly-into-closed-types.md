@@ -225,7 +225,9 @@ Each fork and choice with its options, the recommended or taken one first.
   an inventory of `{}` is valid and empty.
 - **R4, `day_type_cite`** appears only on a `calendar` deadline.
 - **R5, cite order.** A cite's written order carries no meaning: registry keeps it and
-  refuses repeats, and two cites are equal as sets (`Cited.SameAs`).
+  refuses repeats, and two cites are equal as sets: `Cited.CiteKey` is the cite as a
+  set, the same for two cites exactly when they hold the same anchors, and
+  `Cited.SameAs` is the key's equality and the text's (round 2).
 - **R1** (`verification.disagreed`) is replaced by item 7.
 
 ### The implementer's choices (agent)
@@ -344,7 +346,8 @@ Every edit below keeps the lines the spec-sync test reads in the form it parses:
   main's checker needs `go.yaml.in/yaml/v3` in the module cache or the network; a person
   runs `go mod download` once after step 13 merges. Until then the checker's build
   doesn't import it.
-- Step 16's duplicate-proposal check reads `Cited.SameAs`; step 19's `verify` writes the
+- Step 13 groups cited fields by `Cited.CiteKey`, and step 16's duplicate-proposal check
+  reads `Cited.SameAs`; step 19's `verify` writes the
   verdict on each blind re-derivation's `verify.log` line, accepted or rejected; no schema
   change is needed for either.
 - The schema's messages and paths repeat no value from a file; what `check --staging`
