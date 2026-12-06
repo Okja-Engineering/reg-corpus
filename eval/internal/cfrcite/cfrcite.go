@@ -20,7 +20,8 @@
 // 0019, "Fixture source"); grading's normalization formats them. Neither
 // reads the corpus: whether an ID names a stored anchor is the caller's to
 // check (lookup.Corpus.Operative). The eval's graders read this package,
-// so it is in their frozen closure (ADR 0019, "The frozen grader").
+// so they run it from a git archive of a pinned commit (ADR 0019
+// Decision 8, "Pinned code").
 package cfrcite
 
 import (
