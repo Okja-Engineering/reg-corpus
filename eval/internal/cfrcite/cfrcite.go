@@ -44,8 +44,10 @@ const interp = "interp"
 var (
 	label  = regexp.MustCompile(`^(?:[a-z]+|[1-9][0-9]*|[A-Z]+)$`)
 	number = regexp.MustCompile(`^[1-9][0-9]*$`)
-	roman  = regexp.MustCompile(`^[ivxl]+$`)
-	word   = regexp.MustCompile(`^[a-z]+$`)
+	// roman is a sub-item's numeral: a valid lowercase roman numeral, i
+	// to xxxix.
+	roman = regexp.MustCompile(`^(?:x{1,3}(?:ix|iv|v?i{0,3})|ix|iv|v?i{1,3}|v)$`)
+	word  = regexp.MustCompile(`^[a-z]+$`)
 
 	reg41     = regexp.MustCompile(`^12 CFR 1024\.41((?:\([A-Za-z0-9]+\))+)$`)
 	comment41 = regexp.MustCompile(`^comment 41((?:\([A-Za-z0-9]+\))*)-([0-9]+)(?:\.([a-z]+))?$`)
@@ -78,7 +80,8 @@ func labels(id string, ls []string) (string, error) {
 // a section's own ID, an empty segment, a segment that is no label, an
 // "interp" segment outside 1024.41, a comment without a number, or with a
 // number starting 0, or with more than a number and a roman numeral after
-// it, and a 1024.31 ID with no term.
+// it, a sub-item whose numeral is no lowercase roman numeral from i to
+// xxxix, and a 1024.31 ID with no term.
 func Format(id string) (string, error) {
 	var sec string
 	switch {

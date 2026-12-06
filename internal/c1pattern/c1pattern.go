@@ -8,12 +8,16 @@
 // its regexes change only with that ADR.
 //
 // Matching is case-insensitive, on the text as given, with Go's RE2
-// (\b is an ASCII word boundary). The patterns:
+// (\b is an ASCII word boundary, and \s ASCII white space: space, tab,
+// newline, form feed and carriage return). Between two words every pattern
+// takes \s+, so a line break inside a paragraph is a space to it; a
+// hyphenated form takes ASCII "-" only, and a no-break space, a Unicode
+// hyphen or a dash is neither (a known limit). The patterns:
 //   - P1, a day count: digits or a number word (one to ninety, optionally
 //     hyphenated with one to nine, or hundred), then an optional hyphen or
-//     space, an optional "business " or "calendar ", and "day" or "days":
-//     "5 days", "five days", "30-day", "seven-day", "forty-five days",
-//     "5 business days".
+//     white space, an optional "business" or "calendar", and "day" or
+//     "days": "5 days", "five days", "30-day", "seven-day", "forty-five
+//     days", "5 business days".
 //   - P2, an ordinal day: "45th day", "120th day", "first business day".
 //   - P3 "business day(s)", P4 "calendar day(s)", P5 "before a
 //     foreclosure sale".
@@ -43,11 +47,11 @@ type Pattern struct {
 }
 
 var patterns = compile([]Pattern{
-	{Name: "P1", Expr: `\b(?:\d+|` + numberWord + `)(?:-| )?(?:business |calendar )?days?\b`},
-	{Name: "P2", Expr: `\b(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:-| )(?:business |calendar )?day\b`},
-	{Name: "P3", Expr: `\bbusiness days?\b`},
-	{Name: "P4", Expr: `\bcalendar days?\b`},
-	{Name: "P5", Expr: `\bbefore a foreclosure sale\b`},
+	{Name: "P1", Expr: `\b(?:\d+|` + numberWord + `)(?:-|\s+)?(?:business\s+|calendar\s+)?days?\b`},
+	{Name: "P2", Expr: `\b(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:-|\s+)(?:business\s+|calendar\s+)?day\b`},
+	{Name: "P3", Expr: `\bbusiness\s+days?\b`},
+	{Name: "P4", Expr: `\bcalendar\s+days?\b`},
+	{Name: "P5", Expr: `\bbefore\s+a\s+foreclosure\s+sale\b`},
 	{Name: "P6", Expr: `\b\d+\s*C\.?F\.?R\.?\b`},
 	{Name: "P6", Expr: `§`},
 	{Name: "P6", Expr: `\b1024\.\d+\b`},

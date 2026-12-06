@@ -9,6 +9,7 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/anchors"
 	"github.com/okja-engineering/reg-corpus/internal/c1pattern"
 	"github.com/okja-engineering/reg-corpus/internal/lookup"
+	"github.com/okja-engineering/reg-corpus/internal/meta"
 )
 
 // section is the one section the eval draws from and its fixture scopes:
@@ -107,16 +108,28 @@ func cite(id string) string {
 
 // sources is each of the four stored sources' name and sha256_text, in the
 // source table's order, a section's comments after it: what a draw is
-// drawn against (ADR 0019, "drawn_against"). Each is read through
-// anchors.CheckStored, so a source that refuses is an error.
+// drawn against (ADR 0019, "drawn_against"). A source the anchors were
+// read from gives the sha256_text of the meta.yaml that read checked (each
+// anchor's Meta), so the record is what the draw drew from, never a second
+// read of it (the chief of staff's Round 13). A cite-only source, which
+// Operative never reads, is read once here, through anchors.CheckStored,
+// so a source that refuses is an error.
 func (k *corpus) sources() ([]source, error) {
+	read := map[string]meta.SHA256{} // by meta.yaml path
+	for _, a := range k.anchors {
+		read[a.MetaPath] = a.Meta.SHA256Text
+	}
 	var out []source
 	add := func(s lookup.Source) error {
-		_, m, err := anchors.CheckStored(k.src.Root, s.Stored, "the eval's draw records only what it derives again")
-		if err != nil {
-			return err
+		sum, ok := read[s.Stored.MetaPath()]
+		if !ok {
+			_, m, err := anchors.CheckStored(k.src.Root, s.Stored, "the eval's draw records only what it derives again")
+			if err != nil {
+				return err
+			}
+			sum = m.SHA256Text
 		}
-		out = append(out, source{Name: s.Name, SHA256Text: string(m.SHA256Text)})
+		out = append(out, source{Name: s.Name, SHA256Text: string(sum)})
 		return nil
 	}
 	for _, s := range k.src.Sources {

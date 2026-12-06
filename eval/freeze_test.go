@@ -10,14 +10,15 @@
 //     in or removed from that set fails it, c1pattern's included (the cap).
 //  2. The fixture hash, sha256 of the manifest, equals eval/fixture-hash
 //     and ADR 0019's "Fixture hash" line.
-//  3. eval/fixture-src/ holds exactly its three files, and no other
-//     key.yaml exists under eval/.
+//  3. eval/fixture-src/ holds exactly its three files, and no other file
+//     under eval/ has a base name that, lowercased, starts with "key.".
 //
 // Checks 4 to 7 (key.yaml against selection.yaml, markers resolving, draw
 // -check, and their retirement once a source moves past drawn_against)
-// arrive with the freeze commit, which this scaffold is built for. Before
-// it, the test skips on the committed tree and checks itself on a scratch
-// one.
+// arrive with the freeze commit, which this scaffold is built for. Until
+// any of what the freeze commit writes exists, the test skips on the
+// committed tree and checks itself on a scratch one; after, a missing
+// manifest fails check 1.
 package eval_test
 
 import (
@@ -109,6 +110,9 @@ func checkFrozen(root string) []string {
 	if err != nil {
 		fault(1, "%v", err)
 	} else if !bytes.Equal(got, want) {
+		// Any difference is drift, so one manifest certifies one set of
+		// bytes; the lines below say where, when a line says it.
+		fault(1, "%s is not the frozen set's manifest, byte for byte", manifestPath)
 		gl, wl := strings.Split(string(got), "\n"), strings.Split(string(want), "\n")
 		for _, l := range wl {
 			if !slices.Contains(gl, l) {
@@ -145,9 +149,9 @@ func checkFrozen(root string) []string {
 		fault(3, "eval/fixture-src holds %v; want exactly applicability.yaml, key.yaml and spec.md", names)
 	}
 	filepath.WalkDir(filepath.Join(root, "eval"), func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && d.Name() == "key.yaml" && filepath.ToSlash(p) != filepath.ToSlash(filepath.Join(root, "eval", "fixture-src", "key.yaml")) {
-			rel, _ := filepath.Rel(root, p)
-			fault(3, "%s: the only key.yaml under eval/ is eval/fixture-src/key.yaml", filepath.ToSlash(rel))
+		rel, _ := filepath.Rel(root, p)
+		if err == nil && !d.IsDir() && strings.HasPrefix(strings.ToLower(d.Name()), "key.") && filepath.ToSlash(rel) != "eval/fixture-src/key.yaml" {
+			fault(3, "%s: the only key file under eval/ is eval/fixture-src/key.yaml", filepath.ToSlash(rel))
 		}
 		return nil
 	})
@@ -155,9 +159,23 @@ func checkFrozen(root string) []string {
 }
 
 // freezeCheck is the freeze test on the tree at root: whether it is
-// frozen, and if so checks 1 to 3's faults.
+// frozen, and if so checks 1 to 3's faults. It is frozen once any of what
+// the freeze commit writes exists (the chief of staff's Round 13, F2): the
+// manifest, eval/fixture-hash, or ADR 0019's "Fixture hash" line holding a
+// hash. So a manifest deleted after the freeze fails check 1, not skips.
 func freezeCheck(root string) (frozen bool, faults []string) {
-	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(manifestPath))); err != nil {
+	for _, p := range []string{manifestPath, hashPath} {
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(p))); err == nil {
+			frozen = true
+		}
+	}
+	adrs, _ := filepath.Glob(filepath.Join(root, "docs", "adr", "0019-*.md"))
+	for _, a := range adrs {
+		if b, err := os.ReadFile(a); err == nil && adrLine.Match(b) {
+			frozen = true
+		}
+	}
+	if !frozen {
 		return false, nil
 	}
 	return true, checkFrozen(root)
