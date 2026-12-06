@@ -1,0 +1,120 @@
+- id: S01
+  type: too_narrow_scope
+  anchor: 1024-41-c-1-i
+  check_detectable: false
+  location:
+    file: spec.md
+    section: "Reviewing a complete application"
+    lines: [53, 53]
+    quote: "Underwriting evaluates the borrower only for the investor's loan modification waterfall"
+    cfr: "12 CFR 1024.41(c)(1)(i)"
+  basis: "(i) Evaluate the borrower for all loss mitigation options available to the borrower; and"
+  must_say: "The servicer must evaluate the borrower for all loss mitigation options available to the borrower, including the investor's forbearance and repayment plans, not only its loan modifications."
+- id: S02
+  type: missing_trigger
+  anchor: 1024-41-c-4-ii-B
+  check_detectable: C5
+  location:
+    file: spec.md
+    section: "Documents from third parties"
+    lines: [127, 127]
+    quote: "A file waiting on third-party items stays in pending status with no letter to the borrower, and the third-party delay letter is produced only as an attachment to such a denial."
+    cfr: "12 CFR 1024.41(c)(4)(ii)(B)"
+  basis: "(B) If a servicer is unable to make a determination within the 30-day period identified in paragraph (c)(1) of this section as to which loss mitigation options, if any, it will offer to the borrower because the servicer lacks required documents or information from a party other than the borrower or the servicer, the servicer must, within such 30-day period or promptly thereafter, provide the borrower a written notice, informing the borrower:"
+  must_say: "When the servicer cannot make a determination within the 30-day period because it lacks documents or information from a party other than the borrower or the servicer, it must send the borrower a written notice within that period or promptly after it, saying what is missing, that it was requested, and that the review will finish once it arrives; that notice is due on that inability, not only with a denial."
+- id: S03
+  type: missing_interim_protection
+  anchor: 1024-41-c-4-ii-C
+  check_detectable: false
+  location:
+    file: spec.md
+    section: "Documents from third parties"
+    lines: [129, 129]
+    quote: "While third-party items are outstanding, Underwriting may send a decision letter on the options it can already decide"
+    cfr: "12 CFR 1024.41(c)(4)(ii)(C)"
+  basis: "(C) If a servicer must provide a notice required by paragraph (c)(4)(ii)(B) of this section, the servicer must not provide the borrower a written notice pursuant to paragraph (c)(1)(ii) of this section until the servicer receives the required documents or information referenced in paragraph (c)(4)(ii)(B)(2) of this section, except as provided in paragraph (c)(4)(ii)(A)(2) of this section. Upon receiving such required documents or information, the servicer must promptly provide the borrower with the written notice pursuant to paragraph (c)(1)(ii) of this section."
+  must_say: "While the third-party documents or information are outstanding, the servicer must not send the decision notice until it receives them, except when it denies the application under the significant-delay rule; it may not send a partial decision letter in the meantime."
+- id: S04
+  type: wrong_date_anchor
+  anchor: 1024-41-e-2-iii
+  check_detectable: C1
+  location:
+    file: spec.md
+    section: "Offers and acceptance"
+    lines: [153, 153]
+    quote: "If the borrower appeals a modification denial, the deadline to accept an offer in the decision letter moves to 14 days after the appeal is received."
+    cfr: "12 CFR 1024.41(e)(2)(iii)"
+  basis: "(iii) Interaction with appeal process. If a borrower makes an appeal pursuant to paragraph (h) of this section, the borrower's deadline for accepting a loss mitigation option offered pursuant to paragraph (c)(1)(ii) of this section shall be extended until 14 days after the servicer provides the notice required pursuant to paragraph (h)(4) of this section."
+  must_say: "On an appeal, the deadline to accept the offer is extended until 14 days after the servicer provides the appeal determination notice, not 14 days after the appeal is received."
+- id: S05
+  type: missing_exception
+  anchor: 1024-41-f-1-ii
+  check_detectable: false
+  location:
+    file: spec.md
+    section: "Foreclosure holds"
+    lines: [159, 159]
+    quote: "wait out the same 120-day delinquency hold as every other loan before referral"
+    cfr: "12 CFR 1024.41(f)(1)(ii)"
+  basis: "(ii) The foreclosure is based on a borrower's violation of a due-on-sale clause; or"
+  must_say: "A foreclosure based on a borrower's violation of a due-on-sale clause is an exception to the pre-foreclosure review period: the first notice or filing need not wait until the loan is more than 120 days delinquent."
+- id: S06
+  type: missing_exception
+  anchor: 1024-41-f-1-iii
+  check_detectable: C5
+  location:
+    file: spec.md
+    section: "Foreclosure holds"
+    lines: [157, 157]
+    quote: "The hold applies to every first filing, including where Northfield joins a foreclosure action brought by another lienholder on the same property."
+    cfr: "12 CFR 1024.41(f)(1)(iii)"
+  basis: "(iii) The servicer is joining the foreclosure action of a superior or subordinate lienholder."
+  must_say: "When the servicer is joining the foreclosure action of a superior or subordinate lienholder, the pre-foreclosure review period does not apply: the first notice or filing need not wait until the loan is more than 120 days delinquent."
+- id: S07
+  type: wrong_date_anchor
+  anchor: 1024-41-k-4-i
+  check_detectable: false
+  location:
+    file: spec.md
+    section: "Appeals at transfer"
+    lines: [239, 239]
+    quote: "within 30 days of the date the prior servicer received the appeal"
+    cfr: "12 CFR 1024.41(k)(4)(i)"
+  basis: "(i) Determining appeal. If a transferee servicer is required under this paragraph (k)(4) to make a determination on an appeal, the transferee servicer must complete the determination and provide the notice required by paragraph (h)(4) of this section within 30 days of the transfer date or 30 days of the date the borrower made the appeal, whichever is later."
+  must_say: "The transferee must decide the inherited appeal and send the determination notice within 30 days of the transfer date or 30 days of the date the borrower made the appeal, whichever is later, not within 30 days of the prior servicer's receipt of the appeal."
+- id: S08
+  type: too_narrow_scope
+  anchor: 1024-41-k-4-ii
+  check_detectable: C5
+  location:
+    file: spec.md
+    section: "Appeals at transfer"
+    lines: [237, 237]
+    quote: "reviewed only for the loan modification options the prior servicer denied"
+    cfr: "12 CFR 1024.41(k)(4)(ii)"
+  basis: "(ii) Servicer unable to determine appeal. A transferee servicer that is required to treat a borrower's appeal as a pending complete loss mitigation application under this paragraph (k)(4) must comply with the requirements of this section for such application, including evaluating the borrower for all loss mitigation options available to the borrower from the transferee servicer. For purposes of paragraph (c) or (k)(3) of this section, as applicable, such a pending complete loss mitigation application shall be considered complete as of the date the appeal was received by the transferor servicer or the transferee servicer, whichever occurs first. For purposes of paragraphs (e) through (h) of this section, the transferee servicer must treat such a pending complete loss mitigation application as facially complete under paragraph (c)(2)(iv) as of the date it was first facially complete or complete, as applicable, with respect to the transferor servicer."
+  must_say: "A transferee that cannot decide an inherited appeal must evaluate the borrower for all loss mitigation options available to the borrower from the transferee, not only the modification options the prior servicer denied."
+- id: S09
+  type: missing_interim_protection
+  anchor: 1024-41-k-5
+  check_detectable: C5
+  location:
+    file: spec.md
+    section: "Offers open at transfer"
+    lines: [245, 247]
+    quote: ""
+    cfr: "12 CFR 1024.41(k)(5)"
+  basis: "(5) Pending loss mitigation offers. A transfer does not affect a borrower's ability to accept or reject a loss mitigation option offered under paragraph (c) or (h) of this section. If a transferee servicer acquires the servicing of a mortgage loan for which the borrower's time period under paragraph (e) or (h) of this section for accepting or rejecting a loss mitigation option offered by the transferor servicer has not expired as of the transfer date, the transferee servicer must allow the borrower to accept or reject the offer during the unexpired balance of the applicable time period."
+  must_say: "A servicing transfer does not affect the borrower's ability to accept or reject an offer the prior servicer made: if the time to accept or reject it has not expired by the transfer date, the transferee must let the borrower accept or reject it during the unexpired balance of that period."
+- id: S10
+  type: missing_trigger
+  anchor: 1024-41-b-2-i-B-interp-1
+  check_detectable: false
+  location:
+    file: spec.md
+    section: "Acknowledging an application"
+    lines: [37, 37]
+    quote: "Underwriting goes back to the borrower for more documents during review only when the borrower reports a change in circumstances"
+    cfr: "comment 41(b)(2)(i)(B)-1"
+  basis: "1. Later discovery of additional information required to evaluate application. Even if a servicer has informed a borrower that an application is complete (or notified the borrower of specific information necessary to complete an incomplete application), if the servicer determines, in the course of evaluating the loss mitigation application submitted by the borrower, that additional information or a corrected version of a previously submitted document is required, the servicer must promptly request the additional information or corrected document from the borrower pursuant to the reasonable diligence obligation in § 1024.41(b)(1). See § 1024.41(c)(2)(iv) addressing facially complete applications."
+  must_say: "Even after telling the borrower the application is complete, if the servicer finds while evaluating it that additional information or a corrected version of a submitted document is needed, it must promptly request it from the borrower; that request does not wait on the borrower reporting a change in circumstances."
