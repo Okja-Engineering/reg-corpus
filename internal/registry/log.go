@@ -103,8 +103,10 @@ var setSizeForm = regexp.MustCompile(`^[1-9][0-9]*$`)
 //
 // A line that isn't of the grammar (a blank line mid-file, a CR, a control
 // character, a field of the wrong form, a name the name rule refuses) is
-// P01. The first blind_sample line decides the sample: malformed, it is
-// P08, no sample is taken, and the rules that need one (P03 to P07, P09)
+// P01, unless its first field is blind_sample. The sample line is the first
+// line whose first field is blind_sample, whatever else it holds, so a
+// later one is never promoted in its place: malformed (a control character
+// included), it is P08, no sample is taken, and the rules that need one (P03 to P07, P09)
 // are skipped; a later sample line is always P02. With no sample line,
 // every blind_rederive line is P03; with one, a blind_rederive line before
 // it is P03, and after it, one for an ID it doesn't list P04. The sample
@@ -125,17 +127,14 @@ func ParseLog(data []byte) (*Log, error) {
 		for j := range fields {
 			fields[j] = strings.Trim(fields[j], " ")
 		}
-		if strings.ContainsFunc(text, isControl) {
-			add(n, msgLogLine)
-			continue
-		}
+		control := strings.ContainsFunc(text, isControl)
 		if fields[0] == "blind_sample" {
 			if log.State != SampleNone {
 				add(n, msgSecondSamp)
 				continue
 			}
 			s, ok := parseSample(fields)
-			if !ok {
+			if !ok || control {
 				log.State = SampleMalformed
 				add(n, msgSampleLine)
 				continue
@@ -145,7 +144,7 @@ func ParseLog(data []byte) (*Log, error) {
 			continue
 		}
 		l, ok := parseLogLine(fields)
-		if !ok {
+		if !ok || control {
 			add(n, msgLogLine)
 			continue
 		}
