@@ -11,8 +11,11 @@ import (
 // Msg names what is expected and never repeats a value from the file (a
 // quote, label, enum word, ID or date): a staged record may be in the blind
 // sample, whose fields no person may see before re-deriving them (stage
-// 03). An unknown key is named by its path's last segment, the one place
-// the file's text reaches a problem.
+// 03). Nor does Path: it names schema keys and indexes, and a key the
+// schema doesn't have by its name only when that is lowercase letters and
+// underscores, 40 at most, else as "<key N>", its 1-based place in its
+// mapping (ADR 0020). So no file text but a schema-shaped key name, and no
+// control character, reaches a printed problem.
 type Problem struct {
 	Path   string // e.g. "deadline.parts[1].when.cite[0]"; "" for the document itself
 	Line   int    // 1-based; 0 when unknown

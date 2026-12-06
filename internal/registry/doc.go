@@ -50,6 +50,8 @@
 // line, column and path. A YAML syntax error is one problem, "not valid
 // YAML", at the line the library names, if any. No message repeats a value
 // from the file, since check --staging runs on proposals a person may not
-// yet see (stages 02 and 03); a path names schema keys and indexes, and an
-// unknown key's own name is the one piece of file text it can hold.
+// yet see (stages 02 and 03). A path names schema keys and indexes; a key
+// the schema doesn't have is named only when it is lowercase letters and
+// underscores, 40 at most, and otherwise as "<key N>", its place in its
+// mapping, so no path carries a quote or a control character.
 package registry

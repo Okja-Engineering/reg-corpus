@@ -233,8 +233,21 @@ func (d *decoder) pairs(path string, n *yaml.Node, keyPath func(i int, k *yaml.N
 	}
 }
 
+// keyName is the form of a key a path may name: every schema key has it.
+var keyName = regexp.MustCompile(`^[a-z_]{1,40}$`)
+
+// byName names an object's i'th key k by its text when that has a schema
+// key's form, and otherwise as "<key N>", its 1-based place in the mapping,
+// whatever is wrong with it: a key a file invents may be a quote, any
+// length, or hold control characters, and a path must carry none of them
+// (ADR 0020).
 func byName(path string) func(int, *yaml.Node) string {
-	return func(_ int, k *yaml.Node) string { return child(path, k.Value) }
+	return func(i int, k *yaml.Node) string {
+		if k.Kind == yaml.ScalarNode && keyName.MatchString(k.Value) {
+			return child(path, k.Value)
+		}
+		return child(path, "<key "+strconv.Itoa(i+1)+">")
+	}
 }
 
 func byIndex(path string) func(int, *yaml.Node) string {

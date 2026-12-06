@@ -509,8 +509,13 @@ func printable(s string) bool {
 // problem's path holds anything but schema names, indexes and "<key N>",
 // and neither path nor message holds a control character (A2).
 func TestPathsAreSchemaShaped(t *testing.T) {
-	check := func(name string, ps []registry.Problem) {
-		for _, p := range ps {
+	check := func(name string, err error) {
+		se, ok := err.(*registry.SchemaError)
+		if !ok {
+			t.Errorf("%s: error %v, want a *registry.SchemaError", name, err)
+			return
+		}
+		for _, p := range se.Problems {
 			if !schemaPath.MatchString(p.Path) {
 				t.Errorf("%s: path %q is not schema-shaped", name, p.Path)
 			}
@@ -521,11 +526,11 @@ func TestPathsAreSchemaShaped(t *testing.T) {
 	}
 	for _, row := range failRows() {
 		_, err := registry.ParseRecord([]byte(row.src))
-		check(row.name, schemaProblems(t, err))
+		check(row.name, err)
 	}
 	for _, row := range inventoryRows() {
 		_, err := registry.ParseInventory([]byte(row.src))
-		check(row.name, schemaProblems(t, err))
+		check(row.name, err)
 	}
 }
 
