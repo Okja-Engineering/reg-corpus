@@ -35,7 +35,6 @@ const (
 	msgProhib     = "only on a prohibition"
 	msgSameEvent  = "the same event as from"
 	msgFetched    = "not at level fetched"
-	msgBlindOnly  = "only with method blind_rederive"
 	msgCalendar   = "only on a calendar deadline"
 	msgWhenOnly   = "only in a by_condition part"
 	msgParts      = "two or more parts"
@@ -168,14 +167,12 @@ func (c *checker) verification(v Verification) {
 			present bool
 		}{
 			{"by", v.By != ""}, {"on", v.On != ""}, {"method", v.Method != (Method{})},
-			{"source_hashes", len(v.SourceHashes) > 0}, {"disagreed", v.Disagreed != nil},
+			{"source_hashes", len(v.SourceHashes) > 0},
 		} {
 			if f.present {
 				c.add(p+"."+f.key, msgFetched)
 			}
 		}
-	} else if v.Disagreed != nil && v.Method != methodBlindRederive {
-		c.add(p+".disagreed", msgBlindOnly)
 	}
 }
 

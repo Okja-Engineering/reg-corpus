@@ -53,7 +53,6 @@ const (
 	mProhib     = "only on a prohibition"
 	mSameEvent  = "the same event as from"
 	mFetched    = "not at level fetched"
-	mBlindOnly  = "only with method blind_rederive"
 	mNotUTF8    = "not UTF-8; write UTF-8 without a byte order mark"
 	mBOM        = "a byte order mark; write UTF-8 without one"
 	mBreak      = `a raw NEL, LS or PS line break; write it escaped (\N, \L or \P) in a double-quoted string`
@@ -220,12 +219,10 @@ func failRows() []failRow {
 			failRow{"amount " + v, deadline(with(calTerm, "amount: 5", "amount: "+v)), []want{{"deadline.amount", "amount: |" + v, mInt}}, ""},
 		)
 	}
-	for _, v := range []string{"yes", "True", `"true"`, "1"} {
+	for _, v := range []string{"yes", "True", `"true"`, "1", "off", "FALSE", `'false'`, "0"} {
 		rows = append(rows,
 			failRow{"inclusive " + v, deadline(with(calTerm, "inclusive: true", "inclusive: "+v)),
 				[]want{{"deadline.inclusive", "inclusive: |" + v, mBool}}, v},
-			failRow{"disagreed " + v, withVerification(with(verified, "proposal_review", "blind_rederive", "}}", "}, disagreed: "+v+"}")),
-				[]want{{"verification.disagreed", "disagreed: |" + v, mBool}}, v},
 		)
 	}
 
@@ -381,18 +378,12 @@ func failRows() []failRow {
 			[]want{{"substitution.to", "|to: application_complete}", mSameEvent}}, ""},
 	)
 
-	// At fetched, and disagreed.
-	for _, f := range []string{"by: Test Person", "on: 2026-12-01", "method: proposal_review", "source_hashes: {9999-99-a-1: " + h64 + "}", "disagreed: false"} {
+	// At fetched.
+	for _, f := range []string{"by: Test Person", "on: 2026-12-01", "method: proposal_review", "source_hashes: {9999-99-a-1: " + h64 + "}"} {
 		key := f[:strings.Index(f, ":")]
 		rows = append(rows, failRow{"at fetched: " + key, withVerification("verification: {level: fetched, " + f + "}"),
 			[]want{{"verification." + key, "fetched, |" + key, mFetched}}, ""})
 	}
-	rows = append(rows,
-		failRow{"disagreed with proposal_review", withVerification(with(verified, "}}", "}, disagreed: false}")),
-			[]want{{"verification.disagreed", "|disagreed", mBlindOnly}}, ""},
-		failRow{"disagreed without method", withVerification(with(verified, "method: proposal_review, ", "", "}}", "}, disagreed: true}")),
-			[]want{{"verification.disagreed", "|disagreed", mBlindOnly}}, ""},
-	)
 
 	// No verdict in the record: a blind re-derivation's verdict is its
 	// verify.log line's (ADR 0020), so disagreed is no key.

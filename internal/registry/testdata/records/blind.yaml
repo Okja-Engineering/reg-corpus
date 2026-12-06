@@ -1,11 +1,11 @@
-# A blind_rederive record whose re-derivation agreed.
+# A record verified by blind re-derivation: its verdict is its verify.log line's, not the record's.
 # Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
 id: RX-41-TEST-12
 rev: 1
 prompt_version: extract-v1
 kind: obligation
 status: active
-title: Test blind agreed
+title: Test blind
 modality: obligation
 duty_holder: test party
 action: { summary: test action, cite: 9999-99-a-1, text: "alpha bravo charlie delta" }
@@ -15,4 +15,3 @@ verification:
   on: 2026-12-03
   method: blind_rederive
   source_hashes: { 9999-99-a-1: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef }
-  disagreed: false

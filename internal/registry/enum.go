@@ -121,7 +121,6 @@ var (
 	dayQualitative      = DayType{"qualitative"}
 	combineByCondition  = Combine{"by_condition"}
 	levelFetched        = Level{"fetched"}
-	methodBlindRederive = Method{"blind_rederive"}
 )
 
 // The named values, one per word. Vars, not constants (see above).
@@ -168,7 +167,7 @@ var (
 	LevelSecondReviewed = Level{"second-reviewed"}
 
 	MethodProposalReview = Method{"proposal_review"}
-	MethodBlindRederive  = methodBlindRederive
+	MethodBlindRederive  = Method{"blind_rederive"}
 )
 
 // KindValues returns the kinds in the spec's order, in a fresh slice.

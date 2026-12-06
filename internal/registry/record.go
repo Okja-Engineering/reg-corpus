@@ -120,18 +120,15 @@ func (*Compound) isDeadline() {}
 // Verification is a record's verification block (spec "L1 record";
 // decision 2; stage 03 "Outputs"; ADR 0020). Level is required. At fetched
 // it is all there is: the other fields record a person's review. A
-// registry record missing any of By, On, Method or SourceHashes, or
-// Disagreed when Method is blind_rederive, is C6 registry-state's.
+// registry record missing any of By, On, Method or SourceHashes is C6
+// registry-state's. A blind re-derivation's verdict is not here: it is
+// its verify.log line's (ADR 0020), so a later review can't erase it.
 type Verification struct {
 	Level        Level                    `json:"level"`
 	By           string                   `json:"by,omitempty"`            // "" is absent
 	On           meta.Date                `json:"on,omitempty"`            // "" is absent
 	Method       Method                   `json:"method,omitzero"`         // zero is absent
 	SourceHashes map[AnchorID]meta.SHA256 `json:"source_hashes,omitempty"` // nil is absent; every anchor the record cites (Anchors)
-	// Disagreed is the person's verdict on a blind re-derivation: whether it
-	// disagreed with the proposal (ADR 0020), written by verify (plan step
-	// 19). Only with method blind_rederive; nil is absent.
-	Disagreed *bool `json:"disagreed,omitempty"`
 }
 
 // Kind returns r's kind, its Body's; the zero Kind for a nil or typed-nil

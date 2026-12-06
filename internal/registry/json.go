@@ -22,7 +22,7 @@ type head struct {
 
 // MarshalJSON returns r as one JSON object with the YAML file's keys, in the
 // spec block's order, kind included (derived from Body), absent fields
-// omitted, never null, cite always an array, inclusive and disagreed
+// omitted, never null, cite always an array, inclusive
 // written when set, false included: the form `show --json` prints (R8; plan
 // step 15). A record Validate refuses has none. JSON is YAML flow syntax,
 // so ParseRecord reads the output back as r.

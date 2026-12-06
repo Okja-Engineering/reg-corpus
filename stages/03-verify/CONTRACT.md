@@ -25,17 +25,21 @@ for a record into `registry/`. A person also signs off the inventory, by hand (R
 
 ## Outputs
 - `registry/records/RX-*.yaml`, each with a complete `verification` block
-  (`level`, `by`, `on`, `method`, `source_hashes`, and for a `blind_rederive`
-  record `disagreed`; ADR 0020).
+  (`level`, `by`, `on`, `method`, `source_hashes`).
 - One appended line per verification in `registry/verify.log`:
   `ID, rev, record sha256, by, on, method` (R2a). The log is append-only.
+  A blind re-derivation's line adds a seventh field, the person's verdict,
+  `agree` or `disagree`, and is appended whether the proposal is accepted or
+  rejected; a rejected proposal's line names its staged ID and rev, with an
+  empty record sha256 (ADR 0020).
 - `reviewed: {by, on}` on every inventory entry, a person's sign-off that every
   duty in that anchor has a record or an `na` with a reason (R3).
-- The blind re-derive disagreement rate (R2/R3 acceptance). The blind records
-  are those logged with `method: blind_rederive`; the person compares each
-  re-derivation with the proposal during `verify`. `verify` records it in the
-  record's `verification.disagreed` (ADR 0020), built in plan step 19;
-  `check --complete` reports the rate.
+- The blind re-derive disagreement rate (R2/R3 acceptance). During `verify`,
+  the person compares each blind re-derivation with the proposal, and
+  `verify` (plan step 19) logs the verdict on that re-derivation's line.
+  `check --complete` reports the rate: per ID, the verdict of its first blind
+  line; the IDs whose first blind line says `disagree`, over the IDs with a
+  blind line (ADR 0020).
 
 ## Check that ends it
 - Per record and per commit: `regcorpus check --corpus` exits 0 (C6). CI, the

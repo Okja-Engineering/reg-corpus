@@ -126,7 +126,7 @@ VERSION  CHANGES.json             # after accept
 17. Extraction over the 41() commentary units. Cross-referenced text is already part of each unit's input, so no separate cross-reference pass is needed. Write the anchor rules by hand ((c)(2)(iv) and (b)(3)), with `prompt_version: manual`.
 18. **Walk test (R10),** run while staged records exist. Save the transcript and the corpus commit to `eval/walk/`.
 19. **Verification, through `regcorpus verify` only:**
-    - First pick 10% of staged records by lowest `sha256(id)`. Re-derive their fields from the text **before** opening each proposal (`method: blind_rederive`), and record the disagreement rate.
+    - First pick 10% of staged records by lowest `sha256(id)`. Re-derive their fields from the text **before** opening each proposal (`method: blind_rederive`). `verify` logs each blind re-derivation's verdict, `agree` or `disagree`, on its `verify.log` line, the proposal accepted or rejected, and `check --complete` reports the disagreement rate from those lines (ADR 0020).
     - Verify the rest with `proposal_review`.
     - Sign off `reviewed` for every inventory anchor.
 20. `topics.yaml` and `regcorpus topics`. Topic completeness is checked by `--complete`.

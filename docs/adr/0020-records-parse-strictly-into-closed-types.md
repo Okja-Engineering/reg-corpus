@@ -89,12 +89,12 @@ boolean in `verification`, per-field detail, or a top-level key).
    a non-empty `source_hashes` and `disagreed` are refused there. `day_type_cite` appears
    only on a `calendar` deadline, and "every anchor the record cites" (`source_hashes`)
    includes it; R3's coverage counts cited fields only.
-7. **(R1)** `verification` gains an optional `disagreed: true | false`, allowed only with
-   `method: blind_rederive`: the person's verdict, written by `verify` (plan step 19),
-   that their blind re-derivation disagreed with the proposal. Its absence on a
-   `blind_rederive` record is C6 registry-state's incomplete verification, and `check
-   --complete`'s blind re-derive disagreement rate is the records with `disagreed: true`
-   over those logged `blind_rederive`. What counts as a disagreement is step 19's.
+7. **(R1, replaced in code review)** A blind re-derivation's verdict lives in the
+   append-only `verify.log`, not in the record: every blind re-derivation, accepted or
+   rejected, appends one line with method `blind_rederive` and a seventh field, `agree` or
+   `disagree`; a rejected proposal's line names the staged ID and rev with an empty
+   record sha256. The rate is, per ID, the verdict of its first blind line: the IDs whose
+   first blind line says `disagree` over the IDs with a blind line.
 8. **(F8)** A record ID matches `^RX-41-[A-Z][A-Z0-9]*(-[A-Z][A-Z0-9]*)*-[0-9]{2,}$`; a
    prompt version is `manual` or `extract-v` and a number from 1. An anchor ID is checked
    for form only (`^[0-9]+-[0-9]+(-[A-Za-z0-9]+)+$`); whether it names an anchor, case

@@ -44,7 +44,6 @@
 //   - hashes: a mismatch on any per-anchor source_hashes, or on a section hash for L0
 //   - registry state: a registry record below text-verified, or with incomplete verification
 //   - registry state: a record with no prompt_version
-//   - registry state: `disagreed` missing on a `blind_rederive` record
 //   - references: an applies_to or superseded_by ID that doesn't exist
 //   - references: superseded with an empty superseded_by
 //   - references: an ID from the previous release missing
@@ -54,7 +53,9 @@
 //
 // TODO(plan step 13), C6 --complete: an operative anchor neither cited nor na;
 // an inventory entry without reviewed; an active record in no topic; the
-// blind re-derive disagreement rate from `verification.disagreed`.
+// blind re-derive disagreement rate from verify.log: per ID, the verdict of
+// its first blind_rederive line, whose seventh field is agree or disagree
+// (ADR 0020).
 //
 // TODO(plan step 16): check --staging runs C6 on staged records and fails when
 // two staged records share the same action cite and text (R2a).

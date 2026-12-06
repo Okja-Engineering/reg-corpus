@@ -93,9 +93,8 @@ func TestJSONKeyOrder(t *testing.T) {
 		`"deadline":{"day_type":"qualitative","anchor_event":"application_complete","cite":["9999-99-a-1"],"text":"echo foxtrot golf hotel"}`) {
 		t.Errorf("qualitative: %s", got)
 	}
-	if got := enc("blind-agreed.yaml"); !strings.Contains(got, `"method":"blind_rederive","source_hashes":{`) ||
-		!strings.HasSuffix(got, `,"disagreed":false}}`) {
-		t.Errorf("blind agreed: %s", got)
+	if got := enc("blind.yaml"); !strings.Contains(got, `"method":"blind_rederive","source_hashes":{`) {
+		t.Errorf("blind: %s", got)
 	}
 }
 

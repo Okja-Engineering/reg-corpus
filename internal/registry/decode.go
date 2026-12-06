@@ -335,7 +335,7 @@ func (d *decoder) integer(path string, n *yaml.Node) int {
 	return 0
 }
 
-// boolean is inclusive or disagreed: a plain true or false.
+// boolean is inclusive: a plain true or false.
 func (d *decoder) boolean(path string, n *yaml.Node) *bool {
 	if !d.value(path, n) {
 		return nil
@@ -606,7 +606,6 @@ func (d *decoder) verification(path string, n *yaml.Node) Verification {
 		{"on", func(p string, n *yaml.Node) { v.On = d.date(p, n) }},
 		{"method", func(p string, n *yaml.Node) { v.Method = enumOf(d, methods, p, n) }},
 		{"source_hashes", func(p string, n *yaml.Node) { v.SourceHashes = d.sourceHashes(p, n) }},
-		{"disagreed", func(p string, n *yaml.Node) { v.Disagreed = d.boolean(p, n) }},
 	}, nil)
 	return v
 }

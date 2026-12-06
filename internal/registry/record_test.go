@@ -185,21 +185,11 @@ func goldens() []golden {
 
 		{"staged.yaml", staged("RX-41-TEST-10", "Test staged", nil), []string{"action"}, []registry.AnchorID{a1}},
 
-		{"blind-disagreed.yaml", staged("RX-41-TEST-11", "Test blind disagreed", func(r *registry.Record, o *registry.Obligation) {
+		{"blind.yaml", staged("RX-41-TEST-12", "Test blind", func(r *registry.Record, o *registry.Obligation) {
 			r.Verification = registry.Verification{
 				Level: registry.LevelTextVerified, By: "Test Person", On: "2026-12-03",
 				Method:       registry.MethodBlindRederive,
 				SourceHashes: map[registry.AnchorID]meta.SHA256{a1: hash('0')},
-				Disagreed:    ptr(true),
-			}
-		}), []string{"action"}, []registry.AnchorID{a1}},
-
-		{"blind-agreed.yaml", staged("RX-41-TEST-12", "Test blind agreed", func(r *registry.Record, o *registry.Obligation) {
-			r.Verification = registry.Verification{
-				Level: registry.LevelTextVerified, By: "Test Person", On: "2026-12-03",
-				Method:       registry.MethodBlindRederive,
-				SourceHashes: map[registry.AnchorID]meta.SHA256{a1: hash('0')},
-				Disagreed:    ptr(false),
 			}
 		}), []string{"action"}, []registry.AnchorID{a1}},
 
@@ -470,11 +460,6 @@ func TestTheC6StatesParse(t *testing.T) {
 		{"registry state: text-verified without source_hashes", oblBase[:len(oblBase)-len("verification: {level: fetched}\n")] +
 			with(verified, ", source_hashes: {9999-99-a-1: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}", "") + "\n",
 			func(r *registry.Record) bool { return r.Verification.SourceHashes == nil }},
-		{"registry state: blind_rederive without disagreed", oblBase[:len(oblBase)-len("verification: {level: fetched}\n")] +
-			with(verified, "proposal_review", "blind_rederive") + "\n",
-			func(r *registry.Record) bool {
-				return r.Verification.Method == registry.MethodBlindRederive && r.Verification.Disagreed == nil
-			}},
 		{"registry state: a registry-level record below text-verified is representable", oblBase,
 			func(r *registry.Record) bool { return r.Verification.Level == registry.LevelFetched }},
 	} {
