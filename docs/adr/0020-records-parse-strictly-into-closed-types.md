@@ -165,7 +165,8 @@ Each fork and choice with its options, the recommended or taken one first.
    `disagree`; a rejected proposal's line names the staged ID and rev with an empty
    record sha256. The rate is, per ID, the verdict of its first blind line: the IDs whose
    first blind line says `disagree` over the IDs with a blind line. Step 19 writes the
-   line, step 13 reads it; the record has no verdict field.
+   line, step 13 reads it; the record has no verdict field. A line's `by` is a person's
+   name of item 9's form, so no field holds a comma.
 8. **(F8)** A record ID matches `^RX-41-[A-Z][A-Z0-9]*(-[A-Z][A-Z0-9]*)*-[0-9]{2,}$`; a
    prompt version is `manual` or `extract-v` and a number from 1. An anchor ID is checked
    for form only (`^[0-9]+-[0-9]+(-[A-Za-z0-9]+)+$`); whether it names an anchor, case
@@ -178,9 +179,13 @@ Each fork and choice with its options, the recommended or taken one first.
    punctuation or symbol that isn't default-ignorable, so white space, controls, format
    and other default-ignorable characters (U+034F, the variation selectors, the Hangul
    fillers) and U+2800 BRAILLE PATTERN BLANK alone are blank (round 2: U+2800, a symbol
-   with no dots, counts as blank, since it shows nothing); Validate holds a record or
-   inventory built in Go to the same rule,
-   and to valid UTF-8 in every text field. Also refused: a non-empty `superseded_by` on
+   with no dots, counts as blank, since it shows nothing). A person's name
+   (`verification.by`, `reviewed.by` and `verify.log`'s `by` field, one rule for all
+   three; round 2) is also 1 to 80 characters, each a letter or mark, an ASCII digit,
+   `.`, `'` or `-`, with one space between words and none at either end, so it holds no
+   comma or control character and `verify.log`'s comma-separated line can carry it.
+   Validate holds a record or inventory built in Go to the same rules, and to valid UTF-8
+   in every text field. Also refused: a non-empty `superseded_by` on
    a record that isn't superseded; a record's own ID, or a repeat, in `superseded_by` or
    `applies_to`; an empty `applies_to`; an anchor repeated in one `cite`;
    `release_conditions` unless `modality: prohibition`; a `substitution` whose `from` is

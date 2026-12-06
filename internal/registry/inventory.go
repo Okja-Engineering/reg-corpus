@@ -65,9 +65,9 @@ func validateInventory(inv *Inventory) []Problem {
 			c.add(p, msgTwice)
 		}
 		seen[e.Anchor] = true
-		c.label(p+".na", e.NA, false)
+		c.label(p+".na", e.NA, ruleLabel, false)
 		if s := e.Reviewed; s != nil {
-			c.label(p+".reviewed.by", s.By, true)
+			c.label(p+".reviewed.by", s.By, ruleName, true)
 			if s.On == "" {
 				c.add(p+".reviewed.on", msgRequired)
 			} else if !validDate(s.On) {
@@ -128,7 +128,7 @@ func (d *decoder) entry(path string, n *yaml.Node) InventoryEntry {
 
 func (d *decoder) entryFields(e *InventoryEntry) []field {
 	return []field{
-		{"na", func(p string, v *yaml.Node) { e.NA = d.label(p, v) }},
+		{"na", func(p string, v *yaml.Node) { e.NA = d.label(p, v, ruleLabel) }},
 		{"reviewed", func(p string, v *yaml.Node) {
 			s := &Signoff{}
 			d.object(p, v, d.signoffFields(s), nil)
@@ -139,7 +139,7 @@ func (d *decoder) entryFields(e *InventoryEntry) []field {
 
 func (d *decoder) signoffFields(s *Signoff) []field {
 	return []field{
-		{"by", func(p string, v *yaml.Node) { s.By = d.label(p, v) }},
+		{"by", func(p string, v *yaml.Node) { s.By = d.label(p, v, ruleName) }},
 		{"on", func(p string, v *yaml.Node) { s.On = d.date(p, v) }},
 	}
 }

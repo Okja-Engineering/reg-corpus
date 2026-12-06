@@ -31,7 +31,11 @@ for a record into `registry/`. A person also signs off the inventory, by hand (R
   A blind re-derivation's line adds a seventh field, the person's verdict,
   `agree` or `disagree`, and is appended whether the proposal is accepted or
   rejected; a rejected proposal's line names its staged ID and rev, with an
-  empty record sha256 (ADR 0020).
+  empty record sha256 (ADR 0020). `by` is the person's name, 1 to 80
+  characters of letters, marks, ASCII digits, `.`, `'` and `-`, with one
+  space between words and none at either end, so no field of the line
+  holds a comma; `verification.by` and `reviewed.by` follow the same rule
+  (ADR 0020).
 - `reviewed: {by, on}` on every inventory entry, a person's sign-off that every
   duty in that anchor has a record or an `na` with a reason (R3).
 - The blind re-derive disagreement rate (R2/R3 acceptance). During `verify`,

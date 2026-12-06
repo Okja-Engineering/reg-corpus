@@ -365,12 +365,13 @@ func (d *decoder) text(path string, n *yaml.Node) string {
 }
 
 // label is a label or name (title, summary, duty_holder, by, na): free
-// text that, being there, must pass freeText's rule for a label, so ""
-// and blank are refused at its key. Only text and cite read "" as absent.
-func (d *decoder) label(path string, n *yaml.Node) string {
+// text that, being there, must pass freeText's rule for it, a label's or
+// a name's, so "" and blank are refused at its key, and a name not of a
+// name's form. Only text and cite read "" as absent.
+func (d *decoder) label(path string, n *yaml.Node, rule textRule) string {
 	s, ok := d.str(path, n)
 	if ok {
-		if msg := freeText(s, true); msg != "" {
+		if msg := freeText(s, rule); msg != "" {
 			d.addAt(path, d.keys[path], msg)
 		}
 	}
@@ -518,7 +519,7 @@ func (d *decoder) labeled(path string, n *yaml.Node) *Labeled {
 
 // labeledFields are action's and effect's: a summary, and a cited field's.
 func (d *decoder) labeledFields(l *Labeled) []field {
-	return append([]field{{"summary", func(p string, v *yaml.Node) { l.Summary = d.label(p, v) }}}, d.citedFields(&l.Cited)...)
+	return append([]field{{"summary", func(p string, v *yaml.Node) { l.Summary = d.label(p, v, ruleLabel) }}}, d.citedFields(&l.Cited)...)
 }
 
 // record decodes a record's root mapping. Its kind is read first, since it
@@ -580,7 +581,7 @@ func (d *decoder) envelopeFields(r *Record) []field {
 		{"kind", func(string, *yaml.Node) {}},
 		{"status", func(p string, v *yaml.Node) { r.Status = enumOf(d, statuses, p, v) }},
 		{"superseded_by", func(p string, v *yaml.Node) { r.SupersededBy = d.ids(p, v) }},
-		{"title", func(p string, v *yaml.Node) { r.Title = d.label(p, v) }},
+		{"title", func(p string, v *yaml.Node) { r.Title = d.label(p, v, ruleLabel) }},
 		{"verification", func(p string, v *yaml.Node) { r.Verification = d.verification(p, v) }},
 	}
 }
@@ -617,7 +618,7 @@ func lookup(n *yaml.Node, key string) *yaml.Node {
 func (d *decoder) obligationFields(o *Obligation) []field {
 	return []field{
 		{"modality", func(p string, v *yaml.Node) { o.Modality = enumOf(d, modalities, p, v) }},
-		{"duty_holder", func(p string, v *yaml.Node) { o.DutyHolder = d.label(p, v) }},
+		{"duty_holder", func(p string, v *yaml.Node) { o.DutyHolder = d.label(p, v, ruleLabel) }},
 		{"action", func(p string, v *yaml.Node) { o.Action = d.labeled(p, v) }},
 		{"trigger", func(p string, v *yaml.Node) { o.Trigger = d.citedPtr(p, v) }},
 		{"deadline", func(p string, v *yaml.Node) { o.Deadline = d.deadline(p, v) }},
@@ -702,7 +703,7 @@ func (d *decoder) verification(path string, n *yaml.Node) *Verification {
 func (d *decoder) verificationFields(v *Verification) []field {
 	return []field{
 		{"level", func(p string, n *yaml.Node) { v.Level = enumOf(d, levels, p, n) }},
-		{"by", func(p string, n *yaml.Node) { v.By = d.label(p, n) }},
+		{"by", func(p string, n *yaml.Node) { v.By = d.label(p, n, ruleName) }},
 		{"on", func(p string, n *yaml.Node) { v.On = d.date(p, n) }},
 		{"method", func(p string, n *yaml.Node) { v.Method = enumOf(d, methods, p, n) }},
 		{"source_hashes", func(p string, n *yaml.Node) { v.SourceHashes = d.sourceHashes(p, n) }},

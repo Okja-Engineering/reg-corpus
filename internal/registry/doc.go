@@ -65,8 +65,11 @@
 // letter, mark, number, punctuation or symbol that is not default-ignorable,
 // so white space, controls, format and other default-ignorable characters
 // (U+034F, the variation selectors, the Hangul fillers) and U+2800 BRAILLE
-// PATTERN BLANK alone are blank; every text field of a value built in Go is
-// valid UTF-8.
+// PATTERN BLANK alone are blank. A person's name (verification.by,
+// reviewed.by) is also 1 to 80 characters, each a letter or mark, an ASCII
+// digit, ".", "'" or "-", with one space between words and none at either
+// end, so verify.log's comma-separated line can carry it. Every text field
+// of a value built in Go is valid UTF-8.
 //
 // How it reports: decode collects every problem in the file first; only if
 // there are none does Validate run, its problems placed at the key, or for a

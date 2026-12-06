@@ -137,14 +137,14 @@ func badNames() []aName {
 		named("with two spaces", "Test  Person"),
 		named("with a leading space", " Test Person"),
 		named("with a trailing space", "Test Person "),
-		named("with a no-break space", "Test Person"),
+		named("with a no-break space", "Test\u00a0Person"),
 		named("with an underscore", "Test_Person"),
-		named("with a non-ASCII digit", "Test Person ٣"),
-		named("with a typographic apostrophe", "Test O’Person"),
-		named("with a symbol", "Test Person ©"),
-		named("with a default-ignorable letter", "TestㅤPerson"),
-		named("with a zero-width space", "Test​Person"),
-		named("of 81 characters", strings.Repeat("é", 81)),
+		named("with a non-ASCII digit", "Test Person \u0663"),
+		named("with a typographic apostrophe", "Test O\u2019Person"),
+		named("with a symbol", "Test Person \u00a9"),
+		named("with a default-ignorable letter", "Test\u3164Person"),
+		named("with a zero-width space", "Test\u200bPerson"),
+		named("of 81 characters", strings.Repeat("\u00e9", 81)),
 	}
 }
 
@@ -152,12 +152,12 @@ func badNames() []aName {
 func goodNames() []aName {
 	return []aName{
 		named("plain", "Test Person"),
-		named("with . ' and -", "Zoë O'Person-Test Jr."),
-		named("with a combining mark", "José Test"),
+		named("with . ' and -", "Zo\u00eb O'Person-Test Jr."),
+		named("with a combining mark", "Jose\u0301 Test"),
 		named("with digits", "Test Person 2"),
 		named("of one letter", "T"),
-		named("of 80 characters", strings.Repeat("é", 80)),
-		named("in another script", "名前 テスト"),
+		named("of 80 characters", strings.Repeat("\u00e9", 80)),
+		named("in another script", "\u540d\u524d \u30c6\u30b9\u30c8"),
 	}
 }
 

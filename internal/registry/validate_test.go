@@ -161,13 +161,13 @@ func TestValidateGoBuiltRecords(t *testing.T) {
 		// Default-ignorable runes show nothing, though Unicode files some
 		// as marks or letters, and U+2800, a symbol, shows no ink: all blank
 		// (round 2, item 5). Beside a visible rune, one is allowed.
-		{"a title of a combining grapheme joiner", func(r *registry.Record) { r.Title = "͏" }, []registry.Problem{p("title", mBlank)}},
-		{"a duty_holder of a variation selector", func(r *registry.Record) { oblig(r).DutyHolder = "️" },
+		{"a title of a combining grapheme joiner", func(r *registry.Record) { r.Title = "\u034f" }, []registry.Problem{p("title", mBlank)}},
+		{"a duty_holder of a variation selector", func(r *registry.Record) { oblig(r).DutyHolder = "\ufe0f" },
 			[]registry.Problem{p("duty_holder", mBlank)}},
-		{"a summary of a Hangul filler", func(r *registry.Record) { oblig(r).Action.Summary = "ㅤ" },
+		{"a summary of a Hangul filler", func(r *registry.Record) { oblig(r).Action.Summary = "\u3164" },
 			[]registry.Problem{p("action.summary", mBlank)}},
-		{"a title of a braille pattern blank", func(r *registry.Record) { r.Title = "⠀ ⠀" }, []registry.Problem{p("title", mBlank)}},
-		{"a symbol and its variation selector are visible", func(r *registry.Record) { r.Title = "❤️" }, nil},
+		{"a title of a braille pattern blank", func(r *registry.Record) { r.Title = "\u2800 \u2800" }, []registry.Problem{p("title", mBlank)}},
+		{"a symbol and its variation selector are visible", func(r *registry.Record) { r.Title = "\u2764\ufe0f" }, nil},
 		{"superseded_by with no status: only the status is reported", func(r *registry.Record) {
 			r.Status, r.SupersededBy = registry.Status{}, []registry.ID{"RX-41-TEST-02"}
 		}, []registry.Problem{p("status", mRequired)}},

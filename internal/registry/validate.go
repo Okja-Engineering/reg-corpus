@@ -50,6 +50,7 @@ const (
 	msgNilDL      = "a nil deadline (leave Deadline nil for none)"
 	msgNotDL      = "not a simple or compound deadline"
 	msgUTF8       = "not valid UTF-8"
+	msgName       = "not a name: letters, marks, digits, . ' or -, one space between words, 1 to 80 in all"
 )
 
 // checker collects a record's problems, each with its path and no
@@ -79,7 +80,7 @@ func validate(r *Record) []Problem {
 		c.add("superseded_by", msgSuperseded)
 	}
 	c.ids("superseded_by", r.SupersededBy)
-	c.label("title", r.Title, true)
+	c.label("title", r.Title, ruleLabel, true)
 	c.verification(r.Verification)
 	switch b := r.Body.(type) {
 	case *Obligation:
@@ -134,21 +135,53 @@ func (c *checker) form(path, s string, valid func(string) bool, msg string, need
 	}
 }
 
+// textRule is what a piece of free text must hold beyond valid UTF-8.
+type textRule int
+
+const (
+	ruleQuote textRule = iota // text: verbatim, so nothing more; C6 quotes judges it
+	ruleLabel                 // title, summary, duty_holder, na: not blank
+	ruleName                  // by, a person's: not blank, and a name (validName)
+)
+
 // freeText is the one rule for free text (ADR 0020), what the decoder
-// holds a file's labels to and Validate holds a record or inventory built
-// in Go to: valid UTF-8; and a label or name (title, summary, duty_holder,
-// by, na), when there, has a visible character (visible), so white space,
-// controls, format characters, default-ignorable characters and U+2800
-// alone are blank. It returns the problem, or "". A quote (text) need only
-// be UTF-8: it is verbatim, and C6 quotes judges it.
-func freeText(s string, label bool) string {
+// holds a file's text to and Validate holds a record or inventory built in
+// Go to: valid UTF-8; a label or name, when there, has a visible character
+// (visible), so white space, controls, format characters,
+// default-ignorable characters and U+2800 alone are blank; and a name has
+// a name's form. It returns the problem, or "".
+func freeText(s string, rule textRule) string {
 	switch {
 	case !utf8.ValidString(s):
 		return msgUTF8
-	case label && !strings.ContainsFunc(s, visible):
+	case rule == ruleQuote:
+	case !strings.ContainsFunc(s, visible):
 		return msgBlank
+	case rule == ruleName && !validName(s):
+		return msgName
 	}
 	return ""
+}
+
+// validName reports whether s has a person's name's form, the one rule for
+// verification.by, reviewed.by and verify.log's by field (round 2): 1 to
+// 80 characters, each a visible letter or mark, an ASCII digit, ".", "'"
+// or "-", with one space between words and none at either end. So no
+// comma, which splits a verify.log line, and no control reaches the log.
+func validName(s string) bool {
+	n, prev := 0, ' '
+	for _, r := range s {
+		n++
+		if r == ' ' && prev == ' ' || r != ' ' && !nameRune(r) {
+			return false
+		}
+		prev = r
+	}
+	return n <= 80 && prev != ' '
+}
+
+func nameRune(r rune) bool {
+	return visible(r) && (unicode.In(r, unicode.L, unicode.M) || '0' <= r && r <= '9' || r == '.' || r == '\'' || r == '-')
 }
 
 // visible reports whether r shows: a letter, mark, number, punctuation or
@@ -159,20 +192,20 @@ func freeText(s string, label bool) string {
 // the variation selectors, the Hangul fillers); its others are format
 // characters, which the categories leave out already.
 func visible(r rune) bool {
-	return r != '⠀' && unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S) &&
+	return r != '\u2800' && unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S) &&
 		!unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
-// label checks a label or name: "" is absent in Go, refused when needed;
-// one that is there follows freeText.
-func (c *checker) label(path, s string, needed bool) {
+// label checks a label or name by rule: "" is absent in Go, refused when
+// needed; one that is there follows freeText.
+func (c *checker) label(path, s string, rule textRule, needed bool) {
 	if s == "" {
 		if needed {
 			c.add(path, msgRequired)
 		}
 		return
 	}
-	if msg := freeText(s, true); msg != "" {
+	if msg := freeText(s, rule); msg != "" {
 		c.add(path, msg)
 	}
 }
@@ -215,7 +248,7 @@ func (c *checker) verification(v *Verification) {
 			check(p + "." + key)
 		}
 	}
-	review("by", v.By != "", func(path string) { c.label(path, v.By, false) })
+	review("by", v.By != "", func(path string) { c.label(path, v.By, ruleName, false) })
 	review("on", v.On != "", func(path string) {
 		if !validDate(v.On) {
 			c.add(path, msgDate)
@@ -248,7 +281,7 @@ func (c *checker) cited(path string, x *Cited) {
 		}
 		seen[a] = true
 	}
-	if msg := freeText(x.Text, false); msg != "" {
+	if msg := freeText(x.Text, ruleQuote); msg != "" {
 		c.add(path+".text", msg)
 	}
 }
@@ -260,12 +293,12 @@ func (c *checker) labeled(path string, l *Labeled) {
 		c.add(path, msgRequired)
 		return
 	}
-	c.label(path+".summary", l.Summary, true)
+	c.label(path+".summary", l.Summary, ruleLabel, true)
 }
 
 func (c *checker) obligation(o *Obligation) {
 	required(c, modalities, "modality", o.Modality)
-	c.label("duty_holder", o.DutyHolder, true)
+	c.label("duty_holder", o.DutyHolder, ruleLabel, true)
 	c.labeled("action", o.Action)
 	switch d := o.Deadline.(type) {
 	case nil:
