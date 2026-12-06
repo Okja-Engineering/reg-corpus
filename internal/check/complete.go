@@ -224,5 +224,5 @@ func rateReport(c *corpusData) string {
 	if judged > 0 {
 		rate += fmt.Sprintf(" (%.1f%%)", 100*float64(disagree)/float64(judged))
 	}
-	return fmt.Sprintf("%s%s; %d sample IDs with no blind line yet; %d not_blind", head, rate, none, notBlind)
+	return fmt.Sprintf("%s%s; sample IDs with no blind line yet: %d; not_blind: %d", head, rate, none, notBlind)
 }

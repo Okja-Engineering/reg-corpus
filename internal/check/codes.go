@@ -78,9 +78,9 @@ var (
 	gDecided  = problem("G16", ruleState, "a staged record whose ID and rev a verify.log line already names (decided; a re-proposal is refused in phase 1)")
 	gWant     = problem("G17", ruleState, "is a <kind>; the registry layout needs a <want> here")
 
-	xNoRecord   = problem("X01", ruleReferences, "applies_to names no record")
+	xNoRecord   = problem("X01", ruleReferences, "applies_to names no record in registry/")
 	xAnchorRule = problem("X02", ruleReferences, "applies_to names an anchor rule")
-	xNoSuper    = problem("X03", ruleReferences, "superseded_by names no record")
+	xNoSuper    = problem("X03", ruleReferences, "superseded_by names no record in registry/")
 	xSuperseded = problem("X04", ruleReferences, "superseded with no superseded_by")
 	xStem       = problem("X05", ruleReferences, "id is not the file's name")
 	xOperative  = problem("X06", ruleReferences, "names no operative anchor of its section")

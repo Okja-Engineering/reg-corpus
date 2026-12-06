@@ -355,9 +355,9 @@ path or field holding what `strconv.Quote` would escape prints quoted; `<…>` i
 | G15 | cannot read (the error follows) | — | G15 |
 | G16 | a staged record whose ID and rev a `verify.log` line already names (decided; a re-proposal is refused in phase 1) | — | G16 |
 | G17 | is a `<kind>`; the registry layout needs a `<want>` here | — | n/a |
-| X01 | `applies_to` names no record | target kind: none | W03 |
+| X01 | `applies_to` names no record in `registry/` | target kind: none | W03 |
 | X02 | `applies_to` names an anchor rule | target kind: anchor_rule | W03 |
-| X03 | `superseded_by` names no record | — | X03 |
+| X03 | `superseded_by` names no record in `registry/` | — | X03 |
 | X04 | `superseded` with no `superseded_by` | status: superseded | W01 |
 | X05 | `id` is not the file's name | — | X05 |
 | X06 | names no operative anchor of its section | — | n/a |

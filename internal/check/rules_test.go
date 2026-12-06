@@ -617,11 +617,11 @@ func TestReferences(t *testing.T) {
 		}{
 			{"an anchor rule applying to an obligation", []string{v(obl(id1)), v(anchorRule(id9, id1))}, nil},
 			{"applies_to names no record", []string{v(anchorRule(id9, id1))},
-				[]string{rp("C6 references", id9) + "applies_to[0]: applies_to names no record"}},
+				[]string{rp("C6 references", id9) + "applies_to[0]: applies_to names no record in registry/"}},
 			{"applies_to names an anchor rule", []string{v(anchorRule("RX-41-TEST-08", id1)), v(obl(id1)), v(anchorRule(id9, id1, "RX-41-TEST-08"))},
 				[]string{rp("C6 references", id9) + "applies_to[1]: applies_to names an anchor rule"}},
 			{"superseded_by names no record", []string{v(superseded(id1, id2))},
-				[]string{rp("C6 references", id1) + "superseded_by[0]: superseded_by names no record"}},
+				[]string{rp("C6 references", id1) + "superseded_by[0]: superseded_by names no record in registry/"}},
 			{"superseded with no superseded_by", []string{v(superseded(id1, ""))},
 				[]string{rp("C6 references", id1) + "superseded_by: superseded with no superseded_by"}},
 			{"superseded by a record", []string{v(superseded(id1, id2)), v(obl(id2))}, nil},
@@ -642,8 +642,8 @@ func TestReferences(t *testing.T) {
 		// A registry record names registry records only: each reference to a
 		// record only staging/ holds names none.
 		for _, tc := range []struct{ name, body, line string }{
-			{"applies_to", anchorRule(id9, id2), rp("C6 references", id9) + "applies_to[0]: applies_to names no record"},
-			{"superseded_by", superseded(id9, id2), rp("C6 references", id9) + "superseded_by[0]: superseded_by names no record"},
+			{"applies_to", anchorRule(id9, id2), rp("C6 references", id9) + "applies_to[0]: applies_to names no record in registry/"},
+			{"superseded_by", superseded(id9, id2), rp("C6 references", id9) + "superseded_by[0]: superseded_by names no record in registry/"},
 		} {
 			t.Run(tc.name+" names a record only staging/ holds", func(t *testing.T) {
 				files := merge(registered(v(tc.body)), stagedFiles(proposal(obl(id2))))
