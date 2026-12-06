@@ -28,6 +28,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -257,7 +258,72 @@ func frozenTree(t *testing.T) string {
 	h := hex.EncodeToString(sum[:])
 	put(hashPath, h+"\n")
 	put("docs/adr/0019-the-eval-freeze.md", "# 0019\n\n- **Fixture hash:** `"+h+"`\n")
+	if err := git(root, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	if err := commitAll(root, "the freeze commit"); err != nil {
+		t.Fatal(err)
+	}
 	return root
+}
+
+// git runs git with args in dir, as a test user.
+func git(dir string, args ...string) error {
+	cmd := exec.Command("git", append([]string{"-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("git %v: %v\n%s", args, err, out)
+	}
+	return nil
+}
+
+// commitAll commits everything in dir.
+func commitAll(dir, msg string) error {
+	if err := git(dir, "add", "-A"); err != nil {
+		return err
+	}
+	return git(dir, "commit", "-q", "-m", msg)
+}
+
+// refreeze writes, as a later commit, the manifest, eval/fixture-hash and
+// ADR 0019's line for the tree at root as it is now: a coordinated edit.
+func refreeze(root string) error {
+	m, err := manifest(root)
+	if err != nil {
+		return err
+	}
+	sum := sha256.Sum256(m)
+	h := hex.EncodeToString(sum[:])
+	for p, s := range map[string]string{manifestPath: string(m), hashPath: h + "\n", "docs/adr/0019-the-eval-freeze.md": "# 0019\n\n- **Fixture hash:** `" + h + "`\n"} {
+		if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(p)), []byte(s), 0o644); err != nil {
+			return err
+		}
+	}
+	return commitAll(root, "refreeze")
+}
+
+// TestTheFrozenSet (design §2.4; the chief of staff's Round 15, F50): the
+// manifest enumerates the five seed files, provenance.yaml among them, the
+// three fixture files, the judge prompt, and every non-test .go file now
+// in internal/c1pattern, so an added file is an extra line.
+func TestTheFrozenSet(t *testing.T) {
+	root := frozenTree(t)
+	if err := putIn(root, "internal/c1pattern/more.go"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := frozenSet(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"eval/fixture-src/applicability.yaml", "eval/fixture-src/key.yaml", "eval/fixture-src/spec.md",
+		"eval/judge-v1.md",
+		"eval/seed/beacon.json", "eval/seed/eligible.yaml", "eval/seed/provenance.yaml", "eval/seed/round.txt", "eval/seed/selection.yaml",
+		"internal/c1pattern/c1pattern.go", "internal/c1pattern/more.go",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the frozen set %v; want %v", got, want)
+	}
 }
 
 // putIn writes an empty file at slash path p under root.
@@ -349,6 +415,46 @@ func TestFreezeChecksAScratchTree(t *testing.T) {
 		{"no manifest", func(r string) error {
 			return os.Remove(filepath.Join(r, filepath.FromSlash(manifestPath)))
 		}, "check 1: eval/freeze.sha256"},
+		// Every check compares with the freeze commit F's values (design
+		// §2.4; R11 H4), F found by its one add (the chief of staff's Round
+		// 15, F50): a later commit that edits a frozen file together with the
+		// manifest, the hash and the ADR line still fails.
+		{"a later commit edits a file, the manifest, the hash and the ADR line", func(r string) error {
+			if err := os.WriteFile(filepath.Join(r, "eval", "judge-v1.md"), []byte("edited\n"), 0o644); err != nil {
+				return err
+			}
+			return refreeze(r)
+		}, "check 1: the freeze commit's eval/freeze.sha256 is not the frozen set's manifest, byte for byte"},
+		{"a later commit edits a file, the manifest, the hash and the ADR line: check 2", func(r string) error {
+			if err := os.WriteFile(filepath.Join(r, "eval", "judge-v1.md"), []byte("edited\n"), 0o644); err != nil {
+				return err
+			}
+			return refreeze(r)
+		}, "check 2: eval/fixture-hash is not the freeze commit's manifest's sha256"},
+		{"the manifest deleted and added again", func(r string) error {
+			if err := git(r, "rm", "-q", manifestPath); err != nil {
+				return err
+			}
+			if err := commitAll(r, "delete"); err != nil {
+				return err
+			}
+			return refreeze(r)
+		}, "check 1: 2 commits add eval/freeze.sha256"},
+		{"the manifest renamed and back", func(r string) error {
+			if err := git(r, "mv", manifestPath, "eval/freeze.txt"); err != nil {
+				return err
+			}
+			if err := commitAll(r, "rename"); err != nil {
+				return err
+			}
+			if err := git(r, "mv", "eval/freeze.txt", manifestPath); err != nil {
+				return err
+			}
+			return commitAll(r, "rename back")
+		}, "check 3: 2 commits add eval/freeze.sha256"},
+		{"no history", func(r string) error {
+			return os.RemoveAll(filepath.Join(r, ".git"))
+		}, "check 2: no freeze commit"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := frozenTree(t)
