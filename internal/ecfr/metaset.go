@@ -20,15 +20,25 @@ Sets one of plan step 3's two fields in a stored source's meta.yaml,
 sources/ecfr/title-12/<section>/meta.yaml, run from the corpus root (R1).
 <section> is 1024.41, supplement-i/41, 1024.30 or 1024.31. meta.yaml is
 rewritten through internal/meta and internal/l0, under the source's lock:
-the field named is set and every other field is kept as it is. Setting
-the value a field already has is a no-op. Every other field is written by
-the command that computes it (fetch, and the commands of later plan
-steps), never by meta set.
+the field named is set and every other field is kept as it is, but that
+the write sets a verified_on date not bound to sha256_text to null and
+removes a verified_sha256_text beside it or beside no date, as every
+write of meta.yaml does (ADR 0018). The line then says what that changed:
+"verified_on: null" and why, or that a verified_sha256_text beside no
+date was removed; one beside the date set to null goes with the date and
+is not named. Setting the value a field already has writes nothing unless
+it clears such a date or hash. Every other field is written by the
+command that computes it (fetch, and the commands of later plan steps),
+never by meta set.
 
 Before setting either field, meta set checks what is stored, as fetch does:
 meta.yaml is in the spec's schema and names the section as the source table
 does (cfr, tier, role, source, official), and raw/ holds exactly
-raw/<source_version_date>.xml, a regular file with sha256_raw's bytes.
+raw/<source_version_date>.xml, a regular file with sha256_raw's bytes;
+and that raw file is one well-formed XML document whose root element is
+the section's (<DIV8 TYPE="SECTION" N="<section>">, or for
+supplement-i/41 <DIV9 TYPE="APPENDIX" N="Supplement I to Part 1024">),
+the check fetch makes before storing a body (ADR 0018).
 
   version_effective_date YYYY-MM-DD
         the effective date of the change that produced this version, as
@@ -44,9 +54,9 @@ naming another source; raw/ not holding exactly the raw file meta.yaml
 describes, with its bytes; a symlink or a file in place of meta.yaml, the
 raw file or a directory on the way; a name that differs only in case from
 meta.yaml, tree.json, text.md or overrides.yaml, or from a directory on the
-way; when setting citations, raw XML that
-is not well-formed (the form fetch checks before storing a body), or a
-citation the note doesn't cite. Nothing is written.
+way; raw XML that is not well-formed or whose root element isn't the
+section's (the check fetch makes before storing a body), or, when setting
+citations, a citation the note doesn't cite. Nothing is written.
 Exit 2: a usage error (no such section, any other field, a flag, a value not
 of its field's type, a citation given twice), no sources/ecfr/title-12/ (not
 the corpus root), a file that can't be read or written, or a platform
@@ -156,12 +166,19 @@ func parseSetting(key string, vals []string) (setting, error) {
 }
 
 // apply sets st's field in s's meta.yaml under root through l0.Update, which
-// checks what is stored first and keeps every other field, and returns the
-// line to print: "wrote" or, when meta.yaml already says it, "unchanged",
-// with the field's line.
+// checks what is stored first, then the raw root (storedRoot), and keeps
+// every other field but an unbound date, set to null with any hash beside it
+// removed, or a stray hash, removed, and returns the line to print: "wrote"
+// or, when meta.yaml already says it, "unchanged", with the field's line,
+// then the date set to null or the stray hash removed, not a hash removed
+// with its date (ruleTail; ADR 0018).
 func (st setting) apply(root string, s Source) (string, error) {
 	b, w, err := l0.Update(root, s.stored(), func(m *meta.Meta, raw []byte, _ l0.State) (*l0.Derived, error) {
-		return nil, st.set(m, raw, s.stored().RawPath(m.SourceVersionDate))
+		rawPath := s.stored().RawPath(m.SourceVersionDate)
+		if err := storedRoot(s, rawPath, raw); err != nil {
+			return nil, err
+		}
+		return nil, st.set(m, raw, rawPath)
 	})
 	if err != nil {
 		return "", err
@@ -170,7 +187,36 @@ func (st setting) apply(root string, s Source) (string, error) {
 	if w.Meta {
 		verb = "wrote "
 	}
-	return verb + s.stored().MetaPath() + ": " + fieldLine(b, st.key), nil
+	return verb + s.stored().MetaPath() + ": " + fieldLine(b, st.key) + ruleTail(w), nil
+}
+
+// ruleTail is what every command that writes meta.yaml through l0.Update
+// (meta set, parse) ends its meta.yaml line with when the writer's rule
+// changed what the command left (w): a verified_on date it set to null, with
+// the rule that did (a new sha256_text, ADR 0015, or a date not bound to
+// sha256_text), or a verified_sha256_text beside no date it removed (ADR
+// 0018); else "". meta set never changes sha256_text.
+func ruleTail(w l0.Wrote) string {
+	switch {
+	case w.Nulled == l0.NewText:
+		return "; verified_on: null (sha256_text changed; ADR 0015)"
+	case w.Nulled == l0.Unbound:
+		return "; verified_on: null (it was a date not bound to sha256_text; ADR 0018)"
+	case w.Removed:
+		return "; verified_sha256_text removed (it stood beside no verified_on date; ADR 0018)"
+	}
+	return ""
+}
+
+// verifiedFields is verified_on's line in b, a meta.yaml Marshal wrote (or
+// "verified_on absent"), then, when b has one, verified_sha256_text's: the
+// pair fetch --verify writes (ADR 0018).
+func verifiedFields(b []byte) string {
+	line := fieldLine(b, "verified_on")
+	if h, ok := field(b, "verified_sha256_text"); ok {
+		line += ", " + h
+	}
+	return line
 }
 
 // fieldLine is key's line in b, a meta.yaml Marshal wrote, or "<key>

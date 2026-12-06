@@ -27,12 +27,19 @@
 //     alone, the raw XML the source's section and interpreting what the
 //     source does (PR #13's round 3, §1), its citation note citing each of
 //     version_fr_citations, and anchors.Derived.Stale (tree.json, text.md
-//     and sha256_text are BuildAs's); then it finds the node in the derived
-//     tree. Its errors are typed (ErrNotRoot, ErrNoSource, ErrNoAnchor;
-//     errors.Is), a stored file's refusal an *l0.Conflict, so C6's quote
-//     matching (plan step 13), inventory --init (14), show (15) and verify
-//     (19) can resolve anchors with the same meaning. Its cost: below, at
-//     the end of plan step 8's bullets.
+//     and sha256_text are BuildAs's); then it finds the node in the
+//     derived tree; and last, after every other check (for a paragraph of
+//     1024.41, supplement-i/41's too, below), the verified_on of the
+//     meta.yaml it prints, then, for a paragraph of 1024.41,
+//     supplement-i/41's, refusing a date not bound to sha256_text
+//     (meta.Binding; ADR 0018, the owner's Q5). A comment checks only its
+//     own source's date, not that of 1024.41, which it checks to resolve
+//     its headings (the owner's Q9). Its errors are typed (ErrNotRoot,
+//     ErrNoSource, ErrNoAnchor; errors.Is), a stored file's refusal or an
+//     unbound date an *l0.Conflict, so C6's quote matching (plan step 13),
+//     inventory --init (14), show (15) and verify (19) can resolve anchors
+//     with the same meaning. Its cost: below, at the end of plan step 8's
+//     bullets.
 //   - TextMain (text.go) prints the anchor ID, its own text, verbatim, its
 //     sha256, its children's anchor IDs (the owner's F1 call: never their
 //     text), since plan step 8 the IDs of the comments on a paragraph of
@@ -42,10 +49,10 @@
 //     everything before printing, so stdout holds nothing on an error, and
 //     writes each line in one Write to the sink cmd/regcorpus gives it
 //     (internal/sink), which keeps a write's error for cmd/regcorpus to exit
-//     2 on. Exit codes: 0 printed; 1 no such anchor or a stored file that
-//     refuses; 2 usage, not the corpus root, an ID that names no source,
-//     or a file it can't read (the chief of staff's F4 and F5; round 1, §2
-//     and §5).
+//     2 on. Exit codes: 0 printed; 1 no such anchor, a stored file that
+//     refuses, or an unbound date; 2 usage, not the corpus root, an ID that
+//     names no source, or a file it can't read (the chief of staff's F4 and
+//     F5; round 1, §2 and §5).
 //
 // Built (plan step 8; ADR 0016): Supplement I's official comments on
 // 1024.41.
@@ -69,9 +76,11 @@
 //     (PR #13's round 1, §6, which amends the implementer's "every
 //     regulation anchor prints comments:"). So text on a paragraph 1024.41
 //     holds reads and checks supplement-i/41 too, and refuses when it
-//     refuses; the comments line checks it against the check of 1024.41
-//     the call has already made (anchors.CheckStoredOn), so a call checks
-//     1024.41 once (round 1, §9).
+//     refuses or its verified_on is a date not bound to its sha256_text; a
+//     comment checks only supplement-i/41's date (the owner's Q9); the
+//     comments line checks it against the check of 1024.41 the call has
+//     already made (anchors.CheckStoredOn), so a call checks 1024.41 once
+//     (round 1, §9).
 //   - What a call costs, in CPU time (getrusage, user plus system; PR #13's
 //     round 1, §9, replacing step 7's figures, 3.9 to 4.25 ms a call
 //     in-process and 7.9 and 8.0 ms a process run in ADR 0015, which

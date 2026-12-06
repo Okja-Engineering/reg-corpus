@@ -19,10 +19,12 @@ import (
 // what is stored and that it fails on, such as a latest version other than the
 // stored one (but, for --latest, not a newer one of a slice of Supplement I
 // whose fetched comments hash to the stored sha256_text: newer), a fresh fetch
-// whose tree or sha256_text differs, a govinfo edition whose text differs.
+// whose tree, sha256_text or citation note differs, a govinfo edition whose
+// text differs.
 // It is reported and the command exits 1, as for an *l0.Conflict. It writes
-// nothing, but for a govinfo mismatch, which writes verified_on: null
-// (spec "L0 meta.yaml"; ADR 0014, F8: E-a).
+// nothing, but for a govinfo mismatch, which writes verified_on: null and
+// removes verified_sha256_text (spec "L0 meta.yaml"; ADR 0014, F8: E-a; ADR
+// 0018).
 type Finding struct{ msg string }
 
 func (e *Finding) Error() string { return e.msg }
@@ -50,15 +52,16 @@ type granule struct {
 // stored-state check, it compares, in order, and stops at the first that
 // fails: what is stored, derived again from the raw XML that check read
 // (storedVersion); eCFR's latest version date, then that version's fresh
-// tree and sha256_text with the stored version's (freshVersion); then
-// govinfo's 2026 edition with the stored version (edition), never with the
-// fresh fetch, whose bytes may differ from it (F1: A): verified_on says
-// what is stored reads as govinfo prints it (worklist round 2, §1). It
-// sets only verified_on: the run's UTC date on a match, unless it holds a
-// date already (F5: V-a); null on a govinfo mismatch (F4 a), which is also
-// a *Finding. Then, the verdict written and the lock released, it keeps
-// the granule in the cache; a cache that can't keep it is a *cacheError
-// (exit 2) beside that verdict.
+// tree, sha256_text and citation note with the stored version's
+// (freshVersion); then govinfo's 2026 edition with the stored version
+// (edition), never with the fresh fetch, whose bytes may differ from it (F1:
+// A): verified_on says what is stored reads as govinfo prints it (worklist
+// round 2, §1). It sets only verified_on and verified_sha256_text: the run's
+// UTC date and the sha256_text it checked on a match, unless it holds a date
+// bound to sha256_text already (F5: V-a; ADR 0018); null, the hash removed,
+// on a govinfo mismatch (F4 a), which is also a *Finding. Then, the verdict
+// written and the lock released, it keeps the granule in the cache; a cache
+// that can't keep it is a *cacheError (exit 2) beside that verdict.
 func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 	var lines []string
 	say := func(format string, a ...any) { lines = append(lines, s.Name+": "+fmt.Sprintf(format, a...)) }
@@ -77,9 +80,9 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 		}
 		switch {
 		case !g.matches:
-			m.VerifiedOn = &meta.NullDate{}
-		case m.VerifiedOn == nil || !m.VerifiedOn.Valid:
-			m.VerifiedOn = &meta.NullDate{Date: today, Valid: true}
+			m.VerifiedOn, m.VerifiedSHA256Text = &meta.NullDate{}, ""
+		case !m.Verified():
+			m.VerifiedOn, m.VerifiedSHA256Text = &meta.NullDate{Date: today, Valid: true}, m.SHA256Text
 		}
 		return nil, nil
 	})
@@ -90,7 +93,7 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 	if w.Meta {
 		verb = "wrote"
 	}
-	say("%s %s: %s", verb, s.stored().MetaPath(), fieldLine(b, "verified_on"))
+	say("%s %s: %s", verb, s.stored().MetaPath(), verifiedFields(b))
 	var mismatch error
 	if !g.matches {
 		mismatch = findingf("the govinfo %s edition's normalized text differs from the stored text, so verified_on is null, written (exit 1)", govinfo.EditionYear)
@@ -134,10 +137,10 @@ func storedVersion(root string, s Source, raw []byte, st l0.State, say func(stri
 // freshVersion asks eCFR's version list where the stored version stands
 // (standOf): eCFR's latest must be it, dated m's source_version_date. Then
 // it fetches that version, builds it as regcorpus parse does
-// (anchors.BuildAs, with sd.As: in the stored version's form, and a slice
-// of Supplement I against the section its headings resolved against in
-// the stored version), and compares
-// it with sd's tree and m's sha256_text (F6: i, T2), naming what differs.
+// (anchors.BuildAs, with sd.As: in the stored version's form, and a slice of
+// Supplement I against the section its headings resolved against in the
+// stored version), and compares it with sd's tree, m's sha256_text (F6: i,
+// T2) and sd's citation note (ADR 0018), naming what differs.
 // The normalized text is the version (F1: A): raw bytes that differ are
 // information only. Any difference is a *Finding.
 func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, sd *anchors.Derived, say func(string, ...any)) error {
@@ -185,6 +188,23 @@ func (f fetcher) freshVersion(ctx context.Context, s Source, m *meta.Meta, sd *a
 		}
 		say("sha256_text: differs, fresh %s, stored %s%s", d.SHA256Text, m.SHA256Text, where)
 		differs = append(differs, fmt.Sprintf("sha256_text: fresh %s, stored %s%s", d.SHA256Text, m.SHA256Text, where))
+	}
+	sn, err := noteText(stored.Note)
+	if err != nil {
+		return err
+	}
+	fn, err := noteText(d.Tree.Note)
+	if err != nil {
+		return err
+	}
+	switch {
+	case stored.Note == nil && d.Tree.Note == nil:
+		say("citation note: none, stored or fresh")
+	case sn == fn:
+		say("citation note: equal (normalized)")
+	default:
+		say("citation note: differs: stored %s, fresh %s", sn, fn)
+		differs = append(differs, fmt.Sprintf("citation note: stored %s, fresh %s", sn, fn))
 	}
 	say("sha256_raw: fresh %s, stored %s (information only)", l0.SHA256Hex(body), m.SHA256Raw)
 	if len(rawOnly) > 0 {
@@ -468,4 +488,21 @@ func span(from, to, total int) string {
 		return fmt.Sprintf("paragraph %d of %d", from+1, total)
 	}
 	return fmt.Sprintf("paragraphs %d-%d of %d", from+1, to, total)
+}
+
+// noteText is a citation note as freshVersion names it: "none" for no note,
+// else the note normalized by decision 13 alone (the owner's Q2 and Q6,
+// kept on Q12) and quoted, since a fresh note is eCFR's (ADR 0018). Nothing
+// is trimmed, so a dropped final line break changes it (the owner's Q6) and
+// a second one beside it doesn't (ADR 0018's correction to Q6, the chief of
+// staff's).
+func noteText(n *string) (string, error) {
+	if n == nil {
+		return "none", nil
+	}
+	t, err := anchors.Normalize(*n)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%q", t), nil
 }

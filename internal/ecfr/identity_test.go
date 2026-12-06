@@ -96,8 +96,8 @@ func forge(t *testing.T, root, name string, raw []byte, on *parse.Tree) {
 // 1, the raw file and why named, nothing on stdout, no request but
 // titles.json, and no file changed (verified_on among them). Where 1024.41
 // is the one forged, parse and fetch --verify are tried on both sources.
-// fetch --latest 1024.41 is not tried: for a section, it checks that the
-// raw file is the one meta.yaml records, not what it holds.
+// fetch --latest 1024.41 is not tried here: for a section it checks only
+// the raw file's root (TestLatestRefusesARawFileWithAnotherRoot; ADR 0018).
 func TestNoReaderTakesARawFileOfAnotherKind(t *testing.T) {
 	const supp = "supplement-i/41"
 	suppCites, cites41 := []meta.Citation{"90 FR 20793"}, []meta.Citation{"90 FR 20792"}

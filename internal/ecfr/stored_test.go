@@ -1,15 +1,20 @@
 // Tests for round 2 of PR #11 (ADR 0015): parse, fetch --verify and text
-// derive a stored source through one function (§2), and a parse that
-// changes sha256_text sets verified_on, if present, to null (§1). Offline:
-// fetch --verify runs against the package's fakes, and every refusal here
-// comes before any request but titles.json.
+// derive a stored source through one function (§2), and a parse that changes
+// sha256_text sets verified_on, if present, to null (§1); since ADR 0018,
+// verified_sha256_text binds a date to the sha256_text a matching run saw:
+// parse and meta set clear a date not bound to it, and text refuses one.
+// Offline: fetch --verify runs against the package's fakes, and every
+// refusal here comes before any request but titles.json.
 package ecfr
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/okja-engineering/reg-corpus/internal/anchors"
+	"github.com/okja-engineering/reg-corpus/internal/lookup"
 	"github.com/okja-engineering/reg-corpus/internal/meta"
 )
 
@@ -215,17 +220,22 @@ func TestTextPrintsTheUncheckedFieldsAsStored(t *testing.T) {
 // TestParseNullsVerifiedOnOnlyForANewSHA256Text: verified_on vouches for
 // one sha256_text (the owner's call Q5, 2026-11-28, on the chief of staff's
 // round-2 ruling §1, which came from the owner's step 6 calls F1 and F5;
-// ADR 0015). A parse that writes the sha256_text it finds keeps verified_on
-// and writes nothing; a parse that writes another (a raw XML edited, its
-// sha256_raw made to match: round 2's code confirm's c-rawedit-parse) sets
-// verified_on to null in the same write and says so, and text then prints
-// that null; a parse after that changes nothing.
+// ADR 0015). A parse that writes the sha256_text it finds keeps verified_on,
+// bound to it (ADR 0018), and writes nothing; a parse that writes another (a
+// raw XML edited, its sha256_raw made to match: round 2's code confirm's
+// c-rawedit-parse) sets verified_on to null in the same write, removing
+// verified_sha256_text with it, and says the date was set to null, naming
+// the new sha256_text as the cause (ADR 0018), and text then prints that
+// null; a parse after that changes nothing.
 func TestParseNullsVerifiedOnOnlyForANewSHA256Text(t *testing.T) {
 	root := corpusRoot(t)
 	kept := stored41(t, root, &meta.NullDate{Date: "2026-11-20", Valid: true})
 	storedSupp(t, root)
 	metaLine := func(verb string, sum meta.SHA256, verified string) string {
-		return "1024.41: " + verb + " " + metaPath("1024.41") + `: sha256_text: "` + string(sum) + `", verified_on: ` + verified + "\n"
+		if verb == "wrote" && verified == "null" { // the write set the date to null, and says so (ADR 0018)
+			return "1024.41: wrote " + metaPath("1024.41") + `: sha256_text: "` + string(sum) + `"` + newTextTail + "\n"
+		}
+		return "1024.41: " + verb + " " + metaPath("1024.41") + `: sha256_text: "` + string(sum) + `", verified_on: ` + verified + boundTail(verified, string(sum)) + "\n"
 	}
 	code, stdout, stderr := parseAt(t, root, "1024.41")
 	if want := "1024.41: unchanged " + dir41 + "tree.json\n1024.41: unchanged " + dir41 + "text.md\n" + metaLine("unchanged", meta.SHA256(text41), `"2026-11-20"`); code != 0 || stdout != want || stderr != "" {
@@ -261,5 +271,195 @@ func TestParseNullsVerifiedOnOnlyForANewSHA256Text(t *testing.T) {
 	code, stdout, stderr = textAtRoot(t, root, "1024-41-b-2-i-B")
 	if code != 0 || !strings.Contains(stdout, "within 50 days") || !strings.Contains(stdout, "\nverified_on: null\n") {
 		t.Errorf("text: exit %d, stdout %q, stderr %q; want 0, the edited text and verified_on: null", code, stdout, stderr)
+	}
+}
+
+// The words every command that writes meta.yaml (parse, meta set) ends its
+// meta.yaml line with when the writer's rule set a verified_on date to
+// null, naming the rule that did (a new sha256_text, ADR 0015, or a date
+// not bound to sha256_text, ADR 0018), or removed a verified_sha256_text
+// beside no date (ADR 0018).
+const (
+	newTextTail = "; verified_on: null (sha256_text changed; ADR 0015)"
+	unboundTail = "; verified_on: null (it was a date not bound to sha256_text; ADR 0018)"
+	removedTail = "; verified_sha256_text removed (it stood beside no verified_on date; ADR 0018)"
+)
+
+// TestParseClearsAnUnboundDateOrAStrayHash (ADR 0018, the owner's Q1 and
+// Q8): parse, with its derived files current, writes meta.yaml when it
+// holds a verified_on date not bound to sha256_text (null) or a
+// verified_sha256_text beside no date (removed), offline, and says so in
+// meta set's words; it keeps a bound date, printing its hash. A parse of
+// supplement-i/41 leaves 1024.41's unbound date as it is.
+func TestParseClearsAnUnboundDateOrAStrayHash(t *testing.T) {
+	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
+	derived := "1024.41: unchanged " + dir41 + "tree.json\n1024.41: unchanged " + dir41 + "text.md\n"
+	for _, tc := range []struct {
+		name string
+		v    *meta.NullDate
+		h    meta.SHA256
+		line string // meta.yaml's line
+	}{
+		{"S2 a date with no hash", date, "", "wrote " + metaPath("1024.41") + `: sha256_text: "` + text41 + `"` + unboundTail},
+		{"S3 a date bound to another sha256_text", date, otherText, "wrote " + metaPath("1024.41") + `: sha256_text: "` + text41 + `"` + unboundTail},
+		{"S5 null beside a hash", &meta.NullDate{}, meta.SHA256(text41), "wrote " + metaPath("1024.41") + `: sha256_text: "` + text41 + `", verified_on: null` + removedTail},
+		{"S6 absent beside a hash", nil, meta.SHA256(text41), "wrote " + metaPath("1024.41") + `: sha256_text: "` + text41 + `"` + removedTail},
+		{"S1 a date bound to sha256_text", date, meta.SHA256(text41),
+			"unchanged " + metaPath("1024.41") + `: sha256_text: "` + text41 + `", verified_on: "2026-11-20", verified_sha256_text: "` + text41 + `"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := corpusRoot(t)
+			stored41(t, root, nil)
+			before := setBinding(t, root, "1024.41", tc.v, tc.h)
+			code, stdout, stderr := parseAt(t, root, "1024.41")
+			if want := derived + "1024.41: " + tc.line + "\n"; code != 0 || stdout != want || stderr != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want 0 and\n%s", code, stdout, stderr, want)
+			}
+			m, err := meta.Parse([]byte(readFile(t, root, metaPath("1024.41"))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m.Binding() != nil || (m.VerifiedSHA256Text != "") != m.Dated() || m.Dated() != (tc.h == meta.SHA256(text41) && tc.v == date) {
+				t.Errorf("meta.yaml after parse: verified_on %+v, verified_sha256_text %q", m.VerifiedOn, m.VerifiedSHA256Text)
+			}
+			if tc.line[:9] == "unchanged" && readFile(t, root, metaPath("1024.41")) != before {
+				t.Errorf("meta.yaml rewritten")
+			}
+		})
+	}
+	root := corpusRoot(t)
+	stored41(t, root, nil)
+	storedSuppOn(t, root, nil)
+	before := setBinding(t, root, "1024.41", date, "")
+	if code, stdout, stderr := parseAt(t, root, "supplement-i/41"); code != 0 || stderr != "" {
+		t.Errorf("parse supplement-i/41: exit %d, stdout %q, stderr %q; want 0", code, stdout, stderr)
+	}
+	if readFile(t, root, metaPath("1024.41")) != before {
+		t.Errorf("parse supplement-i/41 changed 1024.41's meta.yaml")
+	}
+}
+
+// TestTextRefusesAnUnboundDate (ADR 0018, the owner's Q5, Q8 and Q9): text
+// exits 1 and prints nothing when the meta.yaml it prints holds a
+// verified_on date not bound to sha256_text (no verified_sha256_text, S2,
+// or another, S3), or, for a paragraph of 1024.41, when supplement-i/41's
+// does, naming that meta.yaml. A comment checks only supplement-i/41's.
+// Every other state prints, a verified_sha256_text beside no date (S5, S6)
+// as stored.
+func TestTextRefusesAnUnboundDate(t *testing.T) {
+	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
+	ids := []string{"1024-41-b-2-i-B", "1024-41-a", "1024-41-b-2-i-interp-1"}
+	refused := map[string][]string{ // the IDs a bad date in each source refuses
+		"1024.41":         {"1024-41-b-2-i-B", "1024-41-a"},
+		"supplement-i/41": {"1024-41-b-2-i-B", "1024-41-a", "1024-41-b-2-i-interp-1"},
+	}
+	sumOf := map[string]meta.SHA256{"1024.41": meta.SHA256(text41), "supplement-i/41": textSupp}
+	for _, bad := range []string{"1024.41", "supplement-i/41"} {
+		for _, st := range []struct {
+			name string
+			v    *meta.NullDate
+			h    meta.SHA256
+		}{
+			{"S2", date, ""}, {"S3", date, otherText},
+			{"S1", date, sumOf[bad]}, {"S4", &meta.NullDate{}, ""}, {"S5", &meta.NullDate{}, sumOf[bad]},
+			{"S6", nil, sumOf[bad]}, {"S7", nil, ""},
+		} {
+			root := corpusRoot(t)
+			stored41(t, root, date)
+			storedSuppOn(t, root, date)
+			setBinding(t, root, bad, st.v, st.h)
+			before := tree(t, root)
+			for _, id := range ids {
+				for _, args := range [][]string{{id}, {"--json", id}} {
+					code, stdout, stderr := textAtRoot(t, root, args...)
+					if (st.name == "S2" || st.name == "S3") && slices.Contains(refused[bad], id) {
+						if want := metaPath(bad) + `: verified_on "2026-11-20" `; code != 1 || stdout != "" || !strings.Contains(stderr, want) {
+							t.Errorf("%s %s, text %v: exit %d, stdout %q, stderr %q; want 1, nothing printed, and %q", bad, st.name, args, code, stdout, stderr, want)
+						}
+						continue
+					}
+					if code != 0 || stderr != "" {
+						t.Errorf("%s %s, text %v: exit %d, stderr %q; want 0", bad, st.name, args, code, stderr)
+						continue
+					}
+					printsBad := id != "1024-41-b-2-i-interp-1" == (bad == "1024.41")
+					if (st.name == "S5" || st.name == "S6") && printsBad {
+						want := "\nverified_sha256_text: \"" + string(sumOf[bad]) + "\"\n"
+						if args[0] == "--json" {
+							want = `"verified_sha256_text":"` + string(sumOf[bad]) + `"`
+						}
+						if !strings.Contains(stdout, want) {
+							t.Errorf("%s %s, text %v: stdout lacks %q, the hash as stored:\n%s", bad, st.name, args, want, stdout)
+						}
+					}
+				}
+			}
+			if !equalTrees(before, tree(t, root)) {
+				t.Errorf("%s %s: files changed", bad, st.name)
+			}
+		}
+	}
+	root := corpusRoot(t)
+	storedCommittedOn(t, root, "1024.30", nil)
+	setBinding(t, root, "1024.30", date, "")
+	if code, stdout, stderr := textAtRoot(t, root, "1024-30-a"); code != 1 || stdout != "" || !strings.Contains(stderr, metaPath("1024.30")+`: verified_on "2026-11-20" has no verified_sha256_text`) {
+		t.Errorf("1024.30 S2, text 1024-30-a: exit %d, stdout %q, stderr %q; want 1 naming its meta.yaml", code, stdout, stderr)
+	}
+}
+
+// TestTextRefusesAnUnboundDateLast (ADR 0018's "Where text checks", the
+// architect's, which for a comment is the owner's Q9: a comment's "refusal
+// order, wording and exit codes … stay as they are"): text's refusal of an
+// unbound date comes after every refusal it made before ADR 0018, still
+// before anything is printed. So an ID that names no anchor is a miss
+// (lookup.ErrNoAnchor, its own words) in a source whose date is unbound, a
+// comment's too; and a paragraph of 1024.41 whose own date is unbound gets
+// supplement-i/41's stored-file refusal while that source refuses. Of the
+// dates themselves, the printed source's is checked first (the same "Where
+// text checks"): a paragraph of 1024.41 with both dates unbound names
+// 1024.41's meta.yaml, not supplement-i/41's. Each exits 1 with nothing
+// printed and nothing written.
+func TestTextRefusesAnUnboundDateLast(t *testing.T) {
+	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
+	for _, tc := range []struct {
+		name      string
+		unbound   []string
+		id        string
+		edit      func(t *testing.T, root string)
+		want, not string // in stderr; not in it
+		miss      bool   // lookup.ErrNoAnchor
+	}{
+		{"no such paragraph", []string{"1024.41"}, "1024-41-z", nil, `no anchor "1024-41-z" in 1024.41`, "verified_on", true},
+		{"no such comment", []string{"supplement-i/41"}, "1024-41-b-2-i-interp-99", nil, `no anchor "1024-41-b-2-i-interp-99" in supplement-i/41`, "verified_on", true},
+		{"a paragraph while supplement-i/41 refuses", []string{"1024.41"}, "1024-41-a",
+			func(t *testing.T, root string) { writeFile(t, root, dirSupp+"text.md", "stale\n") },
+			dirSupp + "text.md", "verified_on", false},
+		{"a paragraph with comments while both dates are unbound", []string{"1024.41", "supplement-i/41"}, "1024-41-b-2-i", nil,
+			metaPath("1024.41") + `: verified_on "2026-11-20" has no verified_sha256_text`, metaPath("supplement-i/41"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := corpusRoot(t)
+			stored41(t, root, date)
+			storedSuppOn(t, root, date)
+			for _, id := range tc.unbound {
+				setBinding(t, root, id, date, "")
+			}
+			if tc.edit != nil {
+				tc.edit(t, root)
+			}
+			before := tree(t, root)
+			for _, args := range [][]string{{tc.id}, {"--json", tc.id}} {
+				code, stdout, stderr := textAtRoot(t, root, args...)
+				if code != 1 || stdout != "" || !strings.Contains(stderr, tc.want) || strings.Contains(stderr, tc.not) {
+					t.Errorf("text %v: exit %d, stdout %q, stderr %q; want 1, nothing printed, %q and no %q", args, code, stdout, stderr, tc.want, tc.not)
+				}
+			}
+			if _, err := corpus(root).Anchor(tc.id); errors.Is(err, lookup.ErrNoAnchor) != tc.miss {
+				t.Errorf("Anchor(%q): %v; want ErrNoAnchor %t", tc.id, err, tc.miss)
+			}
+			if !equalTrees(before, tree(t, root)) {
+				t.Errorf("files changed")
+			}
+		})
 	}
 }

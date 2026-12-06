@@ -1,15 +1,17 @@
 // Tests for `regcorpus meta set` (R1, plan step 3; ADRs 0010 and 0011): it
 // sets version_effective_date or version_fr_citations in a stored source's
-// meta.yaml through internal/meta and changes nothing else; it sets no other
-// field; each citation must be in the citation note (<CITA>) of the raw XML
-// meta.yaml describes; the exit codes are 0 ok, 1 refused by what is stored,
-// 2 usage or a file it can't read or write. Offline.
+// meta.yaml through internal/meta and changes nothing else but what the
+// writer's rule changes (ADR 0018); it sets no other field; each citation
+// must be in the citation note (<CITA>) of the raw XML meta.yaml describes;
+// the exit codes are 0 ok, 1 refused by what is stored, 2 usage or a file
+// it can't read or write. Offline.
 package ecfr
 
 import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -397,6 +399,17 @@ func TestMetaHelpGivesTheExitCodes(t *testing.T) {
 				t.Errorf("%q: the Exit 1 list lacks %q", args, w)
 			}
 		}
+		// ADR 0018: the root check, and what every write of meta.yaml does.
+		flat := strings.Join(strings.Fields(stdout), " ")
+		for _, w := range []string{
+			`the field named is set and every other field is kept as it is, but that the write sets a verified_on date not bound to sha256_text to null and removes a verified_sha256_text beside it or beside no date, as every write of meta.yaml does (ADR 0018). The line then says what that changed: "verified_on: null" and why, or that a verified_sha256_text beside no date was removed; one beside the date set to null goes with the date and is not named. Setting the value a field already has writes nothing unless it clears such a date or hash.`,
+			`a regular file with sha256_raw's bytes; and that raw file is one well-formed XML document whose root element is the section's (<DIV8 TYPE="SECTION" N="<section>">, or for supplement-i/41 <DIV9 TYPE="APPENDIX" N="Supplement I to Part 1024">), the check fetch makes before storing a body (ADR 0018).`,
+			"raw XML that is not well-formed or whose root element isn't the section's (the check fetch makes before storing a body), or, when setting citations, a citation the note doesn't cite",
+		} {
+			if !strings.Contains(flat, w) {
+				t.Errorf("%q: usage lacks %q", args, w)
+			}
+		}
 	}
 }
 
@@ -451,8 +464,13 @@ func TestMetaSetWriteFailureExitsTwo(t *testing.T) {
 
 // TestCommittedSourcesCarryStep3Fields: each committed source's meta.yaml
 // has version_effective_date and version_fr_citations (R1, plan step 3), and
-// setting them again on a copy is a no-op: each citation is in the citation
-// note of the committed raw XML meta.yaml describes. Needs the repository.
+// setting them again on a copy keeps them: each citation is in the citation
+// note of the committed raw XML meta.yaml describes. It is a no-op unless
+// the copy holds a verified_sha256_text beside no date, which the writer's
+// rule removes (the owner's Q8: the merge check ignores one). A date not
+// bound to sha256_text is no exception: the writer sets it to null, so this
+// test fails on it (R1), as TestCommittedVerifiedDatesAreBound does.
+// Needs the repository.
 func TestCommittedSourcesCarryStep3Fields(t *testing.T) {
 	top := repoTop(t)
 	for _, s := range sources {
@@ -477,6 +495,7 @@ func TestCommittedSourcesCarryStep3Fields(t *testing.T) {
 			writeFile(t, root, s.dir()+"/meta.yaml", string(b))
 			writeFile(t, root, s.dir()+"/"+raw, string(body))
 			before := tree(t, root)
+			stray := !m.Dated() && m.VerifiedSHA256Text != ""
 			cites := make([]string, len(m.VersionFRCitations))
 			for i, c := range m.VersionFRCitations {
 				cites[i] = string(c)
@@ -486,11 +505,18 @@ func TestCommittedSourcesCarryStep3Fields(t *testing.T) {
 				append([]string{"version_fr_citations"}, cites...),
 			} {
 				code, stdout, stderr := metaAt(t, root, append([]string{"set", s.Name}, args...)...)
-				if code != 0 || !strings.HasPrefix(stdout, s.Name+": unchanged ") {
-					t.Errorf("%q: exit %d, stdout %q, stderr %q; want 0, unchanged", args, code, stdout, stderr)
+				if code != 0 || !stray && !strings.HasPrefix(stdout, s.Name+": unchanged ") {
+					t.Errorf("%q: exit %d, stdout %q, stderr %q; want 0, and unchanged unless the writer's rule removes a verified_sha256_text beside no date", args, code, stdout, stderr)
+				}
+				after, err := meta.Parse([]byte(readFile(t, root, s.dir()+"/meta.yaml")))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if after.VersionEffectiveDate != m.VersionEffectiveDate || !slices.Equal(after.VersionFRCitations, m.VersionFRCitations) {
+					t.Errorf("%q: version_effective_date %q, version_fr_citations %q; want them as committed", args, after.VersionEffectiveDate, after.VersionFRCitations)
 				}
 			}
-			if !equalTrees(before, tree(t, root)) {
+			if !stray && !equalTrees(before, tree(t, root)) {
 				t.Errorf("files changed")
 			}
 		})
@@ -757,6 +783,132 @@ func TestCitationsComeOnlyFromXMLFetchWouldStore(t *testing.T) {
 			}
 			if !equalTrees(before, tree(t, root)) {
 				t.Errorf("files changed")
+			}
+		})
+	}
+}
+
+// TestMetaSetRefusesARawFileWithAnotherRoot (ADR 0018, the owner's Q3):
+// meta set checks that the stored raw file, the one meta.yaml records, is
+// one well-formed document whose root element, TYPE and N are the
+// source's, as fetch checks a body before storing it, before it sets
+// either field. Each raw file here has sha256_raw's bytes and, but in the
+// rows that pin the order, a note that cites the citation set, so only the
+// root check can refuse it: exit 1, the raw file named, nothing printed or
+// written. Where the note doesn't cite it either, the root is what is
+// refused, the root check running first.
+func TestMetaSetRefusesARawFileWithAnotherRoot(t *testing.T) {
+	const cite = "90 FR 1"
+	settings := [][]string{{keyEffective, "2001-01-01"}, {keyCitations, cite}}
+	for _, s := range sources {
+		r := s.root()
+		wrong := map[string]rootElement{
+			"element": {map[string]string{"DIV8": "DIV9", "DIV9": "DIV8"}[r.Name], r.Type, r.N},
+			"TYPE":    {r.Name, map[string]string{"SECTION": "APPENDIX", "APPENDIX": "SECTION"}[r.Type], r.N},
+			"N":       {r.Name, r.Type, "1024.99"},
+		}
+		for what, w := range wrong {
+			for _, set := range settings {
+				t.Run(s.Name+", another "+what+", "+set[0], func(t *testing.T) {
+					root := corpusRoot(t)
+					storedSourceBody(t, root, s.Name, rawOf(w, sectionContent, []meta.Citation{cite}))
+					before := tree(t, root)
+					code, stdout, stderr := metaAt(t, root, append([]string{"set", s.Name}, set...)...)
+					want := rawPath(s.Name) + ": not " + s.Identifier + "'s eCFR XML: root element " + w.String()
+					if code != 1 || stdout != "" || !strings.Contains(stderr, want) {
+						t.Errorf("exit %d, stdout %q, stderr %q; want 1, nothing printed, and %q", code, stdout, stderr, want)
+					}
+					if !equalTrees(before, tree(t, root)) {
+						t.Errorf("files changed")
+					}
+				})
+			}
+		}
+	}
+	// The root check runs before either field's own check (ADR 0018): a
+	// raw file with another root whose note doesn't cite the citation set
+	// is refused for its root.
+	for _, s := range sources {
+		r := s.root()
+		w := rootElement{r.Name, r.Type, "1024.99"}
+		root := corpusRoot(t)
+		storedSourceBody(t, root, s.Name, rawOf(w, sectionContent, []meta.Citation{cite}))
+		before := tree(t, root)
+		code, stdout, stderr := metaAt(t, root, "set", s.Name, keyCitations, "99 FR 1")
+		want := rawPath(s.Name) + ": not " + s.Identifier + "'s eCFR XML: root element " + w.String()
+		if code != 1 || stdout != "" || !strings.Contains(stderr, want) {
+			t.Errorf("%s, another N and an uncited citation: exit %d, stdout %q, stderr %q; want 1, nothing printed, and %q", s.Name, code, stdout, stderr, want)
+		}
+		if !equalTrees(before, tree(t, root)) {
+			t.Errorf("%s, another N and an uncited citation: files changed", s.Name)
+		}
+	}
+	// Another source's committed raw file, whose note cites the citation:
+	// 1024.30's, stored as 1024.41.
+	root := corpusRoot(t)
+	storedSourceBody(t, root, "1024.41", repoFile(t, rawPath("1024.30")))
+	before := tree(t, root)
+	code, stdout, stderr := metaAt(t, root, "set", "1024.41", keyCitations, "81 FR 72370")
+	if want := rawPath("1024.41") + `: not 1024.41's eCFR XML: root element <DIV8 TYPE="SECTION" N="1024.30">`; code != 1 || stdout != "" || !strings.Contains(stderr, want) {
+		t.Errorf("1024.30's raw XML as 1024.41: exit %d, stdout %q, stderr %q; want 1 and %q", code, stdout, stderr, want)
+	}
+	if !equalTrees(before, tree(t, root)) {
+		t.Errorf("1024.30's raw XML as 1024.41: files changed")
+	}
+	// Raw XML that isn't well-formed refuses either field. Citations were
+	// refused before (anchors.Cited): that row is a regression row.
+	for _, set := range settings {
+		root := notedCorpus(t, "<CITA TYPE=N>["+cite+", May 16, 2025]</CITA>")
+		before := tree(t, root)
+		code, stdout, stderr := metaAt(t, root, append([]string{"set", "1024.41"}, set...)...)
+		if want := rawPath("1024.41") + ": not well-formed XML: "; code != 1 || stdout != "" || !strings.Contains(stderr, want) {
+			t.Errorf("%s, not well-formed: exit %d, stdout %q, stderr %q; want 1 and %q", set[0], code, stdout, stderr, want)
+		}
+		if !equalTrees(before, tree(t, root)) {
+			t.Errorf("%s, not well-formed: files changed", set[0])
+		}
+	}
+}
+
+// TestMetaSetClearsAnUnboundDateOrAStrayHash (ADR 0018, the owner's Q1 and
+// Q8): meta set's write, as every write of meta.yaml, sets a verified_on
+// date not bound to sha256_text to null and removes a verified_sha256_text
+// beside it or beside no date, so setting a field to the value it has writes
+// then, and the line says what that changed: the date set to null (S2, S3),
+// not a hash beside it, or the stray hash removed (S5, S6). A bound date is
+// kept, and the same call writes nothing.
+func TestMetaSetClearsAnUnboundDateOrAStrayHash(t *testing.T) {
+	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
+	line := "1024.41: %s " + metaPath("1024.41") + `: version_effective_date: "2025-07-15"`
+	for _, tc := range []struct {
+		name string
+		v    *meta.NullDate
+		h    meta.SHA256
+		want string
+	}{
+		{"S2 a date with no hash", date, "", strings.Replace(line, "%s", "wrote", 1) + unboundTail + "\n"},
+		{"S3 a date bound to another sha256_text", date, otherText, strings.Replace(line, "%s", "wrote", 1) + unboundTail + "\n"},
+		{"S5 null beside a hash", &meta.NullDate{}, meta.SHA256(text41), strings.Replace(line, "%s", "wrote", 1) + removedTail + "\n"},
+		{"S6 absent beside a hash", nil, meta.SHA256(text41), strings.Replace(line, "%s", "wrote", 1) + removedTail + "\n"},
+		{"S1 a date bound to sha256_text", date, meta.SHA256(text41), strings.Replace(line, "%s", "unchanged", 1) + "\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := corpusRoot(t)
+			stored41(t, root, nil)
+			before := setBinding(t, root, "1024.41", tc.v, tc.h)
+			code, stdout, stderr := metaAt(t, root, "set", "1024.41", keyEffective, "2025-07-15")
+			if code != 0 || stdout != tc.want || stderr != "" {
+				t.Fatalf("exit %d, stdout %q, stderr %q; want 0 and %q", code, stdout, stderr, tc.want)
+			}
+			m, err := meta.Parse([]byte(readFile(t, root, metaPath("1024.41"))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m.Binding() != nil || (m.VerifiedSHA256Text != "") != m.Dated() {
+				t.Errorf("meta.yaml after: verified_on %+v, verified_sha256_text %q", m.VerifiedOn, m.VerifiedSHA256Text)
+			}
+			if tc.name[:2] == "S1" && readFile(t, root, metaPath("1024.41")) != before {
+				t.Errorf("meta.yaml rewritten")
 			}
 		})
 	}

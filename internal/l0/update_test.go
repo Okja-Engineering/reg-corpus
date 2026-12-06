@@ -157,34 +157,60 @@ func TestUpdateWritesOnlyTheSourcesOwnFiles(t *testing.T) {
 	}
 }
 
-// TestUpdateNullsVerifiedOnWithANewSHA256Text: verified_on vouches for one
+// TestUpdateKeepsOnlyABoundVerifiedOn: verified_on vouches for one
 // sha256_text (the owner's call Q5, 2026-11-28, on the chief of staff's
-// round-2 ruling §1 of PR #11, which came from the owner's step 6 calls F1
-// and F5; ADR 0015), so the one writer sets it to null in any write whose
-// sha256_text differs from the stored one, whatever set did with it, and
-// keeps it in a write whose sha256_text is the stored one. A verified_on
-// that is absent (no run has vouched) stays absent.
-func TestUpdateNullsVerifiedOnWithANewSHA256Text(t *testing.T) {
+// round-2 ruling §1 of PR #11; ADR 0015), the one verified_sha256_text names
+// (ADR 0018, the owner's Q1). So the one writer sets verified_on to null in
+// any write whose sha256_text differs from the stored one, or that would
+// leave a date not bound to sha256_text, whatever set did with it, removing
+// a verified_sha256_text beside it (the architect's Unbind), and removes one
+// beside no date (the owner's Q8). It keeps a bound date in a write whose
+// sha256_text is the stored one. A verified_on that is absent (no run has
+// vouched) stays absent. A call that changes nothing else still writes when
+// the rule changes the file. Wrote says what the rule changed of what set
+// left, so each command can say it in the same words: a date it set to null
+// and which rule did (Nulled: NewText for a sha256_text other than the
+// stored one, ADR 0015, named whenever it holds; else Unbound, for a date
+// not bound to the sha256_text written, ADR 0018), or a verified_sha256_text
+// beside no date it removed (Removed), and only once meta.yaml is written:
+// where the rule only undoes what set did (a date with no hash set over a
+// stored null), the file is as it was, so nothing is written and Wrote says
+// nothing.
+func TestUpdateKeepsOnlyABoundVerifiedOn(t *testing.T) {
 	const (
 		old   = meta.SHA256("1111111111111111111111111111111111111111111111111111111111111111")
 		other = meta.SHA256("2222222222222222222222222222222222222222222222222222222222222222")
 	)
 	date := &meta.NullDate{Date: "2025-01-04", Valid: true}
+	null := &meta.NullDate{}
 	for _, tc := range []struct {
 		name     string
 		stored   *meta.NullDate // verified_on as stored, beside sha256_text old
+		storedH  meta.SHA256    // verified_sha256_text as stored
 		sum      meta.SHA256    // the sha256_text set writes
 		setDate  bool           // set also writes verified_on, a date
+		setH     meta.SHA256    // and, if not "", verified_sha256_text
 		want     *meta.NullDate
+		wantH    meta.SHA256
 		wantMeta bool
+		cleared  string // what Wrote says the rule changed: "", "text" (Nulled: NewText), "unbound" (Nulled: Unbound) or "hash" (Removed)
 	}{
-		{"a date, the same sha256_text", date, old, false, date, false},
-		{"a date, another sha256_text", date, other, false, &meta.NullDate{}, true},
-		{"a date, sha256_text removed", date, "", false, &meta.NullDate{}, true},
-		{"null, another sha256_text", &meta.NullDate{}, other, false, &meta.NullDate{}, true},
-		{"absent, another sha256_text", nil, other, false, nil, true},
-		{"a date set with another sha256_text", nil, other, true, &meta.NullDate{}, true},
-		{"a date set with the same sha256_text", nil, old, true, date, true},
+		{"S1, the same sha256_text", date, old, old, false, "", date, old, false, ""},
+		{"S1, another sha256_text", date, old, other, false, "", null, "", true, "text"},
+		{"S1, sha256_text removed", date, old, "", false, "", null, "", true, "text"},
+		{"S2, the same sha256_text", date, "", old, false, "", null, "", true, "unbound"},
+		{"S2, another sha256_text", date, "", other, false, "", null, "", true, "text"},
+		{"S3, the same sha256_text", date, other, old, false, "", null, "", true, "unbound"},
+		{"S3, the sha256_text its hash names", date, other, other, false, "", null, "", true, "text"},
+		{"S5, the same sha256_text", null, old, old, false, "", null, "", true, "hash"},
+		{"S5, another sha256_text", null, old, other, false, "", null, "", true, "hash"},
+		{"S6, the same sha256_text", nil, old, old, false, "", nil, "", true, "hash"},
+		{"S4, another sha256_text", null, "", other, false, "", null, "", true, ""},
+		{"S7, another sha256_text", nil, "", other, false, "", nil, "", true, ""},
+		{"a date set with another sha256_text", nil, "", other, true, other, null, "", true, "text"},
+		{"a date set bound to the same sha256_text", nil, "", old, true, old, date, old, true, ""},
+		{"a date set with no verified_sha256_text", nil, "", old, true, "", null, "", true, "unbound"},
+		{"S4, a date set with no verified_sha256_text", null, "", old, true, "", null, "", false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -194,7 +220,7 @@ func TestUpdateNullsVerifiedOnWithANewSHA256Text(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			m.VerifiedOn, m.SHA256Text = tc.stored, old
+			m.VerifiedOn, m.VerifiedSHA256Text, m.SHA256Text = tc.stored, tc.storedH, old
 			b, err := meta.Marshal(m)
 			if err != nil {
 				t.Fatal(err)
@@ -203,19 +229,23 @@ func TestUpdateNullsVerifiedOnWithANewSHA256Text(t *testing.T) {
 			b, w, err := Update(root, testSrc, func(m *meta.Meta, _ []byte, _ State) (*Derived, error) {
 				m.SHA256Text = tc.sum
 				if tc.setDate {
-					m.VerifiedOn = date
+					m.VerifiedOn, m.VerifiedSHA256Text = date, tc.setH
 				}
 				return nil, nil
 			})
 			if err != nil || w.Meta != tc.wantMeta {
 				t.Fatalf("Update: %+v, %v; want meta.yaml written %t", w, err, tc.wantMeta)
 			}
+			if w.Nulled != map[string]NullRule{"text": NewText, "unbound": Unbound}[tc.cleared] || w.Removed != (tc.cleared == "hash") {
+				t.Errorf("Update: %+v; want the rule's change %q", w, tc.cleared)
+			}
 			got, err := meta.Parse(b)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.SHA256Text != tc.sum || !equalNullDates(got.VerifiedOn, tc.want) {
-				t.Errorf("sha256_text %q, verified_on %+v; want %q, %+v", got.SHA256Text, got.VerifiedOn, tc.sum, tc.want)
+			if got.SHA256Text != tc.sum || !equalNullDates(got.VerifiedOn, tc.want) || got.VerifiedSHA256Text != tc.wantH {
+				t.Errorf("sha256_text %q, verified_on %+v, verified_sha256_text %q; want %q, %+v, %q",
+					got.SHA256Text, got.VerifiedOn, got.VerifiedSHA256Text, tc.sum, tc.want, tc.wantH)
 			}
 			if on := snapshot(t, root)[testSrc.MetaPath()]; on != string(b) {
 				t.Errorf("meta.yaml on disk %q; Update returned %q", on, b)
@@ -253,30 +283,61 @@ func TestUpdateRefusesADirectoryOutsideTheRoot(t *testing.T) {
 
 // TestUpdateRefusesBeforeWritingAnything: something other than a regular
 // file at tree.json or text.md is a *Conflict, and neither the other
-// derived file nor meta.yaml is written.
+// derived file nor meta.yaml is written. Wrote says nothing was: not even
+// what the writer's rule would have changed of a verified_on date not
+// bound to sha256_text or a verified_sha256_text beside no date (ADR
+// 0018), since it changed nothing on disk.
 func TestUpdateRefusesBeforeWritingAnything(t *testing.T) {
+	date := &meta.NullDate{Date: "2025-01-04", Valid: true}
 	for _, name := range []string{"tree.json", "text.md"} {
 		for kind, mk := range map[string]func(p string) error{
 			"a symlink":   func(p string) error { return os.Symlink("elsewhere", p) },
 			"a directory": func(p string) error { return os.Mkdir(p, 0o755) },
 		} {
-			t.Run(kind+" at "+name, func(t *testing.T) {
-				root, _ := storedSource(t)
-				if err := mk(filepath.Join(root, filepath.FromSlash(testSrc.Dir), name)); err != nil {
-					t.Fatal(err)
-				}
-				before := snapshot(t, root)
-				_, w, err := Update(root, testSrc, derived("T", "X"))
-				var c *Conflict
-				if !errors.As(err, &c) || w != (Wrote{}) || !strings.Contains(err.Error(), testSrc.Dir+"/"+name) {
-					t.Errorf("%+v, %v; want a conflict naming %s, nothing written", w, err, name)
-				}
-				if got := changes(before, snapshot(t, root)); len(got) > 0 {
-					t.Errorf("changed %q", got)
-				}
-			})
+			for _, st := range []struct {
+				name string
+				v    *meta.NullDate
+				h    meta.SHA256
+			}{
+				{"no date", nil, ""},
+				{"S2 a date with no hash", date, ""},
+				{"S5 null beside a hash", &meta.NullDate{}, "1111111111111111111111111111111111111111111111111111111111111111"},
+			} {
+				t.Run(kind+" at "+name+", "+st.name, func(t *testing.T) {
+					root, _ := storedSource(t)
+					setVerified(t, root, st.v, st.h)
+					if err := mk(filepath.Join(root, filepath.FromSlash(testSrc.Dir), name)); err != nil {
+						t.Fatal(err)
+					}
+					before := snapshot(t, root)
+					_, w, err := Update(root, testSrc, derived("T", "X"))
+					var c *Conflict
+					if !errors.As(err, &c) || w != (Wrote{}) || !strings.Contains(err.Error(), testSrc.Dir+"/"+name) {
+						t.Errorf("%+v, %v; want a conflict naming %s, nothing written", w, err, name)
+					}
+					if got := changes(before, snapshot(t, root)); len(got) > 0 {
+						t.Errorf("changed %q", got)
+					}
+				})
+			}
 		}
 	}
+}
+
+// setVerified rewrites testSrc's meta.yaml under root with verified_on v
+// and verified_sha256_text h.
+func setVerified(t *testing.T, root string, v *meta.NullDate, h meta.SHA256) {
+	t.Helper()
+	m, err := meta.Parse([]byte(snapshot(t, root)[testSrc.MetaPath()]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.VerifiedOn, m.VerifiedSHA256Text = v, h
+	b, err := meta.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, filepath.Join(root, filepath.FromSlash(testSrc.Dir)), "meta.yaml", string(b))
 }
 
 // TestReadMatchesNamesExactly: a name that differs from meta.yaml,

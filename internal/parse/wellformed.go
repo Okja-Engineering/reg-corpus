@@ -40,8 +40,11 @@ const xmlSpace = " \t\r\n"
 
 // WellFormed returns nil when b is one well-formed XML document; otherwise a
 // *FormError, or what root returned. It is the one check of an XML document's
-// form: among others, fetch (internal/ecfr) runs it on every body it stores, meta set on the
-// raw XML it reads citations from, and Parse before its own, stricter rules.
+// form: among others, fetch (internal/ecfr) runs it on every body it stores
+// and on the stored raw file meta set or a section's --latest reads (ADR
+// 0018), anchors.Cited on the raw XML it reads citations from,
+// internal/govinfo on each granule it reads, and Parse before its own,
+// stricter rules.
 // It is not an XML 1.0 validator: it checks what encoding/xml's strict parse
 // checks (syntax, nesting, unknown entities, unquoted attributes, characters
 // XML forbids) and, on top:

@@ -1,5 +1,5 @@
 // Package meta owns an L0 source's meta.yaml schema (spec "L0 meta.yaml";
-// R1): its thirteen fields, their names, order, types and how each value is
+// R1): its fourteen fields, their names, order, types and how each value is
 // written (ADR 0010). Every command that writes a meta.yaml builds
 // a Meta and writes what Marshal returns, and reads one only through Parse.
 // It does no file I/O: internal/l0 stores, checks and replaces the file.
@@ -28,7 +28,18 @@
 //     The others are absent until the plan step that owns them sets them:
 //     version_effective_date and version_fr_citations (plan step 3,
 //     `regcorpus meta set`), sha256_text (plan step 5, `regcorpus parse`,
-//     internal/anchors) and verified_on (plan step 6, `fetch --verify`).
+//     internal/anchors), verified_on (plan step 6, `fetch --verify`) and
+//     verified_sha256_text (`fetch --verify`, ADR 0018), the sha256_text the
+//     match that set verified_on checked, the last field.
+//   - Dated, Verified, Binding and Unbind read and clear that binding:
+//     Verified is a verified_on date bound to sha256_text (the hash equal
+//     to it); Binding is an error for a date not so bound and nil for any
+//     other pairing, a hash beside no date included; Unbind sets a date or
+//     null to null and removes the hash. Parse and Marshal take every
+//     pairing, so no pairing stops parse or fetch --verify before the
+//     write that repairs it; neither repairs one in a source whose stored
+//     files refuse, and --verify writes nothing on a finding (ADR 0018,
+//     Consequences).
 //
 // Which command writes which field, and the checks each makes, live with the
 // command (internal/ecfr: fetch and meta set; internal/anchors: parse) and

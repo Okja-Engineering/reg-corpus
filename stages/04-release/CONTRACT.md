@@ -22,15 +22,18 @@ Run in this order, on the owner's machine (steps 1 and 2 need eCFR and
 govinfo, which the cloud workspace can't reach); each must exit 0:
 1. `regcorpus fetch --latest` (R1b; spec decision 14). Exit 0 means eCFR's
    latest version of each stored section is its stored one (a newer, an older
-   or a removed latest version exits 1), but for Supplement I a newer latest
-   version that removed nothing, dated no later than the date eCFR is up to
-   date as of, whose 41() slice hashes to the stored `sha256_text`, is
-   information and exits 0; one whose fetched XML doesn't build or whose
-   slice has another `sha256_text`, or one that removed nothing and is dated
-   after that date, exits 1 (spec decision 16).
+   or a removed latest version exits 1, as does a section's raw XML that
+   isn't one well-formed document with the section's root element, `TYPE` and
+   `N`; ADR 0018), but for Supplement I a newer latest version that removed
+   nothing, dated no later than the date eCFR is up to date as of, whose 41()
+   slice hashes to the stored `sha256_text`, is information and exits 0; one
+   whose fetched XML doesn't build or whose slice has another `sha256_text`,
+   or one that removed nothing and is dated after that date, exits 1 (spec
+   decision 16).
 2. `regcorpus fetch --verify` (R1; spec decision 14). Exit 0 means each
    stored source's normalized text still matches a fresh fetch and the
-   govinfo 2026 edition, and its `verified_on` is set.
+   govinfo 2026 edition, its citation note, normalized, is the fresh fetch's,
+   and its `verified_on` is set and bound to its `sha256_text` (ADR 0018).
 3. `regcorpus check --corpus --complete` (R5, C6; plan step 13). Exit 0 means
    the per-commit C6 rules pass, including ID continuity (every ID in the
    previous release still exists, active or superseded or withdrawn), every

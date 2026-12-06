@@ -63,16 +63,41 @@ func exists(root, slash string) bool {
 	return err == nil
 }
 
+// committedTail is what parse prints after sha256_text on meta.yaml's line
+// for a storedSource fixture of id, which keeps id's committed verified_on
+// and verified_sha256_text beside no sha256_text, when meta.yaml is verb
+// ("wrote" or "unchanged"). The write that sets sha256_text sets a date to
+// null (the owner's call Q5, 2026-11-28, on the chief of staff's round-2
+// ruling §1 of PR #11; ADR 0015), saying so with that rule, and removes a
+// hash beside no date, saying so (ADR 0018); after it, verified_on, if
+// present, is null.
+func committedTail(t *testing.T, id, verb string) string {
+	t.Helper()
+	m, err := meta.Parse(repoFile(t, metaPath(id)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if verb == "wrote" && m.Dated() {
+		return newTextTail
+	}
+	tail := ""
+	if m.VerifiedOn != nil {
+		tail = ", verified_on: null"
+	}
+	if verb == "wrote" && m.VerifiedSHA256Text != "" {
+		tail += removedTail
+	}
+	return tail
+}
+
 // lines41 is what parse prints for 1024.41 when each file is verb ("wrote"
-// or "unchanged"), its sha256_text sum. storedSource keeps the committed
-// verified_on beside no sha256_text, so once parse writes one, verified_on
-// is null (the owner's call Q5, 2026-11-28, on the chief of staff's round-2
-// ruling §1 of PR #11; ADR 0015).
-func lines41(verb string, sum meta.SHA256) string {
+// or "unchanged"), its sha256_text sum, from a storedSource fixture
+// (committedTail).
+func lines41(t *testing.T, verb string, sum meta.SHA256) string {
 	dir := "sources/ecfr/title-12/1024.41/"
 	return "1024.41: " + verb + " " + dir + "tree.json\n" +
 		"1024.41: " + verb + " " + dir + "text.md\n" +
-		"1024.41: " + verb + " " + dir + "meta.yaml: sha256_text: \"" + string(sum) + "\", verified_on: null\n"
+		"1024.41: " + verb + " " + dir + "meta.yaml: sha256_text: \"" + string(sum) + "\"" + committedTail(t, "1024.41", verb) + "\n"
 }
 
 func TestParseWritesThenChangesNothing(t *testing.T) {
@@ -84,7 +109,7 @@ func TestParseWritesThenChangesNothing(t *testing.T) {
 	}
 	for _, verb := range []string{"wrote", "unchanged"} {
 		code, stdout, stderr := parseAt(t, root, "1024.41")
-		if want := lines41(verb, d.SHA256Text); code != 0 || stdout != want || stderr != "" {
+		if want := lines41(t, verb, d.SHA256Text); code != 0 || stdout != want || stderr != "" {
 			t.Fatalf("exit %d, stdout %q, stderr %q; want 0 and\n%s", code, stdout, stderr, want)
 		}
 	}
@@ -147,9 +172,9 @@ func TestParseWritesNothingForANamingHeadingOutsideTheSlice(t *testing.T) {
 // 1024.30's and 1024.31's tree.json, text.md and sha256_text, 1024.31 read
 // as definitions, byte for byte the committed files, and a re-run prints
 // "unchanged" for each and changes nothing. storedSource keeps the
-// committed verified_on, which plan step 9's live run of fetch --verify
-// set, beside no sha256_text, so the new sha256_text sets it to null and
-// the line says so.
+// committed verified_on, which ADR 0018's live run of fetch --verify set,
+// beside no sha256_text, so the new sha256_text sets it to null and the
+// line says so (committedTail).
 func TestParseWritesTheCiteOnlySections(t *testing.T) {
 	root := corpusRoot(t)
 	storedSource(t, root, "1024.30")
@@ -164,13 +189,7 @@ func TestParseWritesTheCiteOnlySections(t *testing.T) {
 		for _, id := range []string{"1024.30", "1024.31"} {
 			dir := "sources/ecfr/title-12/" + id + "/"
 			want += id + ": " + verb + " " + dir + "tree.json\n" + id + ": " + verb + " " + dir + "text.md\n" +
-				id + ": " + verb + " " + dir + "meta.yaml: sha256_text: \"" + sums[id] + "\""
-			if m, err := meta.Parse(repoFile(t, metaPath(id))); err != nil {
-				t.Fatal(err)
-			} else if m.VerifiedOn != nil {
-				want += ", verified_on: null"
-			}
-			want += "\n"
+				id + ": " + verb + " " + dir + "meta.yaml: sha256_text: \"" + sums[id] + "\"" + committedTail(t, id, verb) + "\n"
 		}
 		if code != 0 || stdout != want || stderr != "" {
 			t.Fatalf("%s: exit %d, stdout %q, stderr %q; want 0 and\n%s", verb, code, stdout, stderr, want)
@@ -393,6 +412,12 @@ func TestParseUsageGivesExitCodes(t *testing.T) {
 		`1024.31 as definitions and every other section as labeled paragraphs`,
 		"the check above refuses, for supplement-i/41 its check of 1024.41 among it (no meta.yaml: run regcorpus fetch first)",
 		"or holds a heading, a paragraph or a citation note to go in text.md (for supplement-i/41, only the slice's heading and paragraphs) that text.md can't show as it reads",
+		// ADR 0018: the binding.
+		"keeping every other field but verified_on and verified_sha256_text: when sha256_text changes, or verified_on is a date not bound to sha256_text (verified_sha256_text absent or another), verified_on, if present, is set to null in the same write, since it vouches for no text this sha256_text names (only fetch --verify sets a date); and a verified_sha256_text beside a date so set to null, or beside no date, is removed (ADR 0018).",
+		// The ship gate's R4: the line says what the writer's rule
+		// changed, as meta set's does; round 2's S2: which rule set a
+		// date to null, and that a removed hash is added to the line.
+		`meta.yaml's line gives its sha256_text and, when it has one, its verified_on and verified_sha256_text, but a verified_on date the write set to null: the line ends instead with "verified_on: null" and the rule that set it, "sha256_text changed" or "it was a date not bound to sha256_text". When the write removed a verified_sha256_text beside no date, the line ends by saying so. meta set's line ends in the same words.`,
 	} {
 		if !strings.Contains(usage, want) {
 			t.Errorf("usage lacks %q:\n%s", want, stdout)

@@ -44,3 +44,4 @@ the sentences that now describe the past, and leaves them as written.
 | [0015](0015-text-prints-own-text-and-child-ids.md) | `regcorpus text` prints one anchor's own text, its children's IDs and its source's `meta.yaml` | Accepted |
 | [0016](0016-supplement-i-comments-are-a-sliced-source.md) | Supplement I's 41() comments are one sliced source; their headings resolve against 1024.41 and are not anchors | Accepted |
 | [0017](0017-cite-only-sections-and-definitions-anchored-by-term.md) | 1024.30 and 1024.31 are cite-only L0; 1024.31's definitions are anchored by their terms | Accepted |
+| [0018](0018-verified-on-binds-its-text.md) | `verified_on` is bound to the text it vouched for; `--verify` compares the citation note; `meta set` and a section's `--latest` check the raw root | Accepted |

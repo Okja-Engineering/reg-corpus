@@ -21,16 +21,26 @@ import (
 
 const dir41 = "sources/ecfr/title-12/1024.41/"
 
+// verifiedAs sets m's verified_on to v (nil: absent) as fetch --verify
+// leaves it: a date bound to m's sha256_text by verified_sha256_text, or
+// null or absent beside none (ADR 0018).
+func verifiedAs(m *meta.Meta, v *meta.NullDate) {
+	m.VerifiedOn, m.VerifiedSHA256Text = v, ""
+	if v != nil && v.Valid {
+		m.VerifiedSHA256Text = m.SHA256Text
+	}
+}
+
 // stored41 puts 1024.41's committed raw XML, tree.json and text.md into
 // root, and its committed meta.yaml with verified_on set to v (nil:
-// absent), and returns that meta.yaml.
+// absent; verifiedAs), and returns that meta.yaml.
 func stored41(t *testing.T, root string, v *meta.NullDate) string {
 	t.Helper()
 	m, err := meta.Parse(repoFile(t, metaPath("1024.41")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.VerifiedOn = v
+	verifiedAs(&m, v)
 	b, err := meta.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +66,8 @@ func storedSupp(t *testing.T, root string) string {
 	return readFile(t, root, metaPath("supplement-i/41"))
 }
 
-// storedSuppOn is storedSupp with verified_on set to v (nil: absent).
+// storedSuppOn is storedSupp with verified_on set to v (nil: absent;
+// verifiedAs).
 func storedSuppOn(t *testing.T, root string, v *meta.NullDate) string {
 	t.Helper()
 	storedSupp(t, root)
@@ -64,7 +75,7 @@ func storedSuppOn(t *testing.T, root string, v *meta.NullDate) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.VerifiedOn = v
+	verifiedAs(&m, v)
 	b, err := meta.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
@@ -73,20 +84,40 @@ func storedSuppOn(t *testing.T, root string, v *meta.NullDate) string {
 	return string(b)
 }
 
-// withVerifiedOn is meta.yaml b with line added after ecfr_up_to_date_as_of
-// (spec order: verified_on comes before sha256_raw).
+// withVerifiedOn is meta.yaml b, which has neither, with line added after
+// ecfr_up_to_date_as_of (spec order: verified_on comes before sha256_raw)
+// and, when line sets a date, verified_sha256_text, b's sha256_text, last
+// (ADR 0018).
 func withVerifiedOn(t *testing.T, b, line string) string {
 	t.Helper()
 	i := strings.Index(b, "sha256_raw: ")
-	if i < 0 {
-		t.Fatalf("no sha256_raw in %q", b)
+	if i < 0 || strings.Contains(b, "verified_") {
+		t.Fatalf("no sha256_raw, or a verified_ field, in %q", b)
 	}
-	return b[:i] + line + "\n" + b[i:]
+	out := b[:i] + line + "\n" + b[i:]
+	if line != "verified_on: null" {
+		_, sum, ok := strings.Cut(b, "\nsha256_text: ")
+		if !ok {
+			t.Fatalf("no sha256_text in %q", b)
+		}
+		out += "verified_sha256_text: " + sum
+	}
+	return out
+}
+
+// boundTail is what follows verified_on, verified, in a line --verify or
+// parse prints: verified_sha256_text, sum, when verified is a date (ADR
+// 0018).
+func boundTail(verified, sum string) string {
+	if verified == "null" {
+		return ""
+	}
+	return `, verified_sha256_text: "` + sum + `"`
 }
 
 // The govinfo paths the fake serves for 1024.30 and 1024.31 (plan step 9),
 // as for 1024.41: the link service, which redirects on the same host to
-// the granule, committed from the live run that set their verified_on.
+// the granule, committed from plan step 9's live run.
 var citeOnlyGranules = []struct{ id, link, content, granule string }{
 	{"1024.30", "/link/cfr/12/1024?link-type=xml&sectionnum=30&year=2026",
 		"/content/pkg/CFR-2026-title12-vol8/xml/CFR-2026-title12-vol8-sec1024-30.xml",
@@ -137,10 +168,11 @@ func verifyLines(t *testing.T, c *Client, cacheVerb, metaVerb, verified string) 
 		"1024.41: version: eCFR's latest 2025-07-15, stored source_version_date 2025-07-15: equal\n" +
 		"1024.41: tree: equal (91 nodes: the same paths in the same order, each with the same sha256)\n" +
 		"1024.41: sha256_text: equal, " + text41 + "\n" +
+		"1024.41: citation note: equal (normalized)\n" +
 		"1024.41: sha256_raw: fresh " + raw41 + ", stored " + raw41 + " (information only)\n" +
 		"1024.41: govinfo: " + c.Govinfo + govContent41 + " (DATE 2026-01-01, sha256 " + g + ")\n" +
 		"1024.41: govinfo 2026 edition: the heading and each of the 75 paragraphs equal the stored version's, normalized, and the text hashes to sha256_text\n" +
-		"1024.41: " + metaVerb + " " + metaPath("1024.41") + ": verified_on: " + verified + "\n" +
+		"1024.41: " + metaVerb + " " + metaPath("1024.41") + ": verified_on: " + verified + boundTail(verified, text41) + "\n" +
 		"1024.41: govinfo: " + cacheVerb + " " + cache41(g) + "\n"
 }
 
@@ -191,28 +223,60 @@ func TestVerifyWritesOneLineThenChangesNothing(t *testing.T) {
 	}
 }
 
-// TestVerifyKeepsADateAndReplacesNull: a match keeps a date already there
-// and replaces null (F5: V-a).
-func TestVerifyKeepsADateAndReplacesNull(t *testing.T) {
+// otherText is a sha256_text no source holds.
+const otherText = "2222222222222222222222222222222222222222222222222222222222222222"
+
+// setBinding sets verified_on to v (nil: absent) and verified_sha256_text to
+// h ("": absent) in source id's meta.yaml in root, whatever the pairing (ADR
+// 0018's states S1 to S7), and returns that meta.yaml.
+func setBinding(t *testing.T, root, id string, v *meta.NullDate, h meta.SHA256) string {
+	t.Helper()
+	m, err := meta.Parse([]byte(readFile(t, root, metaPath(id))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.VerifiedOn, m.VerifiedSHA256Text = v, h
+	b, err := meta.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, root, metaPath(id), string(b))
+	return string(b)
+}
+
+// TestVerifyKeepsABoundDateAndReplacesAnyOther: a match keeps a date bound
+// to sha256_text (F5: V-a), and replaces any other verified_on, with or
+// without a verified_sha256_text, by the run's UTC date bound to the
+// sha256_text it checked (ADR 0018, the owner's Q1 and Q4).
+func TestVerifyKeepsABoundDateAndReplacesAnyOther(t *testing.T) {
+	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
 	for _, tc := range []struct {
 		name     string
 		v        *meta.NullDate
+		h        meta.SHA256
 		verb     string
 		verified string
 	}{
-		{"a date", &meta.NullDate{Date: "2026-11-20", Valid: true}, "unchanged", `"2026-11-20"`},
-		{"null", &meta.NullDate{}, "wrote", `"2026-11-25"`},
+		{"S1 a date bound to sha256_text", date, meta.SHA256(text41), "unchanged", `"2026-11-20"`},
+		{"S2 a date with no hash", date, "", "wrote", `"2026-11-25"`},
+		{"S3 a date bound to another sha256_text", date, otherText, "wrote", `"2026-11-25"`},
+		{"S4 null", &meta.NullDate{}, "", "wrote", `"2026-11-25"`},
+		{"S5 null beside a hash", &meta.NullDate{}, meta.SHA256(text41), "wrote", `"2026-11-25"`},
+		{"S6 absent beside a hash", nil, meta.SHA256(text41), "wrote", `"2026-11-25"`},
+		{"S7 absent", nil, "", "wrote", `"2026-11-25"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, c := verifyFake(t)
 			root := corpusRoot(t)
-			stored41(t, root, tc.v)
+			stored41(t, root, nil)
+			setBinding(t, root, "1024.41", tc.v, tc.h)
 			code, stdout, stderr := verifyAt(t, root, c, "2026-11-25", "1024.41")
 			if want := verifyLines(t, c, "stored", tc.verb, tc.verified); code != 0 || stdout != want || stderr != "" {
 				t.Fatalf("exit %d, stdout\n%s\nstderr %q; want 0 and\n%s", code, stdout, stderr, want)
 			}
-			if got := readFile(t, root, metaPath("1024.41")); !strings.Contains(got, "verified_on: "+tc.verified+"\n") {
-				t.Errorf("meta.yaml\n%s\nwant verified_on: %s", got, tc.verified)
+			got := readFile(t, root, metaPath("1024.41"))
+			if want := "\nverified_on: " + tc.verified + "\n"; !strings.Contains(got, want) || !strings.HasSuffix(got, "\nverified_sha256_text: \""+text41+"\"\n") {
+				t.Errorf("meta.yaml\n%s\nwant verified_on: %s, and verified_sha256_text %s last", got, tc.verified, text41)
 			}
 		})
 	}
@@ -234,7 +298,7 @@ func TestVerifyPassesAByteOnlyReissue(t *testing.T) {
 		"1024.41: sha256_text: equal, " + text41 + "\n",
 		"1024.41: sha256_raw: fresh " + l0.SHA256Hex([]byte(fresh)) + ", stored " + raw41 + " (information only)\n",
 		"1024.41: raw text differs, normalized alike (information only): 1024-41-b-1\n",
-		"1024.41: wrote " + metaPath("1024.41") + ": verified_on: \"2026-11-25\"\n",
+		"1024.41: wrote " + metaPath("1024.41") + ": verified_on: \"2026-11-25\"" + boundTail(`"2026-11-25"`, text41) + "\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout lacks %q", want)
@@ -245,6 +309,198 @@ func TestVerifyPassesAByteOnlyReissue(t *testing.T) {
 	}
 	if got := readFile(t, root, rawPath("1024.41")); got != string(repoFile(t, rawPath("1024.41"))) {
 		t.Errorf("the stored raw XML changed")
+	}
+}
+
+// noteOf is the text of the one citation note in raw, an eCFR XML whose
+// note holds no markup, as the parser reads it.
+func noteOf(t *testing.T, raw string) string {
+	t.Helper()
+	_, rest, ok := strings.Cut(raw, `<CITA TYPE="N">`)
+	note, _, ok2 := strings.Cut(rest, "</CITA>")
+	if !ok || !ok2 || strings.Contains(note, "<") {
+		t.Fatalf("no plain citation note in the raw XML")
+	}
+	return note
+}
+
+// quotedNote is a note as --verify names it: normalized (decision 13
+// alone) and quoted.
+func quotedNote(t *testing.T, note string) string {
+	t.Helper()
+	n, err := anchors.Normalize(note)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strconv.Quote(n)
+}
+
+// TestVerifyComparesTheCitationNote (ADR 0018, the owner's Q2 and Q6): the
+// stored raw XML's citation note (<CITA>; for supplement-i/41 the whole
+// appendix's) must be the fresh fetch's, each normalized by decision 13
+// alone, a final line break included. A note that differs, or is on one
+// side only, is a finding: exit 1, both notes named on stdout and in the
+// error, govinfo never asked, nothing written. An empty note is not no
+// note, a section's or the appendix's, stored or fresh. Notes alike once
+// normalized, no note on either side, and a byte-only change outside
+// Supplement I's slice still pass.
+func TestVerifyComparesTheCitationNote(t *testing.T) {
+	raw41, rawS := string(repoFile(t, rawPath("1024.41"))), string(repoFile(t, rawPath("supplement-i/41")))
+	raw30, raw31 := string(repoFile(t, rawPath("1024.30"))), string(repoFile(t, rawPath("1024.31")))
+	note41, noteS := noteOf(t, raw41), noteOf(t, rawS)
+	cita := func(raw string) string { return `<CITA TYPE="N">` + noteOf(t, raw) + "</CITA>" }
+	replaced := func(raw, old, new string) string {
+		t.Helper()
+		if strings.Count(raw, old) != 1 {
+			t.Fatalf("%q is not in the raw XML once", old)
+		}
+		return strings.Replace(raw, old, new, 1)
+	}
+	noCITA41 := replaced(raw41, cita(raw41)+"\n", "")
+	emptyCITA41 := replaced(raw41, cita(raw41), `<CITA TYPE="N"></CITA>`)
+	// storedAs stores raw as 1024.41's version, citing nothing, as a note
+	// that is empty or missing cites nothing.
+	storedAs := func(raw string) func(t *testing.T) string {
+		return func(t *testing.T) string {
+			root := corpusRoot(t)
+			storeVersion(t, root, raw)
+			m, err := meta.Parse([]byte(readFile(t, root, metaPath("1024.41"))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.VersionFRCitations = nil
+			b, err := meta.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, root, metaPath("1024.41"), string(b))
+			return root
+		}
+	}
+	date := &meta.NullDate{Date: "2026-11-20", Valid: true}
+	for _, tc := range []struct {
+		name, id string
+		fresh    string                    // the fresh fetch's raw XML
+		store    func(t *testing.T) string // a corpus root, the stored source in it
+		line     string                    // the note's line on stdout, after "<id>: citation note: "
+		code     int
+	}{
+		{"a word of 1024.41's note", "1024.41", replaced(raw41, "May 16, 2025]", "May 17, 2025]"), nil,
+			"differs: stored " + quotedNote(t, note41) + ", fresh " + quotedNote(t, strings.Replace(note41, "May 16, 2025]", "May 17, 2025]", 1)), 1},
+		{"1024.41's fresh note without its final line break", "1024.41", replaced(raw41, "2025]\n</CITA>", "2025]</CITA>"), nil,
+			"differs: stored " + quotedNote(t, note41) + ", fresh " + quotedNote(t, strings.TrimSuffix(note41, "\n")), 1},
+		{"1024.41's stored note without its final line break", "1024.41", raw41,
+			func(t *testing.T) string {
+				root := corpusRoot(t)
+				storeVersion(t, root, replaced(raw41, "2025]\n</CITA>", "2025]</CITA>"))
+				return root
+			},
+			"differs: stored " + quotedNote(t, strings.TrimSuffix(note41, "\n")) + ", fresh " + quotedNote(t, note41), 1},
+		{"1024.41's fresh fetch with no note", "1024.41", noCITA41, nil,
+			"differs: stored " + quotedNote(t, note41) + ", fresh none", 1},
+		{"1024.41's fresh note empty", "1024.41", emptyCITA41, nil,
+			"differs: stored " + quotedNote(t, note41) + `, fresh ""`, 1},
+		// An empty note is not no note, either way round.
+		{"1024.41's stored note empty, the fresh fetch with none", "1024.41", noCITA41, storedAs(emptyCITA41),
+			`differs: stored "", fresh none`, 1},
+		{"1024.41's stored version with no note, the fresh note empty", "1024.41", emptyCITA41, storedAs(noCITA41),
+			`differs: stored none, fresh ""`, 1},
+		{"a page of the appendix's note, its 90 FR 20793 kept", "supplement-i/41", replaced(rawS, "88 FR 16542", "88 FR 16543"), nil,
+			"differs: stored " + quotedNote(t, noteS) + ", fresh " + quotedNote(t, strings.Replace(noteS, "88 FR 16542", "88 FR 16543", 1)), 1},
+		{"the appendix's fresh note empty", "supplement-i/41", replaced(rawS, cita(rawS), `<CITA TYPE="N"></CITA>`), nil,
+			"differs: stored " + quotedNote(t, noteS) + `, fresh ""`, 1},
+		{"the appendix's fresh fetch with no note", "supplement-i/41", replaced(rawS, cita(rawS), ""), nil,
+			"differs: stored " + quotedNote(t, noteS) + ", fresh none", 1},
+		{"a word of 1024.30's note", "1024.30", replaced(raw30, "Oct. 19, 2016]", "Oct. 20, 2016]"), nil,
+			"differs: stored " + quotedNote(t, noteOf(t, raw30)) + ", fresh " + quotedNote(t, strings.Replace(noteOf(t, raw30), "Oct. 19, 2016]", "Oct. 20, 2016]", 1)), 1},
+		{"a word of 1024.31's note", "1024.31", replaced(raw31, "May 16, 2025]", "May 17, 2025]"), nil,
+			"differs: stored " + quotedNote(t, noteOf(t, raw31)) + ", fresh " + quotedNote(t, strings.Replace(noteOf(t, raw31), "May 16, 2025]", "May 17, 2025]", 1)), 1},
+		// Guard rows: each exits 0. Before ADR 0018 each did too, without
+		// the citation note line it now prints.
+		{"no note on either side", "1024.41", noCITA41, storedAs(noCITA41),
+			"none, stored or fresh", 0},
+		{"White_Space runs and a no-break space in the note", "1024.41", replaced(raw41, "[78 FR 10876, Feb. 14, 2013,", "[78 FR 10876,  Feb. 14,\t2013,"), nil,
+			"equal (normalized)", 0},
+		// ADR 0018's correction to Q6, the chief of staff's: a second final
+		// line break collapses with the first under decision 13, so the
+		// notes compare equal; only a dropped one differs. (A section's
+		// fresh XML with it doesn't build:
+		// TestVerifyRefusesASectionNoteWithASecondFinalBreak.)
+		{"the appendix's fresh note with a second final line break", "supplement-i/41", replaced(rawS, "2025]\n</CITA>", "2025]\n\n</CITA>"), nil,
+			"equal (normalized)", 0},
+		{"a byte-only change in the appendix outside the slice", "supplement-i/41", replaced(rawS, "Coverage of RESPA", "Coverage  of RESPA"), nil,
+			"equal (normalized)", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, c := verifyFake(t)
+			f.set(xmlURI("2025-07-15", "supplement-i/41"), reply{body: rawS})
+			f.set(govContentSupp, reply{body: string(repoFile(t, granuleSupp))})
+			f.set(xmlURI(latest[tc.id], tc.id), reply{body: tc.fresh})
+			var root string
+			switch {
+			case tc.store != nil:
+				root = tc.store(t)
+			case tc.id == "supplement-i/41":
+				root, _ = suppRoot(t, date)
+			case tc.id == "1024.41":
+				root = corpusRoot(t)
+				stored41(t, root, date)
+			default:
+				root = corpusRoot(t)
+				storedCommittedOn(t, root, tc.id, date)
+			}
+			before := sourcesOf(t, root)
+			code, stdout, stderr := verifyAt(t, root, c, "2026-11-25", tc.id)
+			if want := tc.id + ": citation note: " + tc.line + "\n"; code != tc.code || !strings.Contains(stdout, want) {
+				t.Errorf("exit %d, stdout\n%s\nstderr %q; want %d and %q", code, stdout, stderr, tc.code, want)
+			}
+			if tc.code == 0 {
+				if stderr != "" {
+					t.Errorf("stderr %q", stderr)
+				}
+				return
+			}
+			finding := "regcorpus fetch: " + tc.id + ": eCFR's fresh fetch of " + latest[tc.id] + " differs from the stored version: citation note: " +
+				strings.TrimPrefix(tc.line, "differs: ") + "; nothing is written (R1)\n"
+			if stderr != finding {
+				t.Errorf("stderr %q; want %q", stderr, finding)
+			}
+			if !equalTrees(before, sourcesOf(t, root)) {
+				t.Errorf("files changed under sources/")
+			}
+			if asked(f, "/link/") || asked(f, "/content/") {
+				t.Errorf("govinfo was asked after a note that differs")
+			}
+		})
+	}
+}
+
+// TestVerifyRefusesASectionNoteWithASecondFinalBreak (ADR 0018's correction
+// to Q6, the chief of staff's): for a section, whose note text.md shows on
+// one line, a fresh note with a second final line break makes eCFR's fresh
+// XML fail to build as parse builds it, before the notes are compared, so
+// --verify exits 1 and writes nothing, as for any fresh XML that doesn't
+// build; the appendix's note, outside text.md, compares equal
+// (TestVerifyComparesTheCitationNote).
+func TestVerifyRefusesASectionNoteWithASecondFinalBreak(t *testing.T) {
+	raw41 := string(repoFile(t, rawPath("1024.41")))
+	if strings.Count(raw41, "2025]\n</CITA>") != 1 {
+		t.Fatal("1024.41's note doesn't end in one line break")
+	}
+	f, c := verifyFake(t)
+	f.set(xmlURI(latest["1024.41"], "1024.41"), reply{body: strings.Replace(raw41, "2025]\n</CITA>", "2025]\n\n</CITA>", 1)})
+	root := corpusRoot(t)
+	stored41(t, root, &meta.NullDate{Date: "2026-11-20", Valid: true})
+	before := sourcesOf(t, root)
+	code, stdout, stderr := verifyAt(t, root, c, "2026-11-25", "1024.41")
+	if want := "doesn't build as regcorpus parse builds the stored version: anchors: 1024.41 CITA holds a line break"; code != 1 || !strings.Contains(stderr, want) || strings.Contains(stdout, "citation note:") {
+		t.Errorf("exit %d, stdout\n%s\nstderr %q; want 1, no note compared, and %q", code, stdout, stderr, want)
+	}
+	if !equalTrees(before, sourcesOf(t, root)) {
+		t.Errorf("files changed under sources/")
+	}
+	if asked(f, "/link/") || asked(f, "/content/") {
+		t.Errorf("govinfo was asked")
 	}
 }
 
@@ -314,10 +570,23 @@ func TestVerifyEcfrMismatchesWriteNothing(t *testing.T) {
 	}
 }
 
+// unbound is meta.yaml b, whose verified_on line is date and which binds it
+// by verified_sha256_text, with verified_on null and no
+// verified_sha256_text: what a govinfo mismatch writes (ADR 0018).
+func unbound(t *testing.T, b, date string) string {
+	t.Helper()
+	i := strings.Index(b, "verified_sha256_text: ")
+	if i < 0 || !strings.Contains(b, date+"\n") {
+		t.Fatalf("no %s bound by verified_sha256_text in %q", date, b)
+	}
+	return strings.Replace(b[:i], date+"\n", "verified_on: null\n", 1)
+}
+
 // TestVerifyGovinfoMismatchWritesNull: a granule whose normalized text
-// differs by one word writes verified_on: null over an earlier date, prints
-// each differing paragraph, and exits 1 (F4 a, b; F8: E-a); a re-run that
-// still differs leaves null as it is.
+// differs by one word writes verified_on: null over an earlier date, bound
+// to sha256_text, and removes verified_sha256_text (ADR 0018), prints each
+// differing paragraph, and exits 1 (F4 a, b; F8: E-a); a re-run that still
+// differs leaves null as it is.
 func TestVerifyGovinfoMismatchWritesNull(t *testing.T) {
 	f, c := verifyFake(t)
 	g := strings.Replace(string(repoFile(t, granule41)), "application 45 days or more", "application 46 days or more", 1)
@@ -344,7 +613,7 @@ func TestVerifyGovinfoMismatchWritesNull(t *testing.T) {
 		if code != 1 || !strings.Contains(stderr, "verified_on") || !strings.Contains(stderr, "null") {
 			t.Errorf("run %d: exit %d, stderr %q; want 1 and an error saying verified_on is null", i+1, code, stderr)
 		}
-		if got, want := readFile(t, root, metaPath("1024.41")), strings.Replace(before, `verified_on: "2026-11-20"`, "verified_on: null", 1); got != want {
+		if got, want := readFile(t, root, metaPath("1024.41")), unbound(t, before, `verified_on: "2026-11-20"`); got != want {
 			t.Errorf("run %d: meta.yaml\n%s\nwant\n%s", i+1, got, want)
 		}
 	}
@@ -461,7 +730,7 @@ func TestVerifyRefusalsWriteNothingAndAskNothing(t *testing.T) {
 }
 
 // storedCommittedOn is storedCommitted with verified_on set to v (nil:
-// absent), and returns that meta.yaml.
+// absent; verifiedAs), and returns that meta.yaml.
 func storedCommittedOn(t *testing.T, root, id string, v *meta.NullDate) string {
 	t.Helper()
 	storedCommitted(t, root, id)
@@ -469,13 +738,23 @@ func storedCommittedOn(t *testing.T, root, id string, v *meta.NullDate) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.VerifiedOn = v
+	verifiedAs(&m, v)
 	b, err := meta.Marshal(m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, root, metaPath(id), string(b))
 	return string(b)
+}
+
+// committedText is source id's committed sha256_text.
+func committedText(t *testing.T, id string) string {
+	t.Helper()
+	m, err := meta.Parse(repoFile(t, metaPath(id)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(m.SHA256Text)
 }
 
 // TestVerifyEverySource: with no section, --verify covers every source,
@@ -497,11 +776,34 @@ func TestVerifyEverySource(t *testing.T) {
 		t.Errorf("exit %d, stderr %q; want 0 and nothing\n%s", code, stderr, stdout)
 	}
 	for _, id := range []string{"1024.41", "supplement-i/41", "1024.30", "1024.31"} {
-		if want := id + ": wrote " + metaPath(id) + `: verified_on: "2026-11-25"` + "\n"; !strings.Contains(stdout, want) {
+		if want := id + ": wrote " + metaPath(id) + `: verified_on: "2026-11-25"` + boundTail(`"2026-11-25"`, committedText(t, id)) + "\n"; !strings.Contains(stdout, want) {
 			t.Errorf("stdout lacks %q\n%s", want, stdout)
 		}
 		if !strings.Contains(readFile(t, root, metaPath(id)), `verified_on: "2026-11-25"`) {
 			t.Errorf("%s has no verified_on: \"2026-11-25\"", metaPath(id))
+		}
+	}
+}
+
+// TestCommittedVerifiedDatesAreBound is the merge gate (ADR 0018): every
+// committed source's meta.yaml holds no verified_on date that isn't bound
+// to its sha256_text by verified_sha256_text (meta.Binding). A hash beside
+// no date passes (the owner's Q8). CI runs it on a PR's test merge, so an
+// unbound date, from a hand edit or a clean but unbound git merge, can't
+// reach main. With the committed-files tests of internal/anchors, a bound
+// date is bound to the text regcorpus parse derives.
+func TestCommittedVerifiedDatesAreBound(t *testing.T) {
+	for _, s := range sources {
+		st, err := l0.Read(repoRoot, s.stored())
+		if err != nil {
+			t.Fatalf("%s: %v", s.Name, err)
+		}
+		if st.Meta == nil {
+			t.Errorf("%s: no meta.yaml", s.Name)
+			continue
+		}
+		if err := st.Meta.Binding(); err != nil {
+			t.Errorf("%s: %v; run regcorpus fetch --verify %s (ADR 0018)", s.stored().MetaPath(), err, s.Name)
 		}
 	}
 }
@@ -537,7 +839,7 @@ func TestVerifyMatchesTheCiteOnlyGranules(t *testing.T) {
 					tc.id + ": sha256_text: equal, " + tc.text + "\n",
 					tc.id + ": govinfo: " + c.Govinfo + served + " (DATE 2026-01-01, sha256 " + g + ")\n",
 					tc.id + ": govinfo 2026 edition: the heading and each of the " + tc.paragraphs + " paragraphs equal the stored version's, normalized, and the text hashes to sha256_text\n",
-					tc.id + ": " + verb + " " + metaPath(tc.id) + `: verified_on: "2026-11-25"` + "\n",
+					tc.id + ": " + verb + " " + metaPath(tc.id) + `: verified_on: "2026-11-25"` + boundTail(`"2026-11-25"`, tc.text) + "\n",
 					cache + "\n",
 				} {
 					if !strings.Contains(stdout, want) {
@@ -560,8 +862,9 @@ func TestVerifyMatchesTheCiteOnlyGranules(t *testing.T) {
 
 // TestVerifyGovinfoMismatchWritesNullForTheCiteOnlySections (plan step 9):
 // a granule of 1024.30 or 1024.31 whose normalized text differs by one
-// word writes verified_on: null over an earlier date and exits 1, naming
-// the differing paragraph (F4 a, b).
+// word writes verified_on: null over an earlier date, bound to sha256_text,
+// removing verified_sha256_text (ADR 0018), and exits 1, naming the
+// differing paragraph (F4 a, b).
 func TestVerifyGovinfoMismatchWritesNullForTheCiteOnlySections(t *testing.T) {
 	for _, tc := range []struct {
 		id, old, new, differs string
@@ -597,7 +900,7 @@ func TestVerifyGovinfoMismatchWritesNullForTheCiteOnlySections(t *testing.T) {
 			if code != 1 || !strings.Contains(stderr, "verified_on") || !strings.Contains(stderr, "null") {
 				t.Errorf("exit %d, stderr %q; want 1 and an error saying verified_on is null", code, stderr)
 			}
-			if got, want := readFile(t, root, metaPath(tc.id)), strings.Replace(before, `verified_on: "2026-11-20"`, "verified_on: null", 1); got != want {
+			if got, want := readFile(t, root, metaPath(tc.id)), unbound(t, before, `verified_on: "2026-11-20"`); got != want {
 				t.Errorf("meta.yaml\n%s\nwant\n%s", got, want)
 			}
 		})
@@ -773,7 +1076,7 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		"normalized text",
 		"layout",
 		"information only",
-		"writes verified_on: null and exits 1",
+		"writes verified_on: null",
 		"Supplement I",
 		"plan step 8",
 	} {
@@ -821,6 +1124,12 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		// Round 7, T4: the issue_dates --latest prints, whatever else it
 		// finds (round 6, 1b).
 		"An entry for the stored date whose issue_date is on or after retrieved_at's day, a possible reissue, or isn't a date (but not \"\" or null), is printed as information and doesn't change the exit code, whatever else --latest finds: --verify compares its text",
+		// ADR 0018: the binding, the note and the root.
+		"the govinfo 2026 edition, and set verified_on with verified_sha256_text (R1)",
+		"Its citation note (<CITA>; for supplement-i/41 the whole appendix's), normalized by decision 13 alone, a final line break included, must be the stored raw XML's; a note on one side only differs.",
+		`writes only verified_on and verified_sha256_text in meta.yaml (through internal/l0), keeping every other field. On a match it sets the run's UTC date and verified_sha256_text, the sha256_text it checked, unless verified_on is a date bound to sha256_text already (verified_sha256_text equal to it), which stays, so a re-run that still matches changes nothing ("unchanged"); a date not so bound is replaced (ADR 0018). On a govinfo mismatch it prints what differs, each paragraph normalized, writes verified_on: null over any date and removes verified_sha256_text.`,
+		"--latest (plan step 6, ADR 0014) reads each section's meta.yaml, checked as above, checks that a section's raw XML is one well-formed document with the section's root element, TYPE and N, as fetch checks a body before storing it (ADR 0018), and reads eCFR's version list",
+		"Exit 0: ok; with --verify, matched, verified_on set with verified_sha256_text, or kept while bound;",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("fetch -h lacks %q", want)
@@ -837,7 +1146,12 @@ func TestFetchHelpGivesVerifyAndLatest(t *testing.T) {
 		"With --verify, also a refusal or a finding, with nothing written: step 1 refuses;",
 		// PR #13's round 6, C-R3 and C-A11: --latest's refusal of
 		// supplement-i/41's stored files, and its findings.
-		"With --latest, also: for supplement-i/41, --verify's step 1 refuses; eCFR's latest version is newer than the stored one (for supplement-i/41, when it removed nothing, only if it is dated after the date eCFR is up to date as of, its fetched XML doesn't build, or its comments on 1024.41 have another sha256_text), older (eCFR no longer lists the stored version as latest), or removed the section",
+		"its tree or sha256_text differs, or its citation note differs.",
+		// Round 2 of the ship gate, S4: what the one exit 1 that writes
+		// writes (ADR 0018).
+		"And a govinfo mismatch, which writes verified_on: null, removes verified_sha256_text and exits 1.",
+		// ADR 0018: a section's raw root.
+		"With --latest, also: for a section, a stored raw file that isn't well-formed or whose root element isn't the section's; for supplement-i/41, --verify's step 1 refuses; eCFR's latest version is newer than the stored one (for supplement-i/41, when it removed nothing, only if it is dated after the date eCFR is up to date as of, its fetched XML doesn't build, or its comments on 1024.41 have another sha256_text), older (eCFR no longer lists the stored version as latest), or removed the section",
 	} {
 		if !strings.Contains(exit1, want) {
 			t.Errorf("fetch -h's Exit 1 list lacks %q: %q", want, exit1)
@@ -987,7 +1301,7 @@ func TestVerifyDecidesBeforeTheCache(t *testing.T) {
 				if code != 2 {
 					t.Errorf("exit %d, want 2 (the cache failed)", code)
 				}
-				if want := "1024.41: wrote " + metaPath("1024.41") + ": verified_on: " + m.verified + "\n"; !strings.Contains(stdout, want) {
+				if want := "1024.41: wrote " + metaPath("1024.41") + ": verified_on: " + m.verified + boundTail(m.verified, text41) + "\n"; !strings.Contains(stdout, want) {
 					t.Errorf("stdout lacks %q\n%s", want, stdout)
 				}
 				if got := readFile(t, root, metaPath("1024.41")); !strings.Contains(got, "verified_on: "+m.verified+"\n") {
@@ -1287,7 +1601,7 @@ func TestVerifyComparesGovinfoWithTheStoredVersion(t *testing.T) {
 			if code != tc.code || !strings.Contains(stdout, "1024.41: tree: equal") {
 				t.Errorf("exit %d, want %d and the trees equal; stdout\n%s\nstderr %q", code, tc.code, stdout, stderr)
 			}
-			for _, want := range append(tc.stdout, "1024.41: wrote "+metaPath("1024.41")+": verified_on: "+tc.verified+"\n") {
+			for _, want := range append(tc.stdout, "1024.41: wrote "+metaPath("1024.41")+": verified_on: "+tc.verified+boundTail(tc.verified, text41)+"\n") {
 				if !strings.Contains(stdout, want) {
 					t.Errorf("stdout lacks %q\n%s", want, stdout)
 				}

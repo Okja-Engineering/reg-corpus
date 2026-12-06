@@ -287,8 +287,26 @@ func (st State) Stored(root string, s Source) ([]byte, error) {
 // bytes: what Update writes to its tree.json and text.md.
 type Derived struct{ Tree, Text []byte }
 
-// Wrote says which of a source's files Update replaced.
-type Wrote struct{ Tree, Text, Meta bool }
+// Wrote says which of a source's files Update replaced, and what its rule
+// for verified_on changed of what set left in meta.yaml: a date set to null,
+// by which rule, or a stray hash removed, not a hash removed with its date
+// (ADR 0018), so every command that writes through it can say so in the same
+// words. Like Meta, Nulled and Removed say only what was written: each is
+// set only once meta.yaml is.
+type Wrote struct {
+	Tree, Text, Meta bool
+	Nulled           NullRule // the rule that set a verified_on date to null, or NotNulled
+	Removed          bool     // a verified_sha256_text beside no date was removed
+}
+
+// NullRule is the rule of Update's that set a verified_on date to null.
+type NullRule uint8
+
+const (
+	NotNulled NullRule = iota
+	NewText            // the write's sha256_text is not the stored one (ADR 0015)
+	Unbound            // the date was not bound to the sha256_text written (ADR 0018)
+)
 
 // Update changes s's meta.yaml under root and, when set returns them, writes
 // s's derived files: it is how every command that changes an existing
@@ -298,22 +316,29 @@ type Wrote struct{ Tree, Text, Meta bool }
 // holding s's lock (one Update per source at a time, across processes) from
 // before it reads until the last file is replaced, it reads s's directory
 // (Read, which checks the way again), checks it (Stored), and lets set
-// change the fields its command owns, given the raw XML that check read
-// and what Read found (st: whether s holds an overrides.yaml, say), and
-// return s's derived files or nil. A sha256_text set leaves other than
-// the stored one sets verified_on, if meta.yaml has one, to null in the
-// same write, whatever set did with it: verified_on says a matching run
-// saw that sha256_text (the owner's call Q5, 2026-11-28, on the chief of
-// staff's round-2 ruling §1 of PR #11, from the owner's step 6 calls F1
-// and F5; ADR 0015), and only fetch --verify, which never changes sha256_text,
-// sets a date. Before writing anything it checks
-// each derived file: missing, or a regular file (anything else is a
-// *Conflict); one it can't read is an error, not a difference. Then it
-// replaces, in turn, tree.json, text.md and meta.yaml (what meta.Marshal
-// writes), each only when its bytes differ, each whole (a temporary file
-// renamed over it). So raw XML is never written here, meta.yaml is only
-// what internal/meta renders, and a derived file is only s's own tree.json
-// or text.md, from the raw XML Stored checked, under s's lock.
+// change the fields its command owns, given the raw XML that check read and
+// what Read found (st: whether s holds an overrides.yaml, say), and return
+// s's derived files or nil. A sha256_text set leaves other than the stored
+// one (NewText), or else a verified_on date not bound to sha256_text
+// (meta.Binding; Unbound), sets verified_on, if present, to null and removes
+// verified_sha256_text in the same write (Unbind), whatever set did with
+// them: verified_on says a matching run saw that sha256_text, the one
+// verified_sha256_text names (the owner's call Q5, 2026-11-28, on the chief
+// of staff's round-2 ruling §1 of PR #11, from the owner's step 6 calls F1
+// and F5; ADR 0015; the owner's Q1, ADR 0018), and only fetch --verify,
+// which never changes sha256_text, sets a date. A verified_sha256_text
+// beside no date is removed in any write (the owner's Q8). So a set that
+// changes nothing else writes meta.yaml when that rule changes it, and Wrote
+// says, once meta.yaml is written, what the rule changed: a date it set to
+// null, by which rule (Nulled), or a stray hash it removed (Removed), not a
+// hash it removed with its date. Before writing anything it checks each
+// derived file: missing, or a regular file (anything else is a *Conflict);
+// one it can't read is an error, not a difference. Then it replaces, in
+// turn, tree.json, text.md and meta.yaml (what meta.Marshal writes), each
+// only when its bytes differ, each whole (a temporary file renamed over it).
+// So raw XML is never written here, meta.yaml is only what internal/meta
+// renders, and a derived file is only s's own tree.json or text.md, from the
+// raw XML Stored checked, under s's lock.
 //
 // It returns that meta.yaml and which files it replaced. Every *Conflict is
 // found before the first write, so a *Conflict means nothing was written. An
@@ -346,8 +371,18 @@ func Update(root string, s Source, set func(m *meta.Meta, raw []byte, st State) 
 	if err != nil {
 		return nil, w, err
 	}
-	if m.SHA256Text != st.Meta.SHA256Text && m.VerifiedOn != nil {
-		m.VerifiedOn = &meta.NullDate{}
+	var nulled NullRule
+	var removed bool
+	switch {
+	case !m.Dated():
+		removed = m.VerifiedSHA256Text != "" // a hash beside no date vouches for nothing (ADR 0018, the owner's Q8)
+	case m.SHA256Text != st.Meta.SHA256Text:
+		nulled = NewText // a date vouches for the sha256_text a run saw, not this one (ADR 0015)
+	case m.Binding() != nil:
+		nulled = Unbound // a date not bound to this sha256_text (ADR 0018, the owner's Q1)
+	}
+	if nulled != NotNulled || removed {
+		m.Unbind()
 	}
 	b, err = meta.Marshal(m)
 	if err != nil {
@@ -378,6 +413,9 @@ func Update(root string, s Source, set func(m *meta.Meta, raw []byte, st State) 
 			return b, w, err
 		}
 		*f.wrote = true
+	}
+	if w.Meta {
+		w.Nulled, w.Removed = nulled, removed
 	}
 	return b, w, nil
 }

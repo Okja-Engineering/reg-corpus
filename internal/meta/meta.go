@@ -126,6 +126,7 @@ type Meta struct {
 	VerifiedOn           *NullDate // plan step 6
 	SHA256Raw            SHA256
 	SHA256Text           SHA256 // plan step 5
+	VerifiedSHA256Text   SHA256 // ADR 0018
 }
 
 // field is one meta.yaml key: whether every meta.yaml has it, and how its
@@ -175,6 +176,7 @@ var schema = []field{
 		}},
 	text("sha256_raw", true, func(m *Meta) *SHA256 { return &m.SHA256Raw }, parseSHA256),
 	text("sha256_text", false, func(m *Meta) *SHA256 { return &m.SHA256Text }, parseSHA256),
+	text("verified_sha256_text", false, func(m *Meta) *SHA256 { return &m.VerifiedSHA256Text }, parseSHA256),
 }
 
 // Fields returns the keys of spec "L0 meta.yaml", in its order.
@@ -487,4 +489,43 @@ func index(key string) int {
 		}
 	}
 	return -1
+}
+
+// Dated reports whether verified_on is a date, not null or absent.
+func (m Meta) Dated() bool {
+	return m.VerifiedOn != nil && m.VerifiedOn.Valid
+}
+
+// Verified reports whether verified_on is a date bound to sha256_text:
+// verified_sha256_text, the sha256_text the fetch --verify match that set
+// the date checked, is present and equal to it (ADR 0018).
+func (m Meta) Verified() bool {
+	return m.Dated() && m.SHA256Text != "" && m.VerifiedSHA256Text == m.SHA256Text
+}
+
+// Binding is nil unless verified_on is a date not bound to sha256_text
+// (Verified): no verified_sha256_text beside it, or another sha256_text's.
+// Every other pairing is nil: a bound date, null or absent beside no hash,
+// and a verified_sha256_text beside null or absent, which vouches for no
+// date (the owner's Q8; ADR 0018). The writer (l0.Update) nulls a date it
+// refuses, regcorpus text refuses one, and a test gates the committed
+// files on it.
+func (m Meta) Binding() error {
+	switch {
+	case !m.Dated() || m.Verified():
+		return nil
+	case m.VerifiedSHA256Text == "":
+		return fmt.Errorf("verified_on %q has no verified_sha256_text, so it names no text a fetch --verify match checked", m.VerifiedOn.Date)
+	}
+	return fmt.Errorf("verified_on %q is bound to verified_sha256_text %q, not to sha256_text %q", m.VerifiedOn.Date, m.VerifiedSHA256Text, m.SHA256Text)
+}
+
+// Unbind sets verified_on, a date or null, to null (absent stays absent)
+// and removes verified_sha256_text: what a write leaves where no fetch
+// --verify match vouches for sha256_text (ADR 0018).
+func (m *Meta) Unbind() {
+	if m.VerifiedOn != nil {
+		m.VerifiedOn = &NullDate{}
+	}
+	m.VerifiedSHA256Text = ""
 }

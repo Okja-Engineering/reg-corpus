@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/okja-engineering/reg-corpus/internal/meta"
 )
 
 func latestAt(t *testing.T, root string, c *Client, args ...string) (int, string, string) {
@@ -148,6 +150,83 @@ func TestLatestChecksTheStoredStateFirst(t *testing.T) {
 	}
 	if asked(f, apiPath+"/versions/") {
 		t.Errorf("the version list was asked")
+	}
+}
+
+// TestLatestRefusesARawFileWithAnotherRoot (ADR 0018, the owner's Q3):
+// for a section, --latest checks that the stored raw file, the one
+// meta.yaml records, is one well-formed document whose root element, TYPE
+// and N are the section's, as fetch checks a body before storing it. Raw
+// XML of another kind or section, with sha256_raw its bytes', or not
+// well-formed, exits 1 naming the raw file, before the version list is
+// asked, printing and writing nothing. The committed raw file passes.
+func TestLatestRefusesARawFileWithAnotherRoot(t *testing.T) {
+	other := map[string]string{"1024.41": "1024.30", "1024.30": "1024.31", "1024.31": "1024.41"}
+	for _, id := range []string{"1024.41", "1024.30", "1024.31"} {
+		notOurs := "not " + id + "'s eCFR XML: root element "
+		for _, tc := range []struct {
+			name string
+			raw  []byte
+			why  string
+		}{
+			{"Supplement I's committed raw XML", repoFile(t, rawPath("supplement-i/41")), notOurs},
+			{other[id] + "'s committed raw XML", repoFile(t, rawPath(other[id])), notOurs},
+			{"a DIV8 of TYPE APPENDIX", rawOf(rootElement{"DIV8", "APPENDIX", id}, sectionContent, nil), notOurs},
+			{"a DIV9 of TYPE SECTION", rawOf(rootElement{"DIV9", "SECTION", id}, sectionContent, nil), notOurs},
+			{"an unquoted attribute", []byte("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<DIV8 N=" + id + " TYPE=\"SECTION\">\n" + sectionContent + "</DIV8>\n"),
+				"not well-formed XML: "},
+		} {
+			t.Run(id+" holding "+tc.name, func(t *testing.T) {
+				f, c := newFake(t)
+				root := corpusRoot(t)
+				storedSourceBody(t, root, id, tc.raw)
+				before := tree(t, root)
+				code, stdout, stderr := latestAt(t, root, c, id)
+				if code != 1 || stdout != "" || !strings.Contains(stderr, rawPath(id)+": "+tc.why) {
+					t.Errorf("exit %d, stdout %q, stderr %q; want 1, nothing printed, and %q", code, stdout, stderr, rawPath(id)+": "+tc.why)
+				}
+				if asked(f, apiPath+"/versions/") {
+					t.Errorf("the version list was asked")
+				}
+				if !equalTrees(before, tree(t, root)) {
+					t.Errorf("files changed")
+				}
+			})
+		}
+		t.Run(id+" holding its committed raw XML", func(t *testing.T) {
+			_, c := newFake(t)
+			root := corpusRoot(t)
+			storedSource(t, root, id)
+			if code, stdout, stderr := latestAt(t, root, c, id); code != 0 || stderr != "" {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 0", code, stdout, stderr)
+			}
+		})
+	}
+}
+
+// TestLatestPassesANewerAppendixWhoseOnlyChangeIsItsNote (ADR 0018, the
+// owner's Q2: "--latest doesn't change"): fetch --verify compares the
+// citation note, --latest doesn't. A newer appendix whose slice is the
+// stored one and whose note alone changed is information, exit 0.
+func TestLatestPassesANewerAppendixWhoseOnlyChangeIsItsNote(t *testing.T) {
+	raw := string(repoFile(t, rawPath("supplement-i/41")))
+	body := strings.Replace(raw, "90 FR 20793, May 16, 2025]", "90 FR 20793, May 16, 2025; 91 FR 1, Feb. 1, 2026]", 1)
+	if body == raw {
+		t.Fatal("the case changes nothing")
+	}
+	f, c := suppFake(t)
+	f.set(versionsURI("supplement-i/41"), reply{body: newerSupp(false)})
+	f.set(xmlURI("2026-02-01", "supplement-i/41"), reply{body: body})
+	root, _ := suppRoot(t, &meta.NullDate{Date: "2026-11-29", Valid: true})
+	before := tree(t, root)
+	code, stdout, stderr := latestAt(t, root, c, "supplement-i/41")
+	want := "supplement-i/41: information: stored source_version_date 2025-07-15, eCFR's latest 2026-02-01: newer versions 2026-02-01\n" +
+		"supplement-i/41: information: the comments on 1024.41 at 2026-02-01 hash to the stored sha256_text " + textSupp + "\n"
+	if code != 0 || stdout != want || stderr != "" {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 0 and %q", code, stdout, stderr, want)
+	}
+	if !equalTrees(before, tree(t, root)) {
+		t.Errorf("files changed")
 	}
 }
 

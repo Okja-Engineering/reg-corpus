@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/okja-engineering/reg-corpus/internal/anchors"
+	"github.com/okja-engineering/reg-corpus/internal/l0"
 	"github.com/okja-engineering/reg-corpus/internal/sink"
 )
 
@@ -27,13 +28,21 @@ one. In sources/ecfr/title-12/<section>/ it writes:
 and sets sha256_text in meta.yaml (the sha256 of that heading and the
 paragraphs, normalized as one string, a section's citation note left
 out) through internal/l0, under the source's lock, keeping every other
-field but verified_on: when sha256_text changes, verified_on, if meta.yaml
-has one, is set to null in the same write, since it vouched for the old
-text (only fetch --verify sets a date). A file that already holds what
-would be written is left as it is, so a re-run changes nothing. Each file
-it writes is printed ("wrote"), and each it leaves ("unchanged");
-meta.yaml's line gives its sha256_text and, when it has one, its
-verified_on.
+field but verified_on and verified_sha256_text: when sha256_text changes,
+or verified_on is a date not bound to sha256_text (verified_sha256_text
+absent or another), verified_on, if present, is set to null in the same
+write, since it vouches for no text this sha256_text names (only fetch
+--verify sets a date); and a verified_sha256_text beside a date so set to
+null, or beside no date, is removed (ADR 0018).
+A file that already holds what would be written is left as it is, so a
+re-run changes nothing. Each file it writes is printed ("wrote"), and
+each it leaves ("unchanged"); meta.yaml's line gives its sha256_text and,
+when it has one, its verified_on and verified_sha256_text, but a
+verified_on date the write set to null: the line ends instead with
+"verified_on: null" and the rule that set it, "sha256_text changed" or
+"it was a date not bound to sha256_text". When the write removed a
+verified_sha256_text beside no date, the line ends by saying so. meta
+set's line ends in the same words.
 
 supplement-i/41 is Supplement I's official comments on 1024.41 (plan step
 8, ADR 0016). Its raw XML is the whole appendix, whose form is checked;
@@ -168,7 +177,7 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 		}{
 			{w.Tree, st.TreePath()},
 			{w.Text, st.TextPath()},
-			{w.Meta, st.MetaPath() + ": " + parsedFields(w.MetaYAML)},
+			{w.Meta, st.MetaPath() + ": " + parsedFields(w)},
 		} {
 			switch {
 			case f.changed:
@@ -185,16 +194,22 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-// parsedFields is what parse prints of b, the meta.yaml it left: its
-// sha256_text and, when it has one, its verified_on, which a new
-// sha256_text sets to null (the owner's call Q5, 2026-11-28, on the chief
-// of staff's round-2 ruling §1; ADR 0015).
-func parsedFields(b []byte) string {
-	line := fieldLine(b, "sha256_text")
-	if v, ok := field(b, "verified_on"); ok {
-		line += ", " + v
+// parsedFields is what parse prints of w.MetaYAML, the meta.yaml it left:
+// its sha256_text and, when it has one, its verified_on and
+// verified_sha256_text (verifiedFields), but a date the writer's rule set
+// to null, then what that rule changed, in the words meta set ends its
+// line with (ruleTail): a date it set to null, with the rule that did (a
+// new sha256_text: the owner's call Q5, 2026-11-28, on the chief of
+// staff's round-2 ruling §1, ADR 0015; or a date not bound to sha256_text,
+// ADR 0018), or a verified_sha256_text beside no date it removed (ADR
+// 0018). A verified_sha256_text beside a date set to null goes with the
+// date, and the line doesn't name it.
+func parsedFields(w anchors.Written) string {
+	line := fieldLine(w.MetaYAML, "sha256_text")
+	if _, ok := field(w.MetaYAML, "verified_on"); ok && w.Nulled == l0.NotNulled {
+		line += ", " + verifiedFields(w.MetaYAML)
 	}
-	return line
+	return line + ruleTail(w.Wrote)
 }
 
 // parseSource writes s's derived files under root (anchors.Write). On an

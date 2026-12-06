@@ -19,10 +19,12 @@
 // passes; outside it, as written (WellFormed), so one fails.
 //
 // WellFormed (wellformed.go) is the one check of an XML document's form, and
-// Parse runs it first. Among others, fetch (internal/ecfr) runs it on every body before
-// storing it, and meta set on the raw XML it reads citations from, so the
-// three refuse the same malformed XML and can't drift apart. What it refuses
-// fails as Malformed with its message: XML that is not well-formed, an XML
+// Parse runs it first. Among others, fetch (internal/ecfr) runs it on every
+// body before storing it and on the stored raw file meta set or a section's
+// --latest reads (ADR 0018), anchors.Cited on the raw XML meta set reads
+// citations from, and internal/govinfo on each granule it reads, so they
+// refuse the same malformed XML and can't drift apart. What it refuses fails
+// as Malformed with its message: XML that is not well-formed, an XML
 // declaration that breaks its grammar, a duplicate attribute on any element
 // (the root's too), text or a second element outside the root, and a
 // declaration such as <!DOCTYPE>; such text, declaration or PI is named as
@@ -30,9 +32,11 @@
 // here because fetch may import parse but parse must not import internal/ecfr,
 // which holds the network client, and a package of its own isn't needed for
 // one function. The root element is left to the caller: fetch checks it is the
-// source's, Parse that it is a <DIV8 TYPE="SECTION"> with an N (ParseAs, in
-// the definitions form a <DIV8 TYPE="SECTION"> too, and in the comments
-// form, given a section to interpret, a <DIV9 TYPE="APPENDIX">, below).
+// source's, of every body and, for meta set and a section's --latest, of the
+// stored raw file (ADR 0018), Parse that it is a <DIV8 TYPE="SECTION"> with
+// an N (ParseAs, in the definitions form a <DIV8 TYPE="SECTION"> too, and in
+// the comments form, given a section to interpret, a <DIV9 TYPE="APPENDIX">,
+// below).
 //
 // Parse reads in three passes and reports one failure, from the first pass
 // that fails: the XML's form, WellFormed's and then the rules above, each the
@@ -224,7 +228,8 @@
 //     Interprets on's section, its Heading the opening heading's text, its
 //     HeadingFrom that element and its line (for a message; not in
 //     tree.json), and it has no Citation: the appendix's one note is
-//     outside the slice.
+//     outside the slice. Its Note is the appendix's note, not in tree.json
+//     (ADR 0018).
 //   - Closing layout (closingLayout): the last LF in one of Supplement I's
 //     heading elements and up to LayoutIndent (12) spaces after it are
 //     deleted, when nothing but spaces follows the LF, and it and each of

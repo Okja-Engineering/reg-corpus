@@ -123,16 +123,26 @@ func missf(kind error, format string, a ...any) error {
 //     (anchors.Derived.Stale). It takes no lock: it writes nothing,
 //     and every writer replaces a whole file by rename. meta.yaml's other
 //     fields (version_effective_date, retrieved_at, ecfr_up_to_date_as_of,
-//     verified_on) are printed as stored: nothing stored checks them, and
-//     only fetch --verify vouches for verified_on.
+//     verified_on and verified_sha256_text) are checked for form only
+//     (meta.Parse) and printed as stored, verified_on and
+//     verified_sha256_text once the last step below passes; only fetch
+//     --verify vouches for verified_on.
 //   - id is the anchor ID (anchors.ID) of a node in that tree that is an
 //     anchor (not a comment heading or 1024.31's introductory paragraph),
 //     else ErrNoAnchor.
 //   - For an ID with no "interp" segment, where the section has Comments:
 //     their stored files, checked as above against the check of the
-//     section just made (anchors.CheckStoredOn). So a
-//     paragraph the section holds fails when its comments source refuses,
-//     and one it doesn't hold fails without reading that source.
+//     section just made (anchors.CheckStoredOn). So a paragraph the
+//     section holds fails when its comments source refuses, and one it
+//     doesn't hold fails without reading that source.
+//   - Last, after every check above, so each keeps the order and words it
+//     had before ADR 0018 (the architect's "Where text checks", which for a
+//     comment is the owner's Q9): the verified_on of the source's meta.yaml,
+//     then, for a paragraph with Comments, theirs. A date not bound to
+//     sha256_text (meta.Binding) is a *l0.Conflict (bound; ADR 0018, the
+//     owner's Q5). A comment checks only its own source's date, the
+//     meta.yaml it prints (the owner's Q9); a verified_sha256_text beside no
+//     date passes (the owner's Q8).
 func (c Corpus) Anchor(id string) (*Anchor, error) {
 	if err := l0.CorpusRoot(c.Root, c.Dir, "regcorpus"); err != nil {
 		return nil, err
@@ -164,12 +174,41 @@ func (c Corpus) Anchor(id string) (*Anchor, error) {
 	for _, ch := range n.Children {
 		a.Children = append(a.Children, anchors.ID(d.Tree.AnchorSection(), ch.Path))
 	}
+	read := []checked{{from, m}}
 	if !comment {
-		if a.Comments, err = c.comments(s, id, d); err != nil {
+		var cm *checked
+		if a.Comments, cm, err = c.comments(s, id, d); err != nil {
+			return nil, err
+		}
+		if cm != nil {
+			read = append(read, *cm)
+		}
+	}
+	for _, r := range read {
+		if err := bound(r.s, r.m); err != nil {
 			return nil, err
 		}
 	}
 	return a, nil
+}
+
+// checked is a source a call has checked and the meta.yaml its check read.
+type checked struct {
+	s Source
+	m *meta.Meta
+}
+
+// bound is nil unless m, s's meta.yaml as its check read it, holds a
+// verified_on date not bound to sha256_text (meta.Binding): then a
+// *l0.Conflict naming that meta.yaml and the two commands that repair it,
+// so text prints nothing (the owner's Q5; ADR 0018). A verified_sha256_text
+// beside no date passes, printed as stored (the owner's Q8).
+func bound(s Source, m *meta.Meta) error {
+	if err := m.Binding(); err != nil {
+		return l0.Conflictf("%s: %v; regcorpus text prints verified_on only as a date bound to sha256_text, null or absent (ADR 0018): run regcorpus fetch --verify %s to renew it, or regcorpus parse %s to clear it offline; nothing is printed (R8)",
+			s.Stored.MetaPath(), err, s.Name, s.Name)
+	}
+	return nil
 }
 
 // checkUse is what text does only with what it derives again, as a
@@ -193,7 +232,9 @@ func find(t *parse.Tree, id string) *parse.Node {
 // comments under the comment heading that names it, in s's Comments,
 // checked as any source text prints from is, against on, s's check the
 // call has just made (anchors.CheckStoredOn: s is checked once a call; PR
-// #13's round 1, §9), so a paragraph prints nothing while they refuse.
+// #13's round 1, §9), so a paragraph prints nothing while they refuse;
+// with s's Comments and the meta.yaml that check read, whose date Anchor
+// checks last (bound).
 // Empty, not nil, when no heading names the paragraph, or the one that
 // does has no comments under it, as 8 of the 35 stored ones don't (those
 // on (b)(2), (c), (c)(2), (c)(3), (c)(4), (h), (k)(1) and (k)(2)): text
@@ -201,14 +242,15 @@ func find(t *parse.Tree, id string) *parse.Node {
 // comments on the paragraph itself.
 // Sub-items are not listed: they are a comment's children. nil, and text
 // prints no comments line, where none can be listed: s has no Comments,
-// the corpus keeping none on its section (PR #13's round 1, §6).
-func (c Corpus) comments(s Source, id string, on *anchors.Derived) ([]string, error) {
+// the corpus keeping none on its section (PR #13's round 1, §6); then
+// nothing was checked, and the second value is nil too.
+func (c Corpus) comments(s Source, id string, on *anchors.Derived) ([]string, *checked, error) {
 	if s.Comments == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
-	d, _, err := anchors.CheckStoredOn(c.Root, s.Comments.Stored, on, checkUse)
+	d, cm, err := anchors.CheckStoredOn(c.Root, s.Comments.Stored, on, checkUse)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := []string{}
 	t := d.Tree
@@ -220,7 +262,7 @@ func (c Corpus) comments(s Source, id string, on *anchors.Derived) ([]string, er
 			out = append(out, anchors.ID(t.AnchorSection(), ch.Path))
 		}
 	}
-	return out, nil
+	return out, &checked{*s.Comments, cm}, nil
 }
 
 // source is the source id names: the one whose section ID is id, or

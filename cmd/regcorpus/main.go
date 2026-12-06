@@ -87,23 +87,31 @@ commands:
         I, whole), 1024.30, 1024.31 under sources/ (R1), or with --date a
         point-in-time copy under .cache/, from the corpus root;
         --verify: compare each stored section with a fresh fetch and the
-        govinfo 2026 edition, and set verified_on in its meta.yaml (R1);
-        --latest: exit 1 when eCFR's latest version of any stored
-        section is newer or older than the stored one, or removed the
-        section (R1b); for supplement-i/41, a newer latest version that
-        removed nothing exits 1 when it is dated after the date eCFR is
-        up to date as of; else it is fetched, and exits 1 when its
-        fetched XML doesn't build or its 41() slice has another
-        sha256_text than the stored one, and is information when that
-        slice has the stored one; writing nothing
+        govinfo 2026 edition, and set verified_on, with
+        verified_sha256_text, in its meta.yaml (R1);
+        --latest: exit 1 when eCFR's latest version of any stored section is
+        newer or older than the stored one, or removed the section (R1b), or
+        a stored section's raw XML isn't one well-formed document with its
+        root element, TYPE and N; for supplement-i/41, a newer latest
+        version that removed nothing exits 1 when it is dated after the date
+        eCFR is up to date as of; else it is fetched, and exits 1 when its
+        fetched XML doesn't build or its 41() slice has another sha256_text
+        than the stored one, and is information when that slice has the
+        stored one; writing nothing
   meta set <section> version_effective_date YYYY-MM-DD
   meta set <section> version_fr_citations "<vol> FR <page>" ...
         set one of these two fields in a stored source's meta.yaml (R1),
-        keeping the rest; each citation must be in the raw XML's <CITA>
+        keeping the rest but a verified_on date not bound to sha256_text,
+        which becomes null, and a verified_sha256_text beside it or beside
+        no date, which is removed; the raw XML must be one well-formed
+        document with the section's root element, TYPE and N, and each
+        citation must be in its <CITA>
   parse <section> ...
         write a stored source's tree.json and text.md and set sha256_text
         in its meta.yaml, offline, from its raw XML (R1, R1a); a new
-        sha256_text sets verified_on, if present, to null
+        sha256_text sets verified_on, if present, to null, as does a date
+        not bound to it, and a verified_sha256_text beside a date set to
+        null, or beside no date, is removed
   text [--json] <anchor>
         print one anchor's own text, verbatim, its sha256, its children's
         anchor IDs, a paragraph's comment IDs and its source's meta.yaml,
@@ -119,10 +127,11 @@ exit codes, which are the authority. In short: 0 ok, 1 violations, a
 command a stored file refuses (a conflict with it), an anchor text can't
 print (no such anchor), or a finding of fetch --verify or --latest,
 which writes nothing (the one exit 1 that writes is fetch --verify's
-govinfo mismatch, which writes verified_on: null), 2 anything that
-stops the command (usage, network, eCFR, govinfo, an argument that
-names no source, not the corpus root, a file it can't read or write, or
-a write to stdout that fails, whatever the command's own code).
+govinfo mismatch, which writes verified_on: null and removes
+verified_sha256_text), 2 anything that stops the command (usage,
+network, eCFR, govinfo, an argument that names no source, not the corpus
+root, a file it can't read or write, or a write to stdout that fails,
+whatever the command's own code).
 A missing or unknown command exits 2. regcorpus handles no signal:
 a reader that closes the pipe before it writes ends it by SIGPIPE (141
 in a shell), and a stdout closed with >&- is /dev/null to Go's runtime

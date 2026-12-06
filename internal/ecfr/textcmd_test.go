@@ -12,6 +12,7 @@ package ecfr
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -133,6 +134,22 @@ func TestTextPrintsEveryAnchor(t *testing.T) {
 	by, _, _ := commentsByParagraph(t)
 	var listed []string
 	metaYAML := string(repoFile(t, meta41Path))
+	// --json's meta holds the keys the stored meta.yaml holds, whatever
+	// they are (the chief of staff's ruling on the Approach check's M4; ADR
+	// 0018): a verified_sha256_text beside no date among them, which text
+	// prints as stored (the owner's Q8).
+	stored, err := meta.Parse([]byte(metaYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	storedJSON, err := meta.JSON(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]any
+	if err := json.Unmarshal(storedJSON, &keys); err != nil {
+		t.Fatal(err)
+	}
 	for _, n := range nodes {
 		id := anchors.ID(tr.Section, n.Path)
 		var children []string
@@ -182,8 +199,8 @@ func TestTextPrintsEveryAnchor(t *testing.T) {
 		}
 		if got.Anchor != id || got.Text != n.Text || got.SHA256 != n.SHA256 || strings.Join(got.Children, " ") != strings.Join(children, " ") ||
 			got.Children == nil || got.Comments == nil || strings.Join(got.Comments, " ") != strings.Join(by[id], " ") ||
-			got.MetaPath != meta41Path || len(got.Meta) != len(meta.Fields()) {
-			t.Errorf("%s --json: %+v", id, got)
+			got.MetaPath != meta41Path || !slices.Equal(slices.Sorted(maps.Keys(got.Meta)), slices.Sorted(maps.Keys(keys))) {
+			t.Errorf("%s --json: %+v; want meta's keys %q", id, got, slices.Sorted(maps.Keys(keys)))
 		}
 	}
 	_, _, comments := commentsByParagraph(t)

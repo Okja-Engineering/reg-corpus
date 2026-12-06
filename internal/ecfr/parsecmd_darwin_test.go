@@ -39,7 +39,7 @@ func TestParsePrintsWhatItWroteBeforeAFailure(t *testing.T) {
 	}
 	code, stdout, stderr = parseAt(t, root, "1024.41")
 	want := "1024.41: unchanged " + dir + "tree.json\n1024.41: wrote " + dir + "text.md\n" +
-		"1024.41: wrote " + dir + `meta.yaml: sha256_text: "` + string(d.SHA256Text) + "\", verified_on: null\n"
+		"1024.41: wrote " + dir + `meta.yaml: sha256_text: "` + string(d.SHA256Text) + `"` + committedTail(t, "1024.41", "wrote") + "\n"
 	if code != 0 || stdout != want || stderr != "" {
 		t.Errorf("re-run: exit %d, stdout %q, stderr %q; want 0 and\n%s", code, stdout, stderr, want)
 	}
