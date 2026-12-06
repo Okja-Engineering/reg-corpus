@@ -67,10 +67,10 @@ builds as the source's kind (a section, or Supplement I's appendix) and
 in its form (1024.31 as definitions, every other section as labeled
 paragraphs), is the source's section (its root's N) and interprets what
 the source does, each as the source table says; and tree.json and text.md
-are, byte for byte, what parse derives from it; and then, as neither of
-them does, that a verified_on date is bound to sha256_text (ADR 0018). Of
-the meta.yaml it prints, these fields are checked: cfr, tier, role,
-source and official name the source as the source table does;
+are, byte for byte, what parse derives from it; and then, as fetch
+--verify doesn't, that a verified_on date is bound to sha256_text (ADR
+0018). Of the meta.yaml it prints, these fields are checked: cfr, tier,
+role, source and official name the source as the source table does;
 source_version_date names the one raw file raw/ holds; sha256_raw is that
 file's sha256; each of version_fr_citations is cited in the raw XML's
 citation note (<CITA>), as meta set checks a citation; and sha256_text is
