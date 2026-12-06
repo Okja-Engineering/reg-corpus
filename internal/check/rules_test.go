@@ -170,6 +170,35 @@ func TestQuotes(t *testing.T) {
 	}
 }
 
+// A day_type_cite is a cite too: one naming no anchor is Q05, so the rules
+// that skip an anchor that doesn't resolve (lead-ins, hashes) skip only
+// what a line reports. The committed 1024.31 defines "day", so this L0 is
+// it with invented text: the term renamed, 1024-31-day gone.
+func TestDayTypeCiteNamingNoAnchor(t *testing.T) {
+	term := strings.Replace(goodTerm, "day_type: excluding_weekends_holidays", "day_type: calendar, day_type_cite: 1024-31-day", 1)
+	body := deadline41(id1, term)
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		flags []string
+		line  string
+	}{
+		{"registry", registered(verified(t, body, "1024-41-b-2-i-B", "1024-41-b-2-i", "1024-31-day")), corpusFlags,
+			rp("C6 quotes", id1) + "deadline.day_type_cite: a cite naming no anchor"},
+		{"staged", stagedFiles(proposal(body)), stagingFlags, sp("C6 quotes", id1) + "deadline.day_type_cite: Q05"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := corpus(t, tc.files)
+			check(t, root, tc.flags, 0)
+			rewriteRaw(t, root, src31, "<I>Day</I> means calendar day.", "<I>Daytime</I> means calendar day.")
+			if _, err := table(root).Index().Resolve("1024-31-day"); err == nil {
+				t.Fatal("1024-31-day still resolves")
+			}
+			check(t, root, tc.flags, 1, tc.line)
+		})
+	}
+}
+
 // Q04 (a quote that isn't valid UTF-8) can't come from a file, which the
 // schema refuses first (S04), only from a record built in Go.
 func TestQuoteThatIsNotValidText(t *testing.T) {
