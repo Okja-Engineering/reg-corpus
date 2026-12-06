@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -482,6 +483,41 @@ func TestViolationIsOnePrintableLine(t *testing.T) {
 		} {
 			printable(t, v.String())
 		}
+	}
+}
+
+// A line prints its table text as the table declares it, whatever
+// characters the text holds (V02's '"', a placeholder's brackets), and the
+// detail after it, the text read from the corpus or an error about it,
+// quoted, so a reader sees where the table's words end and the corpus's
+// begin.
+func TestTableTextPrintsVerbatimAndADetailQuoted(t *testing.T) {
+	const p = "registry/records/RX-41-TEST-01.yaml"
+	for _, i := range issues {
+		got := violation(i, p, "", "").String()
+		if want := i.rule + ": " + p + ": " + i.text; got != want {
+			t.Errorf("%s prints %q; want its table text verbatim, %q", i.code, got, want)
+		}
+		printable(t, got)
+		detail := "open " + p + ": permission denied; nothing is printed (R8)"
+		got = violation(i, p, "", detail).String()
+		if want := i.rule + ": " + p + ": " + i.text + ": " + strconv.Quote(detail); got != want {
+			t.Errorf("%s with a detail prints %q; want %q", i.code, got, want)
+		}
+	}
+}
+
+// S06's instruction prints as the table writes it: the escapes to write
+// are \N, \L and \P, not \\N.
+func TestSchemaTextPrintsVerbatim(t *testing.T) {
+	body := strings.Replace(gate, "title: ", "title: a\u0085b ", 1)
+	root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": body, "registry/verify.log": ""})
+	_, got := lines(t, "--corpus", "--root", root)
+	const s06 = `a raw NEL, LS or PS line break; write it escaped (\N, \L or \P) in a double-quoted string`
+	if !slices.ContainsFunc(got, func(l string) bool {
+		return strings.HasPrefix(l, "C6 schema: registry/records/RX-41-TEST-01.yaml: ") && strings.HasSuffix(l, ": "+s06)
+	}) {
+		t.Fatalf("lines %q; want an S06 line ending %q", got, s06)
 	}
 }
 

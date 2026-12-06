@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -248,7 +249,7 @@ func TestValues(t *testing.T) {
 			if tc.text == "" {
 				check(t, root, corpusFlags, 0)
 			} else {
-				check(t, root, corpusFlags, 1, rp("C6 values", id1)+"deadline: "+quoteIfNeeded(tc.text))
+				check(t, root, corpusFlags, 1, rp("C6 values", id1)+"deadline: "+tc.text)
 			}
 		})
 	}
@@ -380,7 +381,7 @@ func TestL0Refusals(t *testing.T) {
 		}
 		var wantLines []string
 		for _, r := range table(root).Index().Refused() {
-			wantLines = append(wantLines, "C6 hashes: "+r.Dir+": an L0 source refuses (the refusal follows, as regcorpus text prints it): "+r.Err.Error())
+			wantLines = append(wantLines, "C6 hashes: "+r.Dir+": an L0 source refuses (the refusal follows, quoted as regcorpus text prints it): "+strconv.Quote(r.Err.Error()))
 		}
 		if len(wantLines) < 4 {
 			t.Fatalf("refusals %v; want one per source", wantLines)
