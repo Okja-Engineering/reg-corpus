@@ -113,7 +113,7 @@ func required[E enum](c *checker, t table[E], path string, e E) {
 	if e == zero {
 		c.add(path, msgRequired)
 	} else if !t.has(e) {
-		c.add(path, t.msg())
+		c.add(path, t.msg().msg)
 	}
 }
 
@@ -121,7 +121,7 @@ func required[E enum](c *checker, t table[E], path string, e E) {
 func optional[E enum](c *checker, t table[E], path string, e E) {
 	var zero E
 	if e != zero && !t.has(e) {
-		c.add(path, t.msg())
+		c.add(path, t.msg().msg)
 	}
 }
 

@@ -53,13 +53,16 @@ func (t table[E]) values() []E { return slices.Clone(t.set) }
 
 // msg is the problem for a word outside the set. It names the set, never
 // the word written (design 3.7).
-func (t table[E]) msg() string {
+func (t table[E]) msg() issue {
 	words := make([]string, len(t.set))
 	for i, e := range t.set {
 		words[i] = e.String()
 	}
-	return "not one of " + strings.Join(words, ", ")
+	return issue{msg: "not one of " + strings.Join(words, ", ")}
 }
+
+// field is a stub until the problem table is built.
+func (t table[E]) field() (string, string) { return "", "" }
 
 func marshalWord[E enum](t table[E], e E) ([]byte, error) {
 	var zero E

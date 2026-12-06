@@ -21,7 +21,25 @@ type Problem struct {
 	Line   int    // 1-based; 0 when unknown
 	Column int    // 1-based; 0 when unknown
 	Msg    string
+	Code   string
+	KeyIn  string
+	Key    int
 }
+
+// issue is a stub until the problem table is built.
+type issue struct{ code, msg string }
+
+var issues []issue
+
+func (i issue) at(path string, line, col int) Problem {
+	return Problem{Path: path, Line: line, Column: col, Msg: i.msg}
+}
+
+// ClosedPath is a stub until the closed form is built.
+func (p Problem) ClosedPath() string { return p.Path }
+
+// KeyNames is a stub until the closed form is built.
+func KeyNames() []string { return nil }
 
 // String returns p as "line L, column C: path: msg", leaving out what is
 // unknown or empty.
