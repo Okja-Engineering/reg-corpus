@@ -537,4 +537,13 @@ C6, R2, R2a, R3, R5; the R2/R3 and R2a decision-gate acceptance; decisions 2, 13
 20.
 
 ## Links
-To be added: this ADR's PR, the rulings comment, the commits.
+- PR #22 (plan step 13), https://github.com/Okja-Engineering/reg-corpus/pull/22. Its description
+  lists the departures from the design and the rulings.
+- Commits:
+  - the record: a2ef2f2;
+  - registry: 09ebd86 (red), 99c8345 (green);
+  - anchors: 2b945ff (red), d2606cc (green);
+  - lookup: b03120e (red), 1e9eeb2 (green);
+  - check: 04a8ea7 (red), then green in 30af4cd, 7d28545, c603950, 960df68 and c7fff40;
+  - 87d2f9f (check's doc.go), 5b14ab1 (`c6_test.sh`), 7707b52 (regression tests).
+- To be added: the rulings comment.
