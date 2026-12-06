@@ -6,13 +6,17 @@ package ecfr
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"io/fs"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -876,9 +880,13 @@ func TestFailuresBeforeTheXMLExitTwoAndStoreNothing(t *testing.T) {
 			want := tc.want
 			switch tc.uri {
 			case "refused":
-				// The fake listens at the URL that fails. A closed server's
-				// port can't stand in for one: the OS may give it to the next
-				// listener, as Linux gave one to this fake in CI.
+				// The client refuses every dial, so the connection fails
+				// even with the fake listening at its URL. A closed server's
+				// port can't stand in for this: the OS may give it to the
+				// next listener, as Linux gave one to this fake in CI.
+				c.HTTP.Transport.(*http.Transport).DialContext = func(context.Context, string, string) (net.Conn, error) {
+					return nil, syscall.ECONNREFUSED
+				}
 				want = c.BaseURL
 			case "":
 			default:
