@@ -18,7 +18,8 @@ import (
 const (
 	invPath   = "registry/inventory/1024.41.yaml"
 	topicsT01 = "C6 topics: registry/topics.yaml: not checked: topics.yaml's schema and the topic rules arrive in plan step 20"
-	k04       = "C6 reviewed: " + invPath + ": inventory file missing; a person runs regcorpus inventory --init"
+	k04       = "C6 reviewed: " + invPath + ": inventory file missing; a person runs regcorpus inventory --init, which plan step 14 builds"
+	k05       = "not judged while L0 or this inventory file refuses (another line says why)"
 )
 
 var completeFlags = []string{"--corpus", "--complete"}
@@ -150,8 +151,8 @@ func TestCompleteWhileL0Refuses(t *testing.T) {
 	}
 	code, vs, report := complete(t, root)
 	want := []string{
-		"C6 coverage: " + invPath + ": can't be checked while L0 refuses",
-		"C6 reviewed: " + invPath + ": can't be checked while L0 refuses",
+		"C6 coverage: " + invPath + ": " + k05,
+		"C6 reviewed: " + invPath + ": " + k05,
 		topicsT01,
 	}
 	var got []string
@@ -165,6 +166,89 @@ func TestCompleteWhileL0Refuses(t *testing.T) {
 	}
 	if report[0] != "C6 report: operative anchors: not computed (1024.41 refuses: L0)" {
 		t.Errorf("report %q", report[0])
+	}
+}
+
+// An inventory file that is there but can't be used (it fails the schema;
+// it, or a directory on its way, is a symlink, a directory or regular file
+// of the wrong kind, or can't be read) is not judged: one K05 line under
+// each rule, no K01 to K04 line, and the report's counts not computed.
+// K04 ("missing") is only for nothing at its path.
+func TestInventoryNotJudged(t *testing.T) {
+	o := ops(t)
+	var full strings.Builder // every anchor na and reviewed: nothing to report if it were read
+	for _, a := range o {
+		full.WriteString(a + ": {na: test reason, reviewed: {by: Test Person, on: 2026-12-01}}\n")
+	}
+	unreadable := func(p string) func(t *testing.T, root string) {
+		return func(t *testing.T, root string) {
+			f := filepath.Join(root, filepath.FromSlash(p))
+			if err := os.Chmod(f, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { os.Chmod(f, 0o755) })
+			if _, err := os.Open(f); err == nil {
+				if _, err := os.ReadDir(f); err == nil {
+					t.Skip("running with privileges that read a mode-0 file")
+				}
+			}
+		}
+	}
+	link := func(p string) func(t *testing.T, root string) {
+		return func(t *testing.T, root string) {
+			elsewhere := t.TempDir()
+			write(t, elsewhere, map[string]string{"1024.41.yaml": full.String()})
+			mklink(t, elsewhere, filepath.Join(root, filepath.FromSlash(p)))
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		make  func(t *testing.T, root string)
+	}{
+		{"it fails the schema", map[string]string{invPath: strings.Replace(full.String(), "on: 2026-12-01", "on: 2026-13-01", 1)}, nil},
+		{"it is a directory", map[string]string{invPath + "/x": "x\n"}, nil},
+		{"it is a symlink", nil, func(t *testing.T, root string) {
+			elsewhere := filepath.Join(t.TempDir(), "1024.41.yaml")
+			write(t, filepath.Dir(elsewhere), map[string]string{"1024.41.yaml": full.String()})
+			write(t, root, map[string]string{"registry/verify.log": ""})
+			os.MkdirAll(filepath.Join(root, "registry", "inventory"), 0o755)
+			mklink(t, elsewhere, filepath.Join(root, filepath.FromSlash(invPath)))
+		}},
+		{"it can't be read", map[string]string{invPath: full.String()}, unreadable(invPath)},
+		{"inventory/ is a regular file", map[string]string{"registry/inventory": "x\n"}, nil},
+		{"inventory/ is a symlink", map[string]string{"registry/verify.log": ""}, link("registry/inventory")},
+		{"inventory/ can't be listed", map[string]string{invPath: full.String()}, unreadable("registry/inventory")},
+		{"registry/ is a regular file", map[string]string{"registry": "x\n"}, nil},
+		{"registry/ is a symlink", nil, func(t *testing.T, root string) {
+			elsewhere := t.TempDir()
+			write(t, elsewhere, map[string]string{"inventory/1024.41.yaml": full.String(), "verify.log": ""})
+			mklink(t, elsewhere, filepath.Join(root, "registry"))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := corpus(t, tc.files)
+			if tc.make != nil {
+				tc.make(t, root)
+			}
+			code, vs, report := complete(t, root)
+			var judged, other []string
+			for _, l := range vs {
+				switch {
+				case strings.HasPrefix(l, "C6 coverage: "), strings.HasPrefix(l, "C6 reviewed: "):
+					judged = append(judged, l)
+				case l != topicsT01:
+					other = append(other, l)
+				}
+			}
+			want := []string{"C6 coverage: " + invPath + ": " + k05, "C6 reviewed: " + invPath + ": " + k05}
+			if code != 1 || !slices.Equal(judged, want) || len(other) == 0 {
+				t.Fatalf("exit %d, coverage and reviewed lines %q, others %q; want %q and a line saying why", code, judged, other, want)
+			}
+			if report[0] != "C6 report: operative anchors: not computed (1024.41 refuses: its inventory file)" {
+				t.Errorf("report %q", report[0])
+			}
+		})
 	}
 }
 
