@@ -200,5 +200,6 @@ R2, R2a, R3, R8 (`ID@rev`, `--json`), C6; the R2/R3 decision-gate acceptance; de
 2, 4 and 9.
 
 ## Links
-- Plan step 12's PR, with the chief of staff's rulings on it: filled in when the PR opens.
+- This ADR's PR, https://github.com/Okja-Engineering/reg-corpus/pull/18, with the comment recording the chief of staff's rulings and the options each chose: https://github.com/Okja-Engineering/reg-corpus/pull/18#issuecomment-7448235722.
+- The commits: the record (this ADR and the documents), cc1b775; red (goldens and failure tests against stubs), 55b611a; green (the package, and `go.mod`), 8c2920f; the package docs, 3d3e46a; and this ADR's Links, the commit after it.
 - Follow-up issue: export `meta.ParseSHA256` after PR #17 merges; filed when this PR merges.
