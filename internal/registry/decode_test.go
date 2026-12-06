@@ -425,6 +425,11 @@ func failRows() []failRow {
 		rows = append(rows, failRow{"verification.by " + v.name, withVerification(with(verified, "by: Test Person", "by: "+v.yaml)),
 			[]want{{"verification.by", "|by", mName}}, v.s})
 	}
+	// Decode judges a name, so a bad one is reported with decode's other
+	// problems, not left for Validate, which runs only on a clean decode.
+	rows = append(rows, failRow{"verification.by not a name, beside an unknown key",
+		withVerification(with(verified, "by: Test Person", `by: "Person, Test"`)) + "bogus_key: 1\n",
+		[]want{{"verification.by", "|by: \"Person", mName}, {"bogus_key", "|bogus_key", mUnknown}}, "Person, Test"})
 
 	// Encoding: UTF-8 with no byte order mark, and no raw NEL, LS or PS,
 	// which the YAML library folds into a line break or a space.

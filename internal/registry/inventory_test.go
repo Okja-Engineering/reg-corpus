@@ -57,6 +57,11 @@ func inventoryRows() []failRow {
 		rows = append(rows, failRow{"reviewed by " + v.name, "9999-99-a-1: {reviewed: {by: " + v.yaml + ", on: 2026-12-01}}\n",
 			[]want{{"[0].reviewed.by", "|by", mName}}, v.s})
 	}
+	// Decode judges a name, so a bad one is reported with decode's other
+	// problems, not left for Validate, which runs only on a clean decode.
+	rows = append(rows, failRow{"reviewed by not a name, beside an unknown key",
+		"9999-99-a-1: {reviewed: {by: \"Person, Test\", on: 2026-12-01}, bogus_key: 1}\n",
+		[]want{{"[0].reviewed.by", "|by", mName}, {"[0].bogus_key", "|bogus_key", mUnknown}}, "Person, Test"})
 	return append(rows, []failRow{
 		{"unknown entry key", "9999-99-a-1: {bogus_key: 1}\n", []want{{"[0].bogus_key", "|bogus_key", mUnknown}}, "bogus_key"},
 		{"unknown reviewed key", "9999-99-a-1: {reviewed: {by: Test Person, on: 2026-12-01, bogus_key: 1}}\n",
