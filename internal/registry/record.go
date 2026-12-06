@@ -11,7 +11,9 @@ import (
 // Record is one L1 record (spec "Definitions": Record; "L1 record";
 // "Anchor rules"; ADR 0020). Its kind is its Body's: there is no separate
 // kind field, so the two can't disagree. Zero values mean absent; Validate
-// says which may be.
+// says which may be. A required object (Verification here, Action and
+// Effect in the bodies) is a pointer, so a missing one (nil) differs from
+// one written {} with every key missing, as in YAML.
 type Record struct {
 	ID            ID            // required
 	Rev           int           // required, 1 or more
@@ -19,12 +21,14 @@ type Record struct {
 	Status        Status        // required
 	SupersededBy  []ID          // nil is absent; only on a superseded record, where empty is C6 references'
 	Title         string        // a label; required, not blank
-	Verification  Verification  // required (its level is)
+	Verification  *Verification // required, and its level
 	Body          Body          // *Obligation or *AnchorRule; required
 }
 
-// Body is a record's kind-specific fields. It is sealed: only *Obligation
-// and *AnchorRule implement it.
+// Body is a record's kind-specific fields: *Obligation or *AnchorRule. Its
+// method is unexported, so no other package can declare a Body of its own,
+// though a type that embeds one of the two inherits it; Validate refuses
+// any Body but a non-nil *Obligation or *AnchorRule.
 type Body interface{ kind() Kind }
 
 // Obligation is the body of a record of kind obligation (spec "L1 record";
@@ -32,7 +36,7 @@ type Body interface{ kind() Kind }
 type Obligation struct {
 	Modality          Modality `json:"modality"`                     // required
 	DutyHolder        string   `json:"duty_holder"`                  // a label; required, not blank
-	Action            Labeled  `json:"action"`                       // required, its summary too
+	Action            *Labeled `json:"action"`                       // required, its summary too
 	Trigger           *Cited   `json:"trigger,omitempty"`            // nil is absent
 	Deadline          Deadline `json:"deadline,omitempty"`           // nil is none (the text sets no time)
 	Contents          []Cited  `json:"contents,omitempty"`           // a notice's required contents
@@ -44,7 +48,7 @@ type Obligation struct {
 // AnchorRule is the body of a record of kind anchor_rule: a rule that
 // changes how other records apply (spec "Anchor rules").
 type AnchorRule struct {
-	Effect       Labeled       `json:"effect"`                 // required, its summary too
+	Effect       *Labeled      `json:"effect"`                 // required, its summary too
 	Substitution *Substitution `json:"substitution,omitempty"` // nil is absent; pure event swaps only
 	AppliesTo    []ID          `json:"applies_to"`             // required: one or more, each once, never the rule's own ID
 	Conditions   []Cited       `json:"conditions,omitempty"`   //
@@ -64,10 +68,24 @@ type Substitution struct {
 // Multi-anchor cite). Either may be absent, which is C6 quotes' to report.
 // The cite's anchors are each given once; the order written carries no
 // meaning, since the spec joins them in document order (ADR 0020), so two
-// cites are equal when they hold the same anchors.
+// cites are equal when they hold the same anchors (SameAs).
 type Cited struct {
 	Cite []AnchorID `json:"cite,omitempty"` // nil is absent
 	Text string     `json:"text,omitempty"` // "" is absent
+}
+
+// SameAs reports whether c and o quote the same text from the same set of
+// anchors, in whatever order each cite is written: plan step 16's
+// duplicate proposal is two records with the same action cite and text
+// (R2a).
+func (c Cited) SameAs(o Cited) bool {
+	if c.Text != o.Text || len(c.Cite) != len(o.Cite) {
+		return false
+	}
+	a, b := slices.Clone(c.Cite), slices.Clone(o.Cite)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
 }
 
 // Labeled is a cited field with a summary label: action and effect.
@@ -76,9 +94,11 @@ type Labeled struct {
 	Cited
 }
 
-// Deadline is an obligation's deadline, a simple *Term or a *Compound. It is
-// sealed: only those two implement it (a Part holds a Term as a named
-// field, so it gains no method from it).
+// Deadline is an obligation's deadline: a simple *Term or a *Compound. Its
+// method is unexported, so no other package can declare a Deadline of its
+// own, though a type that embeds *Term or *Compound inherits it; Validate
+// refuses any Deadline but a non-nil *Term or *Compound. A Part holds its
+// Term as a named field, so it gains no method from it.
 type Deadline interface{ isDeadline() }
 
 // Term is a simple deadline (spec "L1 record"; ADR 0020). day_type and
@@ -131,8 +151,8 @@ type Verification struct {
 	SourceHashes map[AnchorID]meta.SHA256 `json:"source_hashes,omitempty"` // nil is absent; every anchor the record cites (Anchors)
 }
 
-// Kind returns r's kind, its Body's; the zero Kind for a nil or typed-nil
-// Body, or a nil r.
+// Kind returns r's kind, its Body's; the zero Kind for a nil r, or a Body
+// that is nil, typed nil or of another type.
 func (r *Record) Kind() Kind {
 	if r == nil {
 		return Kind{}
@@ -154,9 +174,10 @@ func (r *Record) Kind() Kind {
 // field) with its path, in schema order: action, trigger, deadline, each
 // deadline.parts[i] and its when, then each of contents, conditions,
 // exceptions and release_conditions; for an anchor rule, effect, then each
-// of conditions. An absent optional field is not yielded; a present one
-// with no cite or text is. A part's *Cited is its term's. Each yielded
-// pointer is r's own field.
+// of conditions. An absent field is not yielded; a present one with no
+// cite or text is. A part's *Cited is its term's. Each yielded pointer is
+// r's own field. Validate checks every cite and quote through it, so this
+// is the one list of cited fields.
 func (r *Record) CitedFields() iter.Seq2[string, *Cited] {
 	return func(yield func(string, *Cited) bool) {
 		if r == nil {
@@ -167,7 +188,7 @@ func (r *Record) CitedFields() iter.Seq2[string, *Cited] {
 			if b == nil {
 				return
 			}
-			_ = yield("action", &b.Action.Cited) &&
+			_ = (b.Action == nil || yield("action", &b.Action.Cited)) &&
 				(b.Trigger == nil || yield("trigger", b.Trigger)) &&
 				deadlineFields(b.Deadline, yield) &&
 				list("contents", b.Contents, yield) &&
@@ -178,7 +199,7 @@ func (r *Record) CitedFields() iter.Seq2[string, *Cited] {
 			if b == nil {
 				return
 			}
-			_ = yield("effect", &b.Effect.Cited) && list("conditions", b.Conditions, yield)
+			_ = (b.Effect == nil || yield("effect", &b.Effect.Cited)) && list("conditions", b.Conditions, yield)
 		}
 	}
 }
@@ -214,52 +235,52 @@ func list(key string, cs []Cited, yield func(string, *Cited) bool) bool {
 	return true
 }
 
+// Terms yields each simple term of r's deadline with its path, "deadline"
+// or "deadline.parts[i]", in order; each is r's own. C6's values rules
+// (plan step 13) read each term through it, as Validate's term rules do.
+func (r *Record) Terms() iter.Seq2[string, *Term] {
+	return func(yield func(string, *Term) bool) {
+		if r == nil {
+			return
+		}
+		o, ok := r.Body.(*Obligation)
+		if !ok || o == nil {
+			return
+		}
+		switch d := o.Deadline.(type) {
+		case *Term:
+			if d != nil {
+				yield("deadline", d)
+			}
+		case *Compound:
+			if d == nil {
+				return
+			}
+			for i := range d.Parts {
+				if !yield(index("deadline.parts", i), &d.Parts[i].Term) {
+					return
+				}
+			}
+		}
+	}
+}
+
 // Anchors returns every anchor r cites, each once, sorted: every cited
 // field's cite and each term's day_type_cite (F7). source_hashes covers
 // exactly these (spec "L1 record"); that comparison is C6's. R3's coverage
 // counts cited fields only (CitedFields).
 func (r *Record) Anchors() []AnchorID {
 	var out []AnchorID
-	if r == nil {
-		return nil
-	}
 	for _, c := range r.CitedFields() {
 		out = append(out, c.Cite...)
 	}
-	if o, ok := r.Body.(*Obligation); ok && o != nil {
-		for _, t := range terms(o.Deadline) {
-			if t.DayTypeCite != "" {
-				out = append(out, t.DayTypeCite)
-			}
+	for _, t := range r.Terms() {
+		if t.DayTypeCite != "" {
+			out = append(out, t.DayTypeCite)
 		}
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
 }
 
-// terms returns d's simple terms: d itself, or a compound's parts' terms.
-func terms(d Deadline) []*Term {
-	switch d := d.(type) {
-	case *Term:
-		if d != nil {
-			return []*Term{d}
-		}
-	case *Compound:
-		if d != nil {
-			out := make([]*Term, len(d.Parts))
-			for i := range d.Parts {
-				out[i] = &d.Parts[i].Term
-			}
-			return out
-		}
-	}
-	return nil
-}
-
 func index(path string, i int) string { return path + "[" + strconv.Itoa(i) + "]" }
-
-// Terms is a stub until fix round 1's green commit.
-func (r *Record) Terms() iter.Seq2[string, *Term] { return func(func(string, *Term) bool) {} }
-
-// SameAs is a stub until fix round 1's green commit.
-func (c Cited) SameAs(o Cited) bool { return false }

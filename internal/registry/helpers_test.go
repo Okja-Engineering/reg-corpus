@@ -34,8 +34,8 @@ func cited(text string, cite ...registry.AnchorID) registry.Cited {
 	return registry.Cited{Cite: cite, Text: text}
 }
 
-func labeled(summary, text string, cite ...registry.AnchorID) registry.Labeled {
-	return registry.Labeled{Summary: summary, Cited: cited(text, cite...)}
+func labeled(summary, text string, cite ...registry.AnchorID) *registry.Labeled {
+	return &registry.Labeled{Summary: summary, Cited: cited(text, cite...)}
 }
 
 // fixture reads a file under testdata/.

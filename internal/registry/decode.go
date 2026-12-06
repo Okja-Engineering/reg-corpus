@@ -509,8 +509,8 @@ func (d *decoder) citedList(path string, n *yaml.Node) []Cited {
 	return out
 }
 
-func (d *decoder) labeled(path string, n *yaml.Node) Labeled {
-	var l Labeled
+func (d *decoder) labeled(path string, n *yaml.Node) *Labeled {
+	l := &Labeled{}
 	fields := append([]field{{"summary", func(p string, v *yaml.Node) { l.Summary = d.label(p, v) }}}, d.citedFields(&l.Cited)...)
 	d.object(path, n, fields, nil)
 	return l
@@ -667,8 +667,8 @@ func (d *decoder) termFields(t *Term) []field {
 	}, d.citedFields(&t.Cited)...)
 }
 
-func (d *decoder) verification(path string, n *yaml.Node) Verification {
-	var v Verification
+func (d *decoder) verification(path string, n *yaml.Node) *Verification {
+	v := &Verification{}
 	d.object(path, n, []field{
 		{"level", func(p string, n *yaml.Node) { v.Level = enumOf(d, levels, p, n) }},
 		{"by", func(p string, n *yaml.Node) { v.By = d.label(p, n) }},

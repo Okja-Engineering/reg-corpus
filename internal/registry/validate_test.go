@@ -63,7 +63,7 @@ type (
 func valid() *registry.Record {
 	return &registry.Record{
 		ID: "RX-41-TEST-01", Rev: 1, Status: registry.StatusActive, Title: "Test record",
-		Verification: registry.Verification{Level: registry.LevelFetched},
+		Verification: &registry.Verification{Level: registry.LevelFetched},
 		Body: &registry.Obligation{
 			Modality: registry.ModalityObligation, DutyHolder: "test party",
 			Action: labeled("test action", "alpha bravo charlie delta", a1),
@@ -127,20 +127,26 @@ func TestValidateGoBuiltRecords(t *testing.T) {
 			r.Status, r.SupersededBy = registry.StatusSuperseded, []registry.ID{"junk"}
 		}, []registry.Problem{p("superseded_by[0]", mID)}},
 		{"a bad date and hash", func(r *registry.Record) {
-			r.Verification = registry.Verification{Level: registry.LevelTextVerified, On: "2026-13-01",
+			r.Verification = &registry.Verification{Level: registry.LevelTextVerified, On: "2026-13-01",
 				SourceHashes: map[registry.AnchorID]meta.SHA256{a1: "junk", "junk": hash('0')}}
 			// A map has no file order: its problems are at the map's path, in
 			// key order (a1's bad hash, then the bad key).
 		}, []registry.Problem{p("verification.on", mDate), p("verification.source_hashes", mSHA), p("verification.source_hashes", mAnchorID)}},
+		{"nil Verification", func(r *registry.Record) { r.Verification = nil }, []registry.Problem{p("verification", mRequired)}},
+		{"nil Action", func(r *registry.Record) { oblig(r).Action = nil }, []registry.Problem{p("action", mRequired)}},
+		{"an empty Action", func(r *registry.Record) { oblig(r).Action = &registry.Labeled{} }, []registry.Problem{p("action.summary", mRequired)}},
+		{"nil Effect", func(r *registry.Record) {
+			r.Body = &registry.AnchorRule{AppliesTo: []registry.ID{"RX-41-TEST-02"}}
+		}, []registry.Problem{p("effect", mRequired)}},
 		{"a deadline of another type", func(r *registry.Record) {
 			oblig(r).Deadline = foreignDeadline{&registry.Term{DayType: registry.DayCalendar}}
 		}, []registry.Problem{p("deadline", mNotDL)}},
 		{"a body of another type", func(r *registry.Record) { r.Body = foreignBody{oblig(r)} }, []registry.Problem{p("kind", mRequired)}},
 		{"verification.by blank", func(r *registry.Record) {
-			r.Verification = registry.Verification{Level: registry.LevelTextVerified, By: " \u200b"}
+			r.Verification = &registry.Verification{Level: registry.LevelTextVerified, By: " \u200b"}
 		}, []registry.Problem{p("verification.by", mBlank)}},
 		{"verification.by not UTF-8", func(r *registry.Record) {
-			r.Verification = registry.Verification{Level: registry.LevelTextVerified, By: "Test \xffPerson"}
+			r.Verification = &registry.Verification{Level: registry.LevelTextVerified, By: "Test \xffPerson"}
 		}, []registry.Problem{p("verification.by", mUTF8)}},
 		{"verification.by at fetched", func(r *registry.Record) { r.Verification.By = " " },
 			[]registry.Problem{p("verification.by", mFetched)}},

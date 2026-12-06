@@ -33,7 +33,7 @@ func staged(id registry.ID, title string, edit func(r *registry.Record, o *regis
 	}
 	r := &registry.Record{
 		ID: id, Rev: 1, PromptVersion: "extract-v1", Status: registry.StatusActive, Title: title,
-		Verification: registry.Verification{Level: registry.LevelFetched},
+		Verification: &registry.Verification{Level: registry.LevelFetched},
 		Body:         o,
 	}
 	if edit != nil {
@@ -47,7 +47,7 @@ func goldens() []golden {
 		{"notice.yaml", &registry.Record{
 			ID: "RX-41-TEST-01", Rev: 1, PromptVersion: "extract-v1", Status: registry.StatusActive,
 			Title: "Test notice",
-			Verification: registry.Verification{
+			Verification: &registry.Verification{
 				Level: registry.LevelTextVerified, By: "Test Person", On: "2026-12-01",
 				Method:       registry.MethodProposalReview,
 				SourceHashes: map[registry.AnchorID]meta.SHA256{a1: hash('0'), a2i: hash('1'), ai1: hash('2')},
@@ -147,7 +147,7 @@ func goldens() []golden {
 		}), []string{"action", "trigger"}, []registry.AnchorID{a1, a2i, ai1}},
 
 		{"calendar.yaml", staged("RX-41-TEST-09", "Test calendar", func(r *registry.Record, o *registry.Obligation) {
-			r.Verification = registry.Verification{
+			r.Verification = &registry.Verification{
 				Level: registry.LevelTextVerified, By: "Test Person", On: "2026-12-02",
 				Method:       registry.MethodProposalReview,
 				SourceHashes: map[registry.AnchorID]meta.SHA256{a1: hash('0'), day: hash('3')},
@@ -162,7 +162,7 @@ func goldens() []golden {
 		{"anchor-rule-substitution.yaml", &registry.Record{
 			ID: "RX-41-TESTRULE-01", Rev: 1, PromptVersion: "manual", Status: registry.StatusActive,
 			Title:        "Test rule with substitution",
-			Verification: registry.Verification{Level: registry.LevelFetched},
+			Verification: &registry.Verification{Level: registry.LevelFetched},
 			Body: &registry.AnchorRule{
 				Effect: labeled("test effect", "alpha bravo charlie delta", a1),
 				Substitution: &registry.Substitution{
@@ -175,7 +175,7 @@ func goldens() []golden {
 		{"anchor-rule-conditions.yaml", &registry.Record{
 			ID: "RX-41-TESTRULE-02", Rev: 1, PromptVersion: "manual", Status: registry.StatusActive,
 			Title:        "Test rule with conditions",
-			Verification: registry.Verification{Level: registry.LevelFetched},
+			Verification: &registry.Verification{Level: registry.LevelFetched},
 			Body: &registry.AnchorRule{
 				Effect:     labeled("test effect", "alpha bravo charlie delta", a2i),
 				AppliesTo:  []registry.ID{"RX-41-TEST-03"},
@@ -186,7 +186,7 @@ func goldens() []golden {
 		{"staged.yaml", staged("RX-41-TEST-10", "Test staged", nil), []string{"action"}, []registry.AnchorID{a1}},
 
 		{"blind.yaml", staged("RX-41-TEST-12", "Test blind", func(r *registry.Record, o *registry.Obligation) {
-			r.Verification = registry.Verification{
+			r.Verification = &registry.Verification{
 				Level: registry.LevelTextVerified, By: "Test Person", On: "2026-12-03",
 				Method:       registry.MethodBlindRederive,
 				SourceHashes: map[registry.AnchorID]meta.SHA256{a1: hash('0')},
@@ -206,7 +206,7 @@ func goldens() []golden {
 
 		{"second-reviewed.yaml", staged("RX-41-TEST-16", "Test second reviewed", func(r *registry.Record, o *registry.Obligation) {
 			o.Action = labeled("test action", "alpha bravo charlie delta", term)
-			r.Verification = registry.Verification{
+			r.Verification = &registry.Verification{
 				Level: registry.LevelSecondReviewed, By: "Test Person", On: "2026-12-04",
 				Method:       registry.MethodProposalReview,
 				SourceHashes: map[registry.AnchorID]meta.SHA256{term: hash('4')},
@@ -423,7 +423,7 @@ func TestTheC6StatesParse(t *testing.T) {
 		{"quotes: an action with only its summary",
 			with(oblBase, ", cite: 9999-99-a-1, text: alpha bravo charlie delta}", "}"),
 			func(r *registry.Record) bool {
-				return reflect.DeepEqual(oblig(r).Action, registry.Labeled{Summary: "test action"})
+				return reflect.DeepEqual(oblig(r).Action, &registry.Labeled{Summary: "test action"})
 			}},
 		{"quotes: a by_condition part's when: {}",
 			oblBase + "deadline: {combine: by_condition, cite: 9999-99-a-1, text: mike november oscar papa, parts: [" +

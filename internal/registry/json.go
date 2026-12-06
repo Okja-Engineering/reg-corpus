@@ -37,13 +37,13 @@ func (r Record) MarshalJSON() ([]byte, error) {
 		v = struct {
 			head
 			*Obligation
-			Verification Verification `json:"verification"`
+			Verification *Verification `json:"verification"`
 		}{h, b, r.Verification}
 	case *AnchorRule:
 		v = struct {
 			head
 			*AnchorRule
-			Verification Verification `json:"verification"`
+			Verification *Verification `json:"verification"`
 		}{h, b, r.Verification}
 	default: // Validate refuses any other body
 		return nil, errors.New("registry: a record with no body has no JSON form")

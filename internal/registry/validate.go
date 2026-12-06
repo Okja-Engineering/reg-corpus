@@ -11,17 +11,18 @@ import (
 
 // Validate checks a record against the schema's rules (spec "L1 record",
 // "Anchor rules"; ADR 0020): its required fields, the rules between
-// fields, and the form of every ID, anchor ID, date, hash and prompt
-// version a Go string type can hold. It returns nil, a *SchemaError, or for
-// a nil record an error of its own. ParseRecord calls it; a record built in
-// Go needs it before it is trusted.
+// fields, and the form of every ID, anchor ID, date, hash, prompt version
+// and piece of free text a Go value can hold. It returns nil, a
+// *SchemaError, or for a nil record an error of its own. ParseRecord calls
+// it; a record built in Go needs it before it is trusted.
 //
 // The states the spec's C6 list names pass, so C6 reports each under its
 // own rule: a cited field without cite or text, a qualitative term with an
 // amount, a calendar term without day_type_cite, a superseded record with
 // no superseded_by, no prompt_version, and a registry record's incomplete
-// verification. A missing verification level, and a missing action, effect
-// or by_condition when, are refused here, deliberately (ADR 0020, item 2).
+// verification. A missing verification or verification level, and a
+// missing action, effect or by_condition when, are refused here,
+// deliberately (ADR 0020).
 func Validate(r *Record) error {
 	if r == nil {
 		return errors.New("registry: nil record")
@@ -41,6 +42,7 @@ const (
 	msgWhenOnly   = "only in a by_condition part"
 	msgParts      = "two or more parts"
 	msgNilDL      = "a nil deadline (leave Deadline nil for none)"
+	msgNotDL      = "not a simple or compound deadline"
 	msgUTF8       = "not valid UTF-8"
 )
 
@@ -53,6 +55,9 @@ type checker struct {
 
 func (c *checker) add(path, msg string) { c.ps = append(c.ps, Problem{Path: path, Msg: msg}) }
 
+// validate checks the envelope and the body's own rules, then every cited
+// field and every simple term through the record's walks (CitedFields,
+// Terms), so a field the walks yield is checked wherever it sits.
 func validate(r *Record) []Problem {
 	c := &checker{id: r.ID}
 	c.form("id", string(r.ID), idForm.MatchString, msgID, true)
@@ -85,6 +90,12 @@ func validate(r *Record) []Problem {
 		c.anchorRule(b)
 	default:
 		c.add("kind", msgRequired)
+	}
+	for path, x := range r.CitedFields() {
+		c.cited(path, x)
+	}
+	for path, t := range r.Terms() {
+		c.term(path, t)
 	}
 	return c.ps
 }
@@ -150,16 +161,10 @@ func (c *checker) label(path, s string, needed bool) {
 	}
 }
 
-// text checks a quote: "" is absent; one that is there is UTF-8.
-func (c *checker) text(path, s string) {
-	if msg := freeText(s, false); msg != "" {
-		c.add(path, msg)
-	}
-}
-
 // ids checks a list of record IDs: each an ID, given once, not the record's
 // own.
 func (c *checker) ids(path string, ids []ID) {
+	seen := make(map[ID]bool, len(ids))
 	for i, id := range ids {
 		p := index(path, i)
 		switch {
@@ -167,14 +172,19 @@ func (c *checker) ids(path string, ids []ID) {
 			c.add(p, msgID)
 		case id == c.id:
 			c.add(p, msgSelf)
-		case slices.Contains(ids[:i], id):
+		case seen[id]:
 			c.add(p, msgTwice)
 		}
+		seen[id] = true
 	}
 }
 
-func (c *checker) verification(v Verification) {
+func (c *checker) verification(v *Verification) {
 	const p = "verification"
+	if v == nil {
+		c.add(p, msgRequired)
+		return
+	}
 	required(c, levels, p+".level", v.Level)
 	// Each other field records a person's review. At fetched (staging only,
 	// no review: decision 2; F6) one can't exist yet; at a registry level,
@@ -210,56 +220,52 @@ func (c *checker) verification(v Verification) {
 
 // cited checks a cited field's cite, each an anchor ID given once, and its
 // quote's form. Either part missing is C6 quotes', not the schema's.
-func (c *checker) cited(path string, x Cited) {
+func (c *checker) cited(path string, x *Cited) {
+	seen := make(map[AnchorID]bool, len(x.Cite))
 	for i, a := range x.Cite {
 		p := index(path+".cite", i)
 		switch {
 		case !anchorIDForm.MatchString(string(a)):
 			c.add(p, msgAnchorID)
-		case slices.Contains(x.Cite[:i], a):
+		case seen[a]:
 			c.add(p, msgTwiceCite)
 		}
+		seen[a] = true
 	}
-	c.text(path+".text", x.Text)
+	if msg := freeText(x.Text, false); msg != "" {
+		c.add(path+".text", msg)
+	}
 }
 
-func (c *checker) labeled(path string, l Labeled) {
+// labeled checks a required labeled field (action, effect): there, with a
+// summary. Its cite and quote are checked with every cited field's.
+func (c *checker) labeled(path string, l *Labeled) {
+	if l == nil {
+		c.add(path, msgRequired)
+		return
+	}
 	c.label(path+".summary", l.Summary, true)
-	c.cited(path, l.Cited)
-}
-
-func (c *checker) citedList(path string, xs []Cited) {
-	for i, x := range xs {
-		c.cited(index(path, i), x)
-	}
 }
 
 func (c *checker) obligation(o *Obligation) {
 	required(c, modalities, "modality", o.Modality)
 	c.label("duty_holder", o.DutyHolder, true)
 	c.labeled("action", o.Action)
-	if o.Trigger != nil {
-		c.cited("trigger", *o.Trigger)
-	}
 	switch d := o.Deadline.(type) {
 	case nil:
 	case *Term:
 		if d == nil {
 			c.add("deadline", msgNilDL)
-			break
 		}
-		c.term("deadline", d)
 	case *Compound:
 		if d == nil {
 			c.add("deadline", msgNilDL)
 			break
 		}
 		c.compound(d)
+	default: // another package's type embedding *Term or *Compound
+		c.add("deadline", msgNotDL)
 	}
-	c.citedList("contents", o.Contents)
-	c.citedList("conditions", o.Conditions)
-	c.citedList("exceptions", o.Exceptions)
-	c.citedList("release_conditions", o.ReleaseConditions)
 	if len(o.ReleaseConditions) > 0 && o.Modality != (Modality{}) && o.Modality != modalityProhibition {
 		c.add("release_conditions", msgProhib)
 	}
@@ -276,7 +282,6 @@ func (c *checker) term(path string, t *Term) {
 	optional(c, directions, path+".direction", t.Direction)
 	optional(c, bounds, path+".bound", t.Bound)
 	c.form(path+".day_type_cite", string(t.DayTypeCite), anchorIDForm.MatchString, msgAnchorID, false)
-	c.cited(path, t.Cited)
 	if t.DayType == (DayType{}) {
 		return
 	}
@@ -300,6 +305,8 @@ func (c *checker) term(path string, t *Term) {
 	}
 }
 
+// compound checks what a compound adds to its parts' terms: its combine,
+// two or more parts, and when exactly on a by_condition part.
 func (c *checker) compound(x *Compound) {
 	const path = "deadline"
 	required(c, combines, path+".combine", x.Combine)
@@ -309,10 +316,8 @@ func (c *checker) compound(x *Compound) {
 	case 1:
 		c.add(path+".parts", msgParts)
 	}
-	for i := range x.Parts {
+	for i, part := range x.Parts {
 		p := index(path+".parts", i)
-		part := &x.Parts[i]
-		c.term(p, &part.Term)
 		switch {
 		case x.Combine == (Combine{}):
 		case x.Combine == combineByCondition && part.When == nil:
@@ -320,11 +325,7 @@ func (c *checker) compound(x *Compound) {
 		case x.Combine != combineByCondition && part.When != nil:
 			c.add(p+".when", msgWhenOnly)
 		}
-		if part.When != nil {
-			c.cited(p+".when", *part.When)
-		}
 	}
-	c.cited(path, x.Cited)
 }
 
 func (c *checker) anchorRule(a *AnchorRule) {
@@ -340,5 +341,4 @@ func (c *checker) anchorRule(a *AnchorRule) {
 		c.add("applies_to", msgRequired)
 	}
 	c.ids("applies_to", a.AppliesTo)
-	c.citedList("conditions", a.Conditions)
 }
