@@ -2,6 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-05
+- **Amended:** 2026-12-06 by ADR 0021: the name rule's "each a letter or mark" now reads "each a
+  visible letter or mark", as the rule has always been built (Round 6 of plan step 13's
+  rulings); `verify.log`'s reader and C6's rules are ADR 0021's.
 - **Decided by:**
   - No call here is the owner's own. Every choice below is an agent's, under the owner's
     standing deferral of every call to the chief of staff's recommendation (in chat,
@@ -197,7 +200,7 @@ Each fork and choice with its options, the recommended or taken one first.
    fillers) and U+2800 BRAILLE PATTERN BLANK alone are blank (round 2: U+2800, a symbol
    with no dots, counts as blank, since it shows nothing). A person's name
    (`verification.by`, `reviewed.by` and `verify.log`'s `by` field, one rule for all
-   three; round 2) is also 1 to 80 characters, each a letter or mark, an ASCII digit,
+   three; round 2) is also 1 to 80 characters, each a visible letter or mark, an ASCII digit,
    `.`, `'` or `-`, with one space between words and none at either end, so it holds no
    comma or control character and `verify.log`'s comma-separated line can carry it.
    Validate holds a record or inventory built in Go to the same rules, and to valid UTF-8

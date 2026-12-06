@@ -36,7 +36,8 @@ govinfo, which the cloud workspace can't reach); each must exit 0:
    and its `verified_on` is set and bound to its `sha256_text` (ADR 0018).
 3. `regcorpus check --corpus --complete` (R5, C6; plan step 13). Exit 0 means
    the per-commit C6 rules pass, including ID continuity (every ID in the
-   previous release still exists, active or superseded or withdrawn), every
+   previous release still exists, active or superseded or withdrawn; built
+   with `regcorpus release`, after accept; ADR 0021), every
    operative anchor is cited or `na`, every inventory entry is `reviewed`, and
    every active record is in a topic.
 4. `regcorpus release` (R6; plan, "After accept"). Exit 0 means no active record

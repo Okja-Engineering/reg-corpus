@@ -68,7 +68,7 @@
 // so white space, controls, format and other default-ignorable characters
 // (U+034F, the variation selectors, the Hangul fillers) and U+2800 BRAILLE
 // PATTERN BLANK alone are blank. A person's name (verification.by,
-// reviewed.by) is also 1 to 80 characters, each a letter or mark, an ASCII
+// reviewed.by) is also 1 to 80 characters, each a visible letter or mark, an ASCII
 // digit, ".", "'" or "-", with one space between words and none at either
 // end, so verify.log's comma-separated line can carry it. Every text field
 // of a value built in Go is valid UTF-8.
