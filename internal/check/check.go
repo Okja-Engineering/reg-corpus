@@ -18,18 +18,23 @@ import (
 // 0021, decision 4), "C6 <rule>: staging/<ID>.yaml: <field>: <code>", Field
 // built only from registry.KeyNames, "[i]", "<key N>" or "<document>", and
 // Code a staged code, so the line carries nothing from the record. About
-// any other file it is "C6 <rule>: <path>: [<field>: ]<msg>", e.g.
+// any other file it is "C6 <rule>: <path>: [<field>: ]<msg>[: <detail>]", e.g.
 // "C6 registry-state: registry/records/RX-41-TEST-01.yaml: no matching verify.log line".
-// A path, field or message that strconv.Quote would escape (a newline or
-// other non-printable character, '"' or '\') is printed quoted, so every
-// violation is one printable line, even when the message repeats the path
-// (an os.PathError) or text read from the corpus.
+// The message is a table's text, which holds nothing read from the corpus
+// but values the table's own checks bound (an ID, a sha256, a kind), and
+// prints as the table writes it. What else the line carries from the
+// corpus does not: a path or field that strconv.Quote would escape (a
+// newline or other non-printable character, '"' or '\') prints quoted, and
+// a detail (an error about a file, or a refusal in another command's
+// words) always prints quoted, so every violation is one printable line
+// and a reader sees where the table's words end.
 type Violation struct {
-	Rule  string // e.g. "C6 registry-state"
-	Path  string // slash path relative to the corpus root
-	Field string // where in the file, or "" for the file as a whole
-	Msg   string // the problem's text, with any detail; never printed about a staged file
-	Code  string // the problem's code; about a staged file, its staged code
+	Rule   string // e.g. "C6 registry-state"
+	Path   string // slash path relative to the corpus root
+	Field  string // where in the file, or "" for the file as a whole
+	Msg    string // the problem's text; never printed about a staged file
+	Detail string // what follows a text ending "(the error follows)" and the like; "" if none
+	Code   string // the problem's code; about a staged file, its staged code
 }
 
 func (v Violation) String() string {
@@ -40,10 +45,15 @@ func (v Violation) String() string {
 		}
 		return fmt.Sprintf("%s: %s: %s: %s", v.Rule, quoteIfNeeded(v.Path), quoteIfNeeded(field), v.Code)
 	}
+	s := v.Rule + ": " + quoteIfNeeded(v.Path) + ": "
 	if v.Field != "" {
-		return fmt.Sprintf("%s: %s: %s: %s", v.Rule, quoteIfNeeded(v.Path), quoteIfNeeded(v.Field), quoteIfNeeded(v.Msg))
+		s += quoteIfNeeded(v.Field) + ": "
 	}
-	return fmt.Sprintf("%s: %s: %s", v.Rule, quoteIfNeeded(v.Path), quoteIfNeeded(v.Msg))
+	s += v.Msg
+	if v.Detail != "" {
+		s += ": " + strconv.Quote(v.Detail)
+	}
+	return s
 }
 
 // isStaged reports whether p is staging/ or under it: a line about it is in
@@ -58,19 +68,15 @@ func quoteIfNeeded(s string) string {
 	return s
 }
 
-// violation is a problem of i at path and field, its text with detail
-// after ": " when given. About a staged file it is in the closed form:
-// staged's code, rule and path.
+// violation is a problem of i at path and field, its text and any detail.
+// About a staged file it is in the closed form: staged's code, rule and
+// path.
 func violation(i issue, path, field, detail string) Violation {
 	if isStaged(path) {
 		code, rule, at := staged(i.code, i.rule, field)
 		return Violation{Rule: rule, Path: path, Field: at, Code: code}
 	}
-	msg := i.text
-	if detail != "" {
-		msg += ": " + detail
-	}
-	return Violation{Rule: i.rule, Path: path, Field: field, Msg: msg, Code: i.code}
+	return Violation{Rule: i.rule, Path: path, Field: field, Msg: i.text, Detail: detail, Code: i.code}
 }
 
 // schemaViolation is a registry.Problem of the file at path: about a

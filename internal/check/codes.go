@@ -27,7 +27,7 @@ const (
 // Violation, built only from one (violation, staged), can't pair them
 // wrongly. A text ending "(the error follows)", "(the reason follows)" or
 // "(the refusal follows, …)" is printed with ": " and that detail after
-// it (detail).
+// it, quoted (Violation.Detail).
 type issue struct{ code, rule, text string }
 
 // issues is check's table, in the order the declarations run; a sync test
@@ -58,7 +58,7 @@ var (
 	hNoEntry  = problem("H01", ruleHashes, "no verification.source_hashes entry for this anchor")
 	hStale    = problem("H02", ruleHashes, "its source_hashes entry is not the anchor's sha256 (its text changed since verification)")
 	hExtra    = problem("H03", ruleHashes, "source_hashes holds an entry for an anchor the record doesn't cite")
-	hL0       = problem("H04", ruleHashes, "an L0 source refuses (the refusal follows, as regcorpus text prints it)")
+	hL0       = problem("H04", ruleHashes, "an L0 source refuses (the refusal follows, quoted as regcorpus text prints it)")
 	hCopy     = problem("H05", ruleHashes, "the copy of the tree's sources/ refuses this entry (the reason follows)")
 	gBelow    = problem("G01", ruleState, "below text-verified; registry/ holds only verified records")
 	gMissing  = problem("G02", ruleState, "missing (incomplete verification)")

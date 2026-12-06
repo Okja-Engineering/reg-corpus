@@ -245,9 +245,11 @@ on" names the enum and value(s) a problem's condition depends on, or "—". A st
 never prints about a staged record. The `S` and `E` rows are ADR 0020's messages as it merged,
 plus S45 to S47 (split out of "required" here) and S48 (the name rule's message, with "ASCII
 digits"). An `E` row prints as "not one of " and that enum's words. S43 and S44 arise only for a
-record built in Go. A text ending "(the error follows)", "(the reason follows)" or "(the refusal
-follows, as `regcorpus text` prints it)" prints with ": " and that detail after it; `<…>` in a
-text is filled in.
+record built in Go. A text prints as written here, never escaped. A text ending "(the error
+follows)", "(the reason follows)" or "(the refusal follows, quoted as `regcorpus text` prints it)"
+prints with ": " and that detail after it, always quoted as Go's `strconv.Quote` quotes, so where
+the table's words end is plain and another command's words ("nothing is printed") read as its; a
+path or field holding what `strconv.Quote` would escape prints quoted; `<…>` in a text is filled in.
 
 | Code | Text | Conditioned on | Staged code |
 |---|---|---|---|
@@ -334,7 +336,7 @@ text is filled in.
 | H01 | no `verification.source_hashes` entry for this anchor | — | n/a |
 | H02 | its `source_hashes` entry is not the anchor's sha256 (its text changed since verification) | — | n/a |
 | H03 | `source_hashes` holds an entry for an anchor the record doesn't cite | — | n/a |
-| H04 | an L0 source refuses (the refusal follows, as `regcorpus text` prints it) | — | n/a |
+| H04 | an L0 source refuses (the refusal follows, quoted as `regcorpus text` prints it) | — | n/a |
 | H05 | the copy of the tree's `sources/` refuses this entry (the reason follows) | — | n/a |
 | G01 | below `text-verified`; `registry/` holds only verified records | — | n/a |
 | G02 | missing (incomplete `verification`) | — | n/a |

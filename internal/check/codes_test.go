@@ -380,7 +380,7 @@ func TestClosedFormHoldsOnSchemaProblems(t *testing.T) {
 func TestStagedViolationHasACode(t *testing.T) {
 	for _, i := range issues {
 		v := violation(i, "staging/RX-41-TEST-01.yaml", "action", "detail")
-		if v.Code == "" || v.Msg != "" {
+		if v.Code == "" || v.Msg != "" || v.Detail != "" {
 			t.Errorf("%s: %+v", i.code, v)
 		}
 	}

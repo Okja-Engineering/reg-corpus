@@ -467,8 +467,8 @@ func TestUnreadableNameWithNewlineIsOneLine(t *testing.T) {
 	printable(t, got[0])
 }
 
-// Every violation renders as one printable line, whatever its path and
-// message hold; an ordinary one is printed as is.
+// Every violation renders as one printable line, whatever its path, field
+// and detail hold; an ordinary one is printed as is.
 func TestViolationIsOnePrintableLine(t *testing.T) {
 	plain := Violation{Rule: ruleState, Path: "registry/records/RX-41-TEST-01.yaml", Msg: "no matching verify.log line"}
 	if got := plain.String(); got != unlogged {
@@ -477,8 +477,8 @@ func TestViolationIsOnePrintableLine(t *testing.T) {
 	for _, odd := range []string{"a\nb", "a\rb", "a\r\nb", "a\x1b[2Kb", "a\vb\fc", "a\x00b", "a b", "a\x85b", "a\xffb"} {
 		for _, v := range []Violation{
 			{Rule: ruleState, Path: "registry/" + odd, Msg: "is a symlink"},
-			{Rule: ruleState, Path: "registry/x", Msg: "cannot read: open registry/" + odd + ": permission denied"},
-			{Rule: ruleState, Path: "registry/" + odd, Field: odd, Msg: "verify.log has " + odd},
+			{Rule: ruleState, Path: "registry/x", Msg: gRead.text, Detail: "open registry/" + odd + ": permission denied"},
+			{Rule: ruleState, Path: "registry/" + odd, Field: odd, Msg: gRead.text, Detail: odd},
 			{Rule: ruleState, Path: "staging/" + odd, Field: odd, Code: "G15"},
 		} {
 			printable(t, v.String())
