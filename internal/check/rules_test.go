@@ -591,7 +591,7 @@ func TestModesSplitTheRules(t *testing.T) {
 
 	t.Run("registry/ and records/ are real directories under --staging", func(t *testing.T) {
 		root := corpus(t, map[string]string{"registry/records": "x"})
-		check(t, root, stagingFlags, 1, "C6 registry-state: registry/records: is a regular file; registry/ holds only regular files")
+		check(t, root, stagingFlags, 1, "C6 registry-state: registry/records: "+needsDir)
 		root = corpus(t, nil)
 		mklink(t, t.TempDir(), filepath.Join(root, "registry"))
 		check(t, root, stagingFlags, 1, "C6 registry-state: registry: is a symlink; registry/ holds only regular files")

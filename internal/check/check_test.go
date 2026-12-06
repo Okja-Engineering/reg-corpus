@@ -18,8 +18,10 @@ const (
 	p1        = "C6 registry-state: registry/records/RX-41-TEST-01.yaml: "
 	unlogged  = p1 + "no matching verify.log line"
 	noLogFile = p1 + "no matching verify.log line (registry/verify.log is missing)"
-	onlyRX    = "registry/records/ holds only RX-*.yaml record files"
+	onlyRX    = "registry/records/ holds only record files, each a regular file named for its record ID and .yaml (e.g. RX-41-A-01.yaml)"
 	layout    = "not in the registry layout: records/RX-*.yaml, verify.log, topics.yaml, inventory/*.yaml (names are case-sensitive)"
+	needsDir  = "is a regular file; the registry layout needs a directory here"
+	needsFile = "is a directory; the registry layout needs a regular file here"
 	nonASCII  = "top-level name is not ASCII; a checkout could fold it into registry/, staging/ or sources/"
 	folds     = "top-level name folds to registry, staging or sources but isn't it"
 	cantRead  = "cannot read (the error follows): "
@@ -216,26 +218,26 @@ func TestRegistryStateRules(t *testing.T) {
 			},
 			dirs: []string{"registry/verify.log"},
 			code: 1, lines: []string{
-				"C6 registry-state: registry/inventory/1024.41.yaml: " + layout,
+				"C6 registry-state: registry/inventory/1024.41.yaml: " + needsFile,
 				"C6 registry-state: registry/inventory/1024.41.yaml/x: " + layout,
 				unlogged,
-				"C6 registry-state: registry/topics.yaml: " + layout,
+				"C6 registry-state: registry/topics.yaml: " + needsFile,
 				"C6 registry-state: registry/topics.yaml/x: " + layout,
-				"C6 registry-state: registry/verify.log: " + layout,
+				"C6 registry-state: registry/verify.log: " + needsFile,
 			},
 		},
 		{
 			name:  "records/ and inventory/ as files are reported",
 			files: map[string]string{"registry/records": "x\n", "registry/inventory": "x\n"},
 			code:  1, lines: []string{
-				"C6 registry-state: registry/inventory: " + layout,
-				"C6 registry-state: registry/records: " + layout,
+				"C6 registry-state: registry/inventory: " + needsDir,
+				"C6 registry-state: registry/records: " + needsDir,
 			},
 		},
 		{
 			name:  "registry as a file is reported",
 			files: map[string]string{"registry": "x\n"},
-			code:  1, lines: []string{"C6 registry-state: registry: " + layout},
+			code:  1, lines: []string{"C6 registry-state: registry: " + needsDir},
 		},
 		{
 			name: "a top-level name that isn't ASCII is reported, whatever it holds; one that folds to registry is G13",
@@ -279,6 +281,45 @@ func TestRegistryStateRules(t *testing.T) {
 				}
 			}
 			check(t, root, corpusFlags, tc.code, tc.lines...)
+		})
+	}
+}
+
+// registry/ and registry/records/ of the wrong kind print one line, the
+// same code in every mode: a regular file where the layout needs a
+// directory is G17, which says so; a kind registry/ never holds is G12.
+func TestOneConditionOneCodeInEveryMode(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		make func(t *testing.T, root string)
+		line string
+	}{
+		{"registry a regular file", func(t *testing.T, root string) { write(t, root, map[string]string{"registry": "x\n"}) },
+			"C6 registry-state: registry: " + needsDir},
+		{"registry/records a regular file", func(t *testing.T, root string) { write(t, root, map[string]string{"registry/records": "x\n"}) },
+			"C6 registry-state: registry/records: " + needsDir},
+		{"registry a symlink", func(t *testing.T, root string) { mklink(t, t.TempDir(), filepath.Join(root, "registry")) },
+			"C6 registry-state: registry: is a symlink; registry/ holds only regular files"},
+		{"registry/records a symlink", func(t *testing.T, root string) {
+			write(t, root, map[string]string{"registry/verify.log": ""})
+			mklink(t, t.TempDir(), filepath.Join(root, "registry", "records"))
+		}, "C6 registry-state: registry/records: is a symlink; registry/ holds only regular files"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := corpus(t, nil)
+			tc.make(t, root)
+			for _, flags := range [][]string{corpusFlags, stagingFlags, {"--corpus", "--complete"}} {
+				_, got := lines(t, append(flags, "--root", root)...)
+				var state []string
+				for _, l := range got {
+					if strings.HasPrefix(l, "C6 registry-state: ") {
+						state = append(state, l)
+					}
+				}
+				if len(state) != 1 || state[0] != tc.line {
+					t.Errorf("%q: registry-state lines %q; want %q", flags, state, tc.line)
+				}
+			}
 		})
 	}
 }
