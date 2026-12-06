@@ -9,8 +9,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io/fs"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -855,8 +853,6 @@ func TestRetrievedAtIsTheUTCDate(t *testing.T) {
 // list and the connection itself each fail the fetch (exit 2) before anything
 // is stored.
 func TestFailuresBeforeTheXMLExitTwoAndStoreNothing(t *testing.T) {
-	closed := httptest.NewServer(http.NotFoundHandler())
-	closed.Close()
 	importing := reply{body: strings.Replace(titlesJSON, `"import_in_progress":false`, `"import_in_progress":true`, 1)}
 	future := strings.Replace(versions41, `{"date":"2017-01-01"`, `{"date":"2026-11-20"`, 1)
 	for _, tc := range []struct {
@@ -873,13 +869,17 @@ func TestFailuresBeforeTheXMLExitTwoAndStoreNothing(t *testing.T) {
 		{"a latest version after eCFR's up_to_date_as_of", versionsURI("1024.41"), reply{body: future}, nil, "2026-11-19"},
 		{"the version list fails", versionsURI("1024.41"), reply{status: 500, body: "boom"}, nil, "500"},
 		{"the version list has no versions", versionsURI("1024.41"), reply{body: `{"content_versions":[]}`}, nil, "no versions"},
-		{"the connection fails", "closed", reply{}, nil, closed.URL},
+		{"the connection fails", "refused", reply{}, nil, ""}, // want is the fake's URL
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, c := newFake(t)
+			want := tc.want
 			switch tc.uri {
-			case "closed":
-				c.BaseURL = closed.URL + apiPath
+			case "refused":
+				// The fake listens at the URL that fails. A closed server's
+				// port can't stand in for one: the OS may give it to the next
+				// listener, as Linux gave one to this fake in CI.
+				want = c.BaseURL
 			case "":
 			default:
 				f.set(tc.uri, tc.reply)
@@ -888,8 +888,8 @@ func TestFailuresBeforeTheXMLExitTwoAndStoreNothing(t *testing.T) {
 			root := corpusRoot(t)
 			before := tree(t, root)
 			code, stdout, stderr := fetchAt(t, root, c, "2026-11-22", append(tc.args, "1024.41")...)
-			if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "regcorpus fetch: ") || !strings.Contains(stderr, tc.want) {
-				t.Errorf("exit %d, stdout %q, stderr %q; want 2 and an error naming %q", code, stdout, stderr, tc.want)
+			if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "regcorpus fetch: ") || !strings.Contains(stderr, want) {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 2 and an error naming %q", code, stdout, stderr, want)
 			}
 			if !equalTrees(before, tree(t, root)) {
 				t.Errorf("files changed")
