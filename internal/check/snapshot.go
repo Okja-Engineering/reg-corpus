@@ -127,13 +127,13 @@ type Snapshot struct {
 	stages    bool
 	top       []named
 	registry  map[string]entry
-	staging   []named // staging/'s entries, sorted by name; nil if not a real directory
-	stagingIs *kind   // the kind of the top-level entry named exactly staging; nil if none
-	stagedErr error   // staging/ couldn't be listed
-	manifests map[string][]byte
-	l0Root    string      // the directory L0 is read from
-	copyErrs  []Violation // the copy of a tree's sources/ refusing an entry (H05)
-	tmp       string      // the temporary directory holding that copy, removed by Close
+	staging   []named          // staging/'s entries, sorted by name; nil if not a real directory
+	stagingIs *kind            // the kind of the top-level entry named exactly staging; nil if none
+	stagedErr error            // staging/ couldn't be listed
+	manifests map[string]entry // each manifest that is there, by path, of any kind
+	l0Root    string           // the directory L0 is read from
+	copyErrs  []Violation      // the copy of a tree's sources/ refusing an entry (H05)
+	tmp       string           // the temporary directory holding that copy, removed by Close
 
 	mode   Mode
 	corpus func(string) lookup.Corpus
@@ -213,7 +213,7 @@ func (s *Snapshot) addTop(name string, k kind) (goMod, walk, staging bool) {
 }
 
 func newSnapshot() *Snapshot {
-	return &Snapshot{registry: map[string]entry{}, manifests: map[string][]byte{}}
+	return &Snapshot{registry: map[string]entry{}, manifests: map[string]entry{}}
 }
 
 // LoadDir reads the corpus in directory root as it is, files git ignores
@@ -246,10 +246,12 @@ func LoadDir(root string) (*Snapshot, error) {
 	}
 	for _, m := range manifests {
 		p := filepath.Join(root, filepath.FromSlash(m))
-		if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
-			if b, err := os.ReadFile(p); err == nil {
-				s.manifests[m] = b
+		if fi, err := os.Lstat(p); err == nil {
+			e := entry{kind: kindOf(fi.Mode().Type())}
+			if e.kind == regular {
+				e.body, e.err = os.ReadFile(p)
 			}
+			s.manifests[m] = e
 		}
 	}
 	return s, nil
@@ -357,9 +359,12 @@ func LoadTree(dir, treeish string) (*Snapshot, error) {
 				return nil, err
 			}
 			for _, m := range ms {
-				if p := path.Join("stages", m.path); m.kind == regular && slices.Contains(manifests, p) {
-					m.path = p
-					blobs = append(blobs, m)
+				if p := path.Join("stages", m.path); slices.Contains(manifests, p) {
+					s.manifests[p] = entry{kind: m.kind}
+					if m.kind == regular {
+						m.path = p
+						blobs = append(blobs, m)
+					}
 				}
 			}
 		}
@@ -386,7 +391,7 @@ func LoadTree(dir, treeish string) (*Snapshot, error) {
 		case b.path == "go.mod":
 			s.goMod = bodies[i]
 		case slices.Contains(manifests, b.path):
-			s.manifests[b.path] = bodies[i]
+			s.manifests[b.path] = entry{kind: regular, body: bodies[i]}
 		case isStaged(b.path):
 			for j := range s.staging {
 				if path.Join(stagingDir, s.staging[j].name) == b.path {
@@ -622,10 +627,13 @@ func git(dir, stdin string, args ...string) (string, error) {
 }
 
 // apply overlays o on the snapshot's listings and bytes (ADR 0021,
-// decision 11): a written path becomes a regular file holding its bytes,
-// a removed one is gone. A path must be slash, clean and local, and under
-// registry/ or staging/, or one of the two manifests; under sources/ or
-// anywhere else it is an error. The real tree's kinds still decide the
+// decision 11), as a writer doing o would leave them: a written path
+// becomes a regular file holding its bytes, a removed one is gone. A path
+// must be slash, clean and local, and under registry/ or staging/, or one
+// of the two manifests; under sources/ or anywhere else it is an error.
+// What is already at a path stays what it is: a write over anything but a
+// regular file (a writer's would follow a symlink or fail), or a remove of
+// a directory, is an error. The real tree's kinds still decide the
 // real-directory and top-level rules: nothing is added under a registry
 // entry or a staging/ that isn't a real directory.
 func (s *Snapshot) apply(o Overlay) error {
@@ -645,6 +653,9 @@ func (s *Snapshot) apply(o Overlay) error {
 		if err := check(p); err != nil {
 			return err
 		}
+		if e, ok := s.at(p); ok && e.kind == directory {
+			return fmt.Errorf("overlay path %q is a directory; an overlay removes only files", p)
+		}
 		switch {
 		case slices.Contains(manifests, p):
 			delete(s.manifests, p)
@@ -658,10 +669,13 @@ func (s *Snapshot) apply(o Overlay) error {
 		if err := check(p); err != nil {
 			return err
 		}
+		if e, ok := s.at(p); ok && e.kind != regular {
+			return fmt.Errorf("overlay path %q is a %s; an overlay writes only regular files", p, e.kind)
+		}
 		b := o.Write[p]
 		switch {
 		case slices.Contains(manifests, p):
-			s.manifests[p] = b
+			s.manifests[p] = entry{kind: regular, body: b}
 		case isStaged(p):
 			if s.stagingIs != nil && *s.stagingIs != directory {
 				continue
@@ -681,6 +695,24 @@ func (s *Snapshot) apply(o Overlay) error {
 		}
 	}
 	return nil
+}
+
+// at is the entry the snapshot holds at overlay path p, if one is there.
+func (s *Snapshot) at(p string) (entry, bool) {
+	switch {
+	case slices.Contains(manifests, p):
+		e, ok := s.manifests[p]
+		return e, ok
+	case isStaged(p):
+		for _, n := range s.staging {
+			if path.Join(stagingDir, n.name) == p {
+				return n.entry, true
+			}
+		}
+		return entry{}, false
+	}
+	e, ok := s.registry[p]
+	return e, ok
 }
 
 // addUnder makes p's parent directories under registry/ entries of the

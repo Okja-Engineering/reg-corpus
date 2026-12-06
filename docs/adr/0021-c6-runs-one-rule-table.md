@@ -409,7 +409,10 @@ it tells nothing about a sample member.
 - `check.Overlay{Write map[string][]byte; Remove []string}` and `check.Run`: overlay paths are
   slash, local and regular files only; a path under `sources/` is an error (L0 is read from
   disk); listings and bytes are overlaid before parsing, and the real-directory and top-level
-  rules still judge the real tree. `LogLine.Format` and `Sample.Format` return an error for a
+  rules still judge the real tree. What is at a path stays what it is, so `Run` reports what a
+  run would after the writer's own calls: a write over an entry that isn't a regular file (a
+  symlink, directory or special file, a manifest included), or a remove of a directory, is an
+  error. `LogLine.Format` and `Sample.Format` return an error for a
   value `ParseLog` would refuse; a round-trip test holds every line `ParseLog` accepts equal
   after formatting and reading back.
 - The token `<document>`; `Problem.ClosedPath()` (`KeyIn`, `Key`; S10 and S16 at the parent
