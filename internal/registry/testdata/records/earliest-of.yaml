@@ -12,7 +12,7 @@ action: { summary: test action, cite: 9999-99-a-1, text: "alpha bravo charlie de
 deadline:
   combine: earliest_of
   parts:
-    - amount: 30
+    - amount: 43
       day_type: calendar
       day_type_cite: 9999-99-day
       anchor_event: offer_provided
@@ -21,7 +21,7 @@ deadline:
       inclusive: true
       cite: 9999-99-a-2-i
       text: "echo foxtrot golf hotel"
-    - amount: 10
+    - amount: 13
       day_type: entity_business_day
       anchor_event: appeal_made
       direction: after

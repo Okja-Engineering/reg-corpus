@@ -10,7 +10,7 @@ modality: permission
 duty_holder: test party
 action: { summary: test action, cite: 9999-99-a-2-i, text: "alpha bravo charlie delta" }
 deadline:
-  amount: 14
+  amount: 26
   day_type: calendar
   day_type_cite: 9999-99-day
   anchor_event: determination_notice_provided

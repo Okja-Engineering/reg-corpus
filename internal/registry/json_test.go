@@ -62,7 +62,7 @@ func TestJSONKeyOrder(t *testing.T) {
 		`"status":"active","title":"Test notice","modality":"obligation","duty_holder":"test party",`+
 		`"action":{"summary":"test action","cite":["9999-99-a-1"],"text":"alpha bravo charlie delta echo"},`+
 		`"trigger":{"cite":["9999-99-a-1"],"text":"foxtrot golf hotel india"},`+
-		`"deadline":{"amount":5,"day_type":"excluding_weekends_holidays","anchor_event":"application_received",`+
+		`"deadline":{"amount":11,"day_type":"excluding_weekends_holidays","anchor_event":"application_received",`+
 		`"direction":"after","bound":"ceiling","inclusive":true,"cite":["9999-99-a-1"],"text":"juliet kilo lima mike"},`+
 		`"contents":[{"cite":["9999-99-a-2-i"],"text":"november oscar papa quebec"},`+
 		`{"cite":["9999-99-a-interp-1"],"text":"romeo sierra tango uniform"}],`+
@@ -80,7 +80,7 @@ func TestJSONKeyOrder(t *testing.T) {
 	}
 	by := enc("by-condition.yaml")
 	for _, frag := range []string{
-		`"deadline":{"combine":"by_condition","parts":[{"amount":37,"day_type":"calendar","day_type_cite":"9999-99-day",` +
+		`"deadline":{"combine":"by_condition","parts":[{"amount":47,"day_type":"calendar","day_type_cite":"9999-99-day",` +
 			`"anchor_event":"foreclosure_sale_date","direction":"before","bound":"ceiling","inclusive":false,` +
 			`"cite":["9999-99-a-2-i"],"text":"echo foxtrot golf hotel","when":{"cite":["9999-99-a-2-i"],"text":"india juliet kilo lima"}},`,
 		`],"cite":["9999-99-a-2-i"],"text":"uniform victor whiskey xray"},"verification":{"level":"fetched"}}`,

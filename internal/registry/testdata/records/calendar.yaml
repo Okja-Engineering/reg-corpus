@@ -10,7 +10,7 @@ modality: obligation
 duty_holder: test party
 action: { summary: test action, cite: 9999-99-a-1, text: "alpha bravo charlie delta" }
 deadline:
-  amount: 120
+  amount: 71
   day_type: calendar
   day_type_cite: 9999-99-day
   anchor_event: delinquency_start

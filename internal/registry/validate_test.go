@@ -71,7 +71,7 @@ func valid() *registry.Record {
 				Combine: registry.CombineByCondition,
 				Parts: []registry.Part{
 					{Term: registry.Term{
-						Amount: 5, DayType: registry.DayEntityBusinessDay, AnchorEvent: registry.EventAppealMade,
+						Amount: 11, DayType: registry.DayEntityBusinessDay, AnchorEvent: registry.EventAppealMade,
 						Direction: registry.DirectionAfter, Bound: registry.BoundCeiling, Inclusive: ptr(true),
 					}, When: &registry.Cited{}},
 					{Term: registry.Term{DayType: registry.DayQualitative, AnchorEvent: registry.EventAppealMade},

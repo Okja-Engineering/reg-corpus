@@ -12,7 +12,7 @@ action: { summary: test action, cite: 9999-99-a-1, text: "alpha bravo charlie de
 deadline:
   combine: by_condition
   parts:
-    - amount: 37
+    - amount: 47
       day_type: calendar
       day_type_cite: 9999-99-day
       anchor_event: foreclosure_sale_date
@@ -22,7 +22,7 @@ deadline:
       cite: 9999-99-a-2-i
       text: "echo foxtrot golf hotel"
       when: { cite: 9999-99-a-2-i, text: "india juliet kilo lima" }
-    - amount: 90
+    - amount: 61
       day_type: calendar
       day_type_cite: 9999-99-day
       anchor_event: foreclosure_sale_date

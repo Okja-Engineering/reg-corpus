@@ -58,7 +58,7 @@ func goldens() []golden {
 				Action:     labeled("test action", "alpha bravo charlie delta echo", a1),
 				Trigger:    ptr(cited("foxtrot golf hotel india", a1)),
 				Deadline: &registry.Term{
-					Amount: 5, DayType: registry.DayExcludingWeekendsHolidays,
+					Amount: 11, DayType: registry.DayExcludingWeekendsHolidays,
 					AnchorEvent: registry.EventApplicationReceived, Direction: registry.DirectionAfter,
 					Bound: registry.BoundCeiling, Inclusive: ptr(true), Cited: cited("juliet kilo lima mike", a1),
 				},
@@ -72,12 +72,12 @@ func goldens() []golden {
 				Combine: registry.CombineEarliestOf,
 				Parts: []registry.Part{
 					{Term: registry.Term{
-						Amount: 30, DayType: registry.DayCalendar, DayTypeCite: day,
+						Amount: 43, DayType: registry.DayCalendar, DayTypeCite: day,
 						AnchorEvent: registry.EventOfferProvided, Direction: registry.DirectionAfter,
 						Bound: registry.BoundCeiling, Inclusive: ptr(true), Cited: cited("echo foxtrot golf hotel", a2i),
 					}},
 					{Term: registry.Term{
-						Amount: 10, DayType: registry.DayEntityBusinessDay,
+						Amount: 13, DayType: registry.DayEntityBusinessDay,
 						AnchorEvent: registry.EventAppealMade, Direction: registry.DirectionAfter,
 						Bound: registry.BoundCeiling, Inclusive: ptr(true), Cited: cited("india juliet kilo lima", ai1),
 					}},
@@ -92,12 +92,12 @@ func goldens() []golden {
 				Combine: registry.CombineByCondition,
 				Parts: []registry.Part{
 					{Term: registry.Term{
-						Amount: 37, DayType: registry.DayCalendar, DayTypeCite: day,
+						Amount: 47, DayType: registry.DayCalendar, DayTypeCite: day,
 						AnchorEvent: registry.EventForeclosureSaleDate, Direction: registry.DirectionBefore,
 						Bound: registry.BoundCeiling, Inclusive: ptr(false), Cited: cited("echo foxtrot golf hotel", a2i),
 					}, When: ptr(cited("india juliet kilo lima", a2i))},
 					{Term: registry.Term{
-						Amount: 90, DayType: registry.DayCalendar, DayTypeCite: day,
+						Amount: 61, DayType: registry.DayCalendar, DayTypeCite: day,
 						AnchorEvent: registry.EventForeclosureSaleDate, Direction: registry.DirectionBefore,
 						Bound: registry.BoundCeiling, Inclusive: ptr(false), Cited: cited("mike november oscar papa", ai1),
 					}, When: ptr(cited("quebec romeo sierra tango", ai1ii))},
@@ -111,7 +111,7 @@ func goldens() []golden {
 			o.Modality = registry.ModalityPermission
 			o.Action = labeled("test action", "alpha bravo charlie delta", a2i)
 			o.Deadline = &registry.Term{
-				Amount: 14, DayType: registry.DayCalendar, DayTypeCite: day,
+				Amount: 26, DayType: registry.DayCalendar, DayTypeCite: day,
 				AnchorEvent: registry.EventDeterminationNoticeProvided, Direction: registry.DirectionAfter,
 				Bound: registry.BoundFloor, Inclusive: ptr(false), Cited: cited("echo foxtrot golf hotel", a2i),
 			}
@@ -153,7 +153,7 @@ func goldens() []golden {
 				SourceHashes: map[registry.AnchorID]meta.SHA256{a1: hash('0'), day: hash('3')},
 			}
 			o.Deadline = &registry.Term{
-				Amount: 120, DayType: registry.DayCalendar, DayTypeCite: day,
+				Amount: 71, DayType: registry.DayCalendar, DayTypeCite: day,
 				AnchorEvent: registry.EventDelinquencyStart, Direction: registry.DirectionAfter,
 				Bound: registry.BoundFloor, Inclusive: ptr(true), Cited: cited("echo foxtrot golf hotel", a1),
 			}
@@ -216,7 +216,7 @@ func goldens() []golden {
 		{"flow.yaml", staged("RX-41-TEST-17", "Test flow", func(r *registry.Record, o *registry.Obligation) {
 			o.Conditions = []registry.Cited{cited("echo foxtrot golf hotel", a2i)}
 			o.Deadline = &registry.Term{
-				Amount: 3, DayType: registry.DayEntityBusinessDay,
+				Amount: 29, DayType: registry.DayEntityBusinessDay,
 				AnchorEvent: registry.EventServicingTransferDate, Direction: registry.DirectionBefore,
 				Bound: registry.BoundCeiling, Inclusive: ptr(true), Cited: cited("india juliet kilo lima", a1),
 			}
@@ -390,7 +390,7 @@ verification: {level: fetched}
 `
 
 // calTerm is a complete calendar term, for a deadline row to edit.
-const calTerm = "{amount: 5, day_type: calendar, day_type_cite: 9999-99-day, anchor_event: application_received, " +
+const calTerm = "{amount: 11, day_type: calendar, day_type_cite: 9999-99-day, anchor_event: application_received, " +
 	"direction: after, bound: ceiling, inclusive: true, cite: 9999-99-a-1, text: echo foxtrot golf hotel}"
 
 // verified is a complete text-verified verification by proposal review.
@@ -432,9 +432,9 @@ func TestTheC6StatesParse(t *testing.T) {
 				return reflect.DeepEqual(oblig(r).Deadline.(*registry.Compound).Parts[0].When, &registry.Cited{})
 			}},
 		{"values: qualitative with an amount",
-			oblBase + "deadline: {amount: 5, day_type: qualitative, anchor_event: application_received, cite: 9999-99-a-1, text: echo foxtrot golf hotel}\n",
+			oblBase + "deadline: {amount: 11, day_type: qualitative, anchor_event: application_received, cite: 9999-99-a-1, text: echo foxtrot golf hotel}\n",
 			func(r *registry.Record) bool {
-				return term(r).Amount == 5 && term(r).DayType == registry.DayQualitative
+				return term(r).Amount == 11 && term(r).DayType == registry.DayQualitative
 			}},
 		{"values: calendar without day_type_cite",
 			oblBase + "deadline: " + with(calTerm, "day_type_cite: 9999-99-day, ", "") + "\n",

@@ -77,9 +77,9 @@ const h64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 // Two parts, for compound rows: partA's and partB's markers are distinct.
 const (
-	partA = "{amount: 30, day_type: entity_business_day, anchor_event: offer_provided, direction: after, " +
+	partA = "{amount: 43, day_type: entity_business_day, anchor_event: offer_provided, direction: after, " +
 		"bound: ceiling, inclusive: true, cite: 9999-99-a-2-i, text: echo foxtrot golf hotel}"
-	partB = "{amount: 10, day_type: entity_business_day, anchor_event: appeal_made, direction: after, " +
+	partB = "{amount: 13, day_type: entity_business_day, anchor_event: appeal_made, direction: after, " +
 		"bound: ceiling, inclusive: true, cite: 9999-99-a-interp-1, text: india juliet kilo lima}"
 	whenA = ", when: {cite: 9999-99-a-2-i, text: quebec romeo sierra tango}}"
 	whenB = ", when: {cite: 9999-99-a-1, text: uniform victor whiskey xray}}"
@@ -155,7 +155,7 @@ func failRows() []failRow {
 		{"unknown key in action", with(oblBase, "delta}", "delta, bogus_key: 1}"), []want{{"action.bogus_key", "|bogus_key", mUnknown}}, "bogus_key"},
 		{"unknown key in a deadline", deadline(with(calTerm, "text: echo", "bogus_key: 1, text: echo")), []want{{"deadline.bogus_key", "|bogus_key", mUnknown}}, "bogus_key"},
 		{"when on a simple deadline", deadline(with(calTerm, "text: echo", "when: {}, text: echo")), []want{{"deadline.when", "|when", mUnknown}}, ""},
-		{"unknown key in a part", compound("earliest_of", with(partA, "amount: 30", "bogus_key: 1, amount: 30")+", "+partB),
+		{"unknown key in a part", compound("earliest_of", with(partA, "amount: 43", "bogus_key: 1, amount: 43")+", "+partB),
 			[]want{{"deadline.parts[0].bogus_key", "|bogus_key", mUnknown}}, "bogus_key"},
 		{"unknown key in when", compound("by_condition", with(partA, "}", ", when: {bogus_key: 1}}")+", "+with(partB, "}", whenB)),
 			[]want{{"deadline.parts[0].when.bogus_key", "|bogus_key", mUnknown}}, "bogus_key"},
@@ -216,7 +216,7 @@ func failRows() []failRow {
 	for _, v := range []string{"0", "-1", "1.0", `"1"`, "01", "0x1", "[1]"} {
 		rows = append(rows,
 			failRow{"rev " + v, with(oblBase, "rev: 1", "rev: "+v), []want{{"rev", "rev: |" + v, mInt}}, ""},
-			failRow{"amount " + v, deadline(with(calTerm, "amount: 5", "amount: "+v)), []want{{"deadline.amount", "amount: |" + v, mInt}}, ""},
+			failRow{"amount " + v, deadline(with(calTerm, "amount: 11", "amount: "+v)), []want{{"deadline.amount", "amount: |" + v, mInt}}, ""},
 		)
 	}
 	for _, v := range []string{"yes", "True", `"true"`, "1", "off", "FALSE", `'false'`, "0"} {
@@ -317,7 +317,7 @@ func failRows() []failRow {
 		failRow{"deadline: {}", oblBase + "deadline: {}\n",
 			[]want{{"deadline.anchor_event", "deadline: |{}", mRequired}, {"deadline.day_type", "deadline: |{}", mRequired}}, ""},
 	)
-	for _, k := range []string{"amount: 5, ", "direction: after, ", "bound: ceiling, ", "inclusive: true, "} {
+	for _, k := range []string{"amount: 11, ", "direction: after, ", "bound: ceiling, ", "inclusive: true, "} {
 		key := k[:strings.Index(k, ":")]
 		rows = append(rows, failRow{"non-qualitative term missing " + key, deadline(with(calTerm, k, "")),
 			[]want{{"deadline." + key, "deadline: |{", mRequired}}, ""})
@@ -340,10 +340,10 @@ func failRows() []failRow {
 			[]want{{"deadline.combine", "deadline: |{", mRequired}}, ""},
 		failRow{"parts: []", oblBase + "deadline: {combine: earliest_of, parts: [], cite: 9999-99-a-1, text: mike november oscar papa}\n",
 			[]want{{"deadline.parts", "|parts", mRequired}}, ""},
-		failRow{"a simple key beside combine", with(compound("earliest_of", partA+", "+partB), "{combine:", "{amount: 5, combine:"),
-			[]want{{"deadline.amount", "|amount: 5,", mCompound}}, ""},
+		failRow{"a simple key beside combine", with(compound("earliest_of", partA+", "+partB), "{combine:", "{amount: 11, combine:"),
+			[]want{{"deadline.amount", "|amount: 11,", mCompound}}, ""},
 		failRow{"a by_condition part without when", compound("by_condition", with(partA, "}", whenA)+", "+partB),
-			[]want{{"deadline.parts[1].when", "|{amount: 10", mRequired}}, ""},
+			[]want{{"deadline.parts[1].when", "|{amount: 13", mRequired}}, ""},
 		failRow{"an earliest_of part with when", compound("earliest_of", with(partA, "}", whenA)+", "+partB),
 			[]want{{"deadline.parts[0].when", "|when", mWhenOnly}}, ""},
 		failRow{"a part missing its term's keys", compound("earliest_of", "{cite: 9999-99-a-2-i, text: echo foxtrot golf hotel}, "+partB),

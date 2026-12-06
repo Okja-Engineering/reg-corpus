@@ -11,7 +11,7 @@ duty_holder: test party
 action: { summary: test action, cite: 9999-99-a-1, text: "alpha bravo charlie delta echo" }
 trigger: { cite: 9999-99-a-1, text: "foxtrot golf hotel india" }
 deadline:
-  amount: 5
+  amount: 11
   day_type: excluding_weekends_holidays
   anchor_event: application_received
   direction: after
