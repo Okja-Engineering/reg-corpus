@@ -4,7 +4,11 @@
 package registry_test
 
 import (
+	"maps"
 	"reflect"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/okja-engineering/reg-corpus/internal/meta"
@@ -193,6 +197,50 @@ func TestValidateGoBuiltRecords(t *testing.T) {
 				t.Errorf("problems:%s\nwant:%s", showProblems(got), showProblems(tc.want))
 			}
 		})
+	}
+}
+
+// TestProblemsKeepTheirOrderAmongEquals: problems are sorted by line,
+// column and path, and those equal on all three keep the order they were
+// found in (round 2, item 9). A Go-built record's problems have no
+// position, and a map's are all at its path, found in key order, each
+// key's bad hash before its bad anchor ID. With fourteen of them, and
+// problems at a lesser path found after them, the sort has real work to
+// do: an unstable sort of more than twelve reorders the equals.
+func TestProblemsKeepTheirOrderAmongEquals(t *testing.T) {
+	p := func(path, msg string) registry.Problem { return registry.Problem{Path: path, Msg: msg} }
+	r := valid()
+	r.Body.(*registry.Obligation).Action.Cite = []registry.AnchorID{"junk-a", "junk-b", "junk-c"}
+	want := []registry.Problem{p("action.cite[0]", mAnchorID), p("action.cite[1]", mAnchorID), p("action.cite[2]", mAnchorID)}
+	// Each key, in key order, has a bad hash (s), a bad anchor ID (a) or
+	// both (b), in a pattern with no period an unstable sort could keep by
+	// chance. Every key sorts by its number, 10 to 21.
+	hashes := map[registry.AnchorID]meta.SHA256{}
+	for i, kind := range "sasbbsaasbss" {
+		key, sum := registry.AnchorID("9999-99-a-"+strconv.Itoa(10+i)), hash('0')
+		if kind != 's' {
+			key = registry.AnchorID("9999.99-" + strconv.Itoa(10+i))
+		}
+		if kind != 'a' {
+			sum = "junk"
+		}
+		hashes[key] = sum
+	}
+	keys := slices.Sorted(maps.Keys(hashes))
+	for _, k := range keys {
+		if hashes[k] == "junk" {
+			want = append(want, p("verification.source_hashes", mSHA))
+		}
+		if strings.HasPrefix(string(k), "9999.") {
+			want = append(want, p("verification.source_hashes", mAnchorID))
+		}
+	}
+	if n := len(want) - 3; n < 13 {
+		t.Fatalf("only %d equal problems", n)
+	}
+	r.Verification = &registry.Verification{Level: registry.LevelTextVerified, SourceHashes: hashes}
+	if got := schemaProblems(t, registry.Validate(r)); !reflect.DeepEqual(got, want) {
+		t.Errorf("problems:%s\nwant:%s", showProblems(got), showProblems(want))
 	}
 }
 

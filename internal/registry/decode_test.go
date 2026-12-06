@@ -672,6 +672,8 @@ func TestSchemaErrorText(t *testing.T) {
 		{[]registry.Problem{{Path: "rev", Line: 2, Column: 6, Msg: mInt}, {Path: "status", Line: 4, Column: 9, Msg: mStatuses}},
 			"registry: line 2, column 6: rev: " + mInt + " (and 1 more)"},
 		{[]registry.Problem{{Line: 3, Msg: mNotYAML}}, "registry: line 3: " + mNotYAML},
+		// Line 1, column 1: the first of each, which a bound of 1 would drop.
+		{[]registry.Problem{{Path: "kind", Line: 1, Column: 1, Msg: mRequired}}, "registry: line 1, column 1: kind: required"},
 		{[]registry.Problem{{Msg: mEmpty}}, "registry: " + mEmpty},
 		{[]registry.Problem{{Path: "kind", Msg: mRequired}, {Path: "a"}, {Path: "b"}}, "registry: kind: required (and 2 more)"},
 		{nil, "registry: schema error"},

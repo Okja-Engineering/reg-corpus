@@ -6,6 +6,7 @@ package registry_test
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -156,23 +157,40 @@ func TestSameAs(t *testing.T) {
 }
 
 // TestValidateIsLinear: Validate's repeat checks don't grow with the square
-// of a list's length (B3). 100,000 IDs and anchors take milliseconds by map;
-// compared pairwise they take seconds.
+// of a list's length (B3; round 2, item 4). Its time on 4n IDs and anchors
+// is under eight times its time on n: linear work grows four times, pairwise
+// work sixteen. Each time is the best of five runs, so a pause in one run
+// doesn't decide it, and the test holds on any machine and under -race,
+// since it compares two times, never one with a clock limit.
 func TestValidateIsLinear(t *testing.T) {
-	const n = 100_000
-	ids := make([]registry.ID, n)
-	cite := make([]registry.AnchorID, n)
-	for i := range n {
-		ids[i] = registry.ID(fmt.Sprintf("RX-41-TEST-%06d", i))
-		cite[i] = registry.AnchorID(fmt.Sprintf("9999-99-a-%d", i))
+	record := func(n int) *registry.Record {
+		ids := make([]registry.ID, n)
+		cite := make([]registry.AnchorID, n)
+		for i := range n {
+			ids[i] = registry.ID(fmt.Sprintf("RX-41-TEST-%06d", i))
+			cite[i] = registry.AnchorID(fmt.Sprintf("9999-99-a-%d", i))
+		}
+		r := valid()
+		r.Body = &registry.AnchorRule{Effect: labeled("test effect", "alpha bravo", cite...), AppliesTo: ids}
+		return r
 	}
-	r := valid()
-	r.Body = &registry.AnchorRule{Effect: labeled("test effect", "alpha bravo", cite...), AppliesTo: ids}
-	start := time.Now()
-	if err := registry.Validate(r); err != nil {
-		t.Fatalf("Validate = %v", err)
+	best := func(r *registry.Record) time.Duration {
+		var min time.Duration
+		for i := range 5 {
+			runtime.GC()
+			start := time.Now()
+			if err := registry.Validate(r); err != nil {
+				t.Fatalf("Validate = %v", err)
+			}
+			if d := time.Since(start); i == 0 || d < min {
+				min = d
+			}
+		}
+		return min
 	}
-	if d := time.Since(start); d > time.Second {
-		t.Errorf("Validate took %v on %d IDs and anchors", d, n)
+	const n = 5_000
+	small, large := best(record(n)), best(record(4*n))
+	if ratio := float64(large) / float64(small); ratio >= 8 {
+		t.Errorf("Validate took %v on %d IDs and anchors and %v on %d: %.1f times as long", small, n, large, 4*n, ratio)
 	}
 }
