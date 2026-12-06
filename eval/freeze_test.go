@@ -3,13 +3,17 @@
 // frozen files as frozen. Checks, by number (its messages name a check and
 // a path, never key.yaml's content):
 //
-//  1. eval/freeze.sha256 is the manifest of the frozen set, byte for byte:
-//     the four seed files, the three fixture files, eval/judge-v1.md and
-//     every non-test .go file of internal/c1pattern, each line "<sha256>
-//     <path>" (sha256sum's form), sorted by path. A file added to, changed
-//     in or removed from that set fails it, c1pattern's included (the cap).
-//  2. The fixture hash, sha256 of the manifest, equals eval/fixture-hash
+//  1. The freeze commit F's eval/freeze.sha256, and the tree's, are the
+//     manifest of the frozen set, byte for byte: the five seed files, the
+//     three fixture files, eval/judge-v1.md and every non-test .go file now
+//     in internal/c1pattern, each line "<sha256>  <path>" (sha256sum's
+//     form), sorted by path. A file added to, changed in or removed from
+//     that set fails it, c1pattern's included (the cap).
+//  2. The fixture hash, sha256 of F's manifest, equals eval/fixture-hash
 //     and ADR 0019's "Fixture hash" line.
+//
+// F is the one commit in HEAD's history that adds eval/freeze.sha256
+// (freezeCommit). No add, two adds, or no history fails every check.
 //  3. eval/fixture-src/ holds exactly its three files, and no other file
 //     under eval/ has a base name that, lowercased, starts with "key.".
 //
@@ -46,6 +50,7 @@ var frozen = []string{
 	"eval/judge-v1.md",
 	"eval/seed/beacon.json",
 	"eval/seed/eligible.yaml",
+	"eval/seed/provenance.yaml",
 	"eval/seed/round.txt",
 	"eval/seed/selection.yaml",
 }
@@ -95,42 +100,91 @@ func manifest(root string) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// freezeCommit is F, the freeze commit, in the git history of root: the
+// one commit reachable from HEAD that adds eval/freeze.sha256, a rename
+// counting as an add (design §2.4; the chief of staff's Round 15, F50). On
+// the branch it is the freeze commit; on main and later PRs, PR A's squash
+// commit, which adds the same blob. Without the history (a shallow clone,
+// no repo) there is none, and every check fails rather than skips.
+func freezeCommit(root string) (string, error) {
+	cmd := exec.Command("git", "log", "--diff-filter=A", "--no-renames", "--format=%H", "--", manifestPath)
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("no freeze commit: git log: %v (the checks need the full history; CI fetches it)", err)
+	}
+	switch cs := strings.Fields(string(out)); len(cs) {
+	case 1:
+		return cs[0], nil
+	case 0:
+		return "", fmt.Errorf("no freeze commit: no commit adds %s", manifestPath)
+	default:
+		return "", fmt.Errorf("%d commits add %s; the freeze commit adds it once", len(cs), manifestPath)
+	}
+}
+
+// diffLines adds check 1's detail: where the manifest got differs from
+// want, the frozen set's manifest, line by line, when a line says it.
+func diffLines(fault func(int, string, ...any), got, want []byte) {
+	gl, wl := strings.Split(string(got), "\n"), strings.Split(string(want), "\n")
+	for _, l := range wl {
+		if !slices.Contains(gl, l) {
+			fault(1, "%s: the manifest's line for %s is not the file's", manifestPath, l[min(len(l), 66):])
+		}
+	}
+	for _, l := range gl {
+		if !slices.Contains(wl, l) && len(l) > 66 && !slices.ContainsFunc(wl, func(w string) bool { return strings.HasSuffix(w, "  "+l[66:]) }) {
+			fault(1, "%s lists %s, which is not in the frozen set", manifestPath, l[66:])
+		}
+	}
+}
+
 // checkFrozen is checks 1 to 3 on the tree at root, frozen: each fault,
-// numbered.
+// numbered. Checks 1 and 2 compare with the freeze commit F's manifest,
+// read from git, never with the tree's alone (R11 H4), so a later commit
+// that edits a frozen file with the manifest, the hash and the ADR line
+// still fails.
 func checkFrozen(root string) []string {
 	var faults []string
 	fault := func(c int, format string, a ...any) {
 		faults = append(faults, fmt.Sprintf("check %d: ", c)+fmt.Sprintf(format, a...))
 	}
-	got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(manifestPath)))
+	f, err := freezeCommit(root)
 	if err != nil {
-		fault(1, "%s: %v", manifestPath, err)
+		for c := 1; c <= 3; c++ {
+			fault(c, "%v", err)
+		}
+		return faults
+	}
+	cmd := exec.Command("git", "show", f+":"+manifestPath)
+	cmd.Dir = root
+	frozenM, err := cmd.Output()
+	if err != nil {
+		for c := 1; c <= 3; c++ {
+			fault(c, "the freeze commit %s's %s: %v", f[:12], manifestPath, err)
+		}
 		return faults
 	}
 	want, err := manifest(root)
 	if err != nil {
 		fault(1, "%v", err)
-	} else if !bytes.Equal(got, want) {
+	} else if !bytes.Equal(frozenM, want) {
 		// Any difference is drift, so one manifest certifies one set of
-		// bytes; the lines below say where, when a line says it.
+		// bytes.
+		fault(1, "the freeze commit's %s is not the frozen set's manifest, byte for byte", manifestPath)
+		diffLines(fault, frozenM, want)
+	}
+	if got, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(manifestPath))); err != nil {
+		fault(1, "%s: %v", manifestPath, err)
+	} else if want != nil && !bytes.Equal(got, want) {
 		fault(1, "%s is not the frozen set's manifest, byte for byte", manifestPath)
-		gl, wl := strings.Split(string(got), "\n"), strings.Split(string(want), "\n")
-		for _, l := range wl {
-			if !slices.Contains(gl, l) {
-				fault(1, "%s: the manifest's line for %s is not the file's", manifestPath, l[min(len(l), 66):])
-			}
-		}
-		for _, l := range gl {
-			if !slices.Contains(wl, l) && len(l) > 66 && !slices.ContainsFunc(wl, func(w string) bool { return strings.HasSuffix(w, "  "+l[66:]) }) {
-				fault(1, "%s lists %s, which is not in the frozen set", manifestPath, l[66:])
-			}
-		}
+		diffLines(fault, got, want)
 	}
 
-	sum := sha256.Sum256(got)
+	sum := sha256.Sum256(frozenM)
 	h := hex.EncodeToString(sum[:])
 	if b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(hashPath))); err != nil || string(b) != h+"\n" {
-		fault(2, "%s is not the manifest's sha256 and a newline", hashPath)
+		fault(2, "%s is not the freeze commit's manifest's sha256 and a newline", hashPath)
 	}
 	adrs, _ := filepath.Glob(filepath.Join(root, "docs", "adr", "0019-*.md"))
 	if len(adrs) != 1 {
@@ -138,7 +192,7 @@ func checkFrozen(root string) []string {
 	} else if b, err := os.ReadFile(adrs[0]); err != nil {
 		fault(2, "%v", err)
 	} else if m := adrLine.FindAllSubmatch(b, -1); len(m) != 1 || string(m[0][1]) != h {
-		fault(2, "ADR 0019's Fixture hash line is not the manifest's sha256")
+		fault(2, "ADR 0019's Fixture hash line is not the freeze commit's manifest's sha256")
 	}
 
 	ents, err := os.ReadDir(filepath.Join(root, "eval", "fixture-src"))
