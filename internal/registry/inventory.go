@@ -37,6 +37,9 @@ func (inv *Inventory) Entry(a AnchorID) (InventoryEntry, bool) {
 	return InventoryEntry{}, false
 }
 
+// Validate is a stub until fix round 1's green commit.
+func (inv *Inventory) Validate() error { return nil }
+
 const msgNullEntry = "null; write {} for an empty entry"
 
 // ParseInventory reads one inventory file's bytes: a mapping of anchor ID

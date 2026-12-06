@@ -167,6 +167,33 @@ func TestEnumsMatchTheSpec(t *testing.T) {
 	sameSet(t, "anchor_event", eventList(t, lines), words(registry.EventValues()))
 }
 
+// placeholders fill the spec block's <...> forms with values of the schema's
+// forms; the words are placeholders no regulation contains.
+var placeholders = strings.NewReplacer(
+	`"<verbatim>"`, `"alpha bravo charlie delta"`,
+	"<anchor>", "9999-99-a-1",
+	"<label>", "test label",
+	"<name>", "Test Person",
+	"<YYYY-MM-DD>", "2026-12-01",
+	"<node sha256>", h64,
+)
+
+// TestTheSpecBlockParses: the spec's "L1 record" block, its placeholders
+// filled, is a record ParseRecord accepts, so the spec's canonical example
+// doesn't contradict decision 20 (C6 in round 1's worklist).
+func TestTheSpecBlockParses(t *testing.T) {
+	src := placeholders.Replace(strings.Join(l1Block(t, specLines(t)), "\n") + "\n")
+	for _, l := range strings.Split(src, "\n") {
+		code, _, _ := strings.Cut(l, "#") // a comment's <N> or <deadline> is prose
+		if m := regexp.MustCompile(`<[^>\s]+>`).FindString(code); m != "" {
+			t.Fatalf("the block has a placeholder this test doesn't fill: %s", m)
+		}
+	}
+	if _, err := registry.ParseRecord([]byte(src)); err != nil {
+		t.Errorf("ParseRecord refuses the spec's block: %v\n%s", err, src)
+	}
+}
+
 // TestLevelOrderIsDecisionTwos: in decision 2's row, the first backticked
 // occurrence of each level word comes in LevelValues' order.
 func TestLevelOrderIsDecisionTwos(t *testing.T) {

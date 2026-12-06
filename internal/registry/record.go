@@ -260,3 +260,9 @@ func terms(d Deadline) []*Term {
 }
 
 func index(path string, i int) string { return path + "[" + strconv.Itoa(i) + "]" }
+
+// Terms is a stub until fix round 1's green commit.
+func (r *Record) Terms() iter.Seq2[string, *Term] { return func(func(string, *Term) bool) {} }
+
+// SameAs is a stub until fix round 1's green commit.
+func (c Cited) SameAs(o Cited) bool { return false }

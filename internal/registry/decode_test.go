@@ -5,8 +5,11 @@ package registry_test
 
 import (
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf16"
 
 	"github.com/okja-engineering/reg-corpus/internal/registry"
 )
@@ -51,6 +54,11 @@ const (
 	mSameEvent  = "the same event as from"
 	mFetched    = "not at level fetched"
 	mBlindOnly  = "only with method blind_rederive"
+	mNotUTF8    = "not UTF-8; write UTF-8 without a byte order mark"
+	mBOM        = "a byte order mark; write UTF-8 without one"
+	mBreak      = `a raw NEL, LS or PS line break; write it escaped (\N, \L or \P) in a double-quoted string`
+	mUTF8       = "not valid UTF-8"
+	mNotDL      = "not a simple or compound deadline"
 
 	mKinds      = "not one of obligation, anchor_rule"
 	mStatuses   = "not one of active, superseded, withdrawn"
@@ -77,6 +85,15 @@ const (
 	whenA = ", when: {cite: 9999-99-a-2-i, text: quebec romeo sierra tango}}"
 	whenB = ", when: {cite: 9999-99-a-1, text: uniform victor whiskey xray}}"
 )
+
+// utf16LE is s encoded as UTF-16, little-endian, after a byte order mark.
+func utf16LE(s string) string {
+	b := []byte{0xff, 0xfe}
+	for _, u := range utf16.Encode([]rune(s)) {
+		b = append(b, byte(u), byte(u>>8))
+	}
+	return string(b)
+}
 
 func compound(combine, parts string) string {
 	return oblBase + "deadline: {combine: " + combine + ", parts: [" + parts + "], cite: 9999-99-a-1, text: mike november oscar papa}\n"
@@ -172,7 +189,7 @@ func failRows() []failRow {
 		{"undefined alias", with(oblBase, "duty_holder: test party", "duty_holder: *nope"), []want{{"", "@0:0", mNotYAML}}, "nope"},
 		{"merge key", with(oblBase, "action: {summary: test action, cite: 9999-99-a-1, text: alpha bravo charlie delta}",
 			"action:\n  <<: {summary: test action}\n  cite: 9999-99-a-1\n  text: alpha bravo charlie delta"),
-			[]want{{"action.<<", "|<<", mMerge}}, ""},
+			[]want{{"action.<key 1>", "|<<", mMerge}}, ""},
 		{"explicit tag", with(oblBase, "title: Test record", "title: !!str Test record"), []want{{"title", "title: |!!str", mTag}}, ""},
 		{"explicit tag on a key", oblBase + "!!str bogus_key: 1\n", []want{{"bogus_key", "|!!str", mTag}}, ""},
 		{"a key that isn't a string", oblBase + "? [a]\n: 1\n", []want{{"", "? |[a]", mKeyString}}, ""},
@@ -272,21 +289,21 @@ func failRows() []failRow {
 		failRow{"kind missing", without(oblBase, "kind: obligation"), []want{{"kind", "|id: RX", mRequired}}, ""},
 		failRow{"status missing", without(oblBase, "status: active"), []want{{"status", "|id: RX", mRequired}}, ""},
 		failRow{"title missing", without(oblBase, "title: Test record"), []want{{"title", "|id: RX", mRequired}}, ""},
-		failRow{"title empty", with(oblBase, "title: Test record", `title: ""`), []want{{"title", "|title", mRequired}}, ""},
+		failRow{"title empty", with(oblBase, "title: Test record", `title: ""`), []want{{"title", "|title", mBlank}}, ""},
 		failRow{"title blank", with(oblBase, "title: Test record", `title: "  "`), []want{{"title", "|title", mBlank}}, ""},
-		failRow{"verification missing", without(oblBase, "verification: {level: fetched}"), []want{{"verification.level", "|id: RX", mRequired}}, ""},
+		failRow{"verification missing", without(oblBase, "verification: {level: fetched}"), []want{{"verification", "|id: RX", mRequired}}, ""},
 		failRow{"verification.level missing", withVerification("verification: {}"), []want{{"verification.level", "verification: |{}", mRequired}}, ""},
 		failRow{"modality missing", without(oblBase, "modality: obligation"), []want{{"modality", "|id: RX", mRequired}}, ""},
 		failRow{"duty_holder missing", without(oblBase, "duty_holder: test party"), []want{{"duty_holder", "|id: RX", mRequired}}, ""},
 		failRow{"duty_holder blank", with(oblBase, "duty_holder: test party", "duty_holder: ' '"), []want{{"duty_holder", "|duty_holder", mBlank}}, ""},
 		failRow{"action missing", without(oblBase, "action: {summary: test action, cite: 9999-99-a-1, text: alpha bravo charlie delta}"),
-			[]want{{"action.summary", "|id: RX", mRequired}}, ""},
+			[]want{{"action", "|id: RX", mRequired}}, ""},
 		failRow{"action.summary missing", with(oblBase, "summary: test action, ", ""), []want{{"action.summary", "action: |{", mRequired}}, ""},
 		failRow{"action.summary blank", with(oblBase, "summary: test action", `summary: " "`), []want{{"action.summary", "|summary", mBlank}}, ""},
 		failRow{"action: {}", with(oblBase, "action: {summary: test action, cite: 9999-99-a-1, text: alpha bravo charlie delta}", "action: {}"),
 			[]want{{"action.summary", "action: |{}", mRequired}}, ""},
 		failRow{"effect missing", without(ruleBase, "effect: {summary: test effect, cite: 9999-99-a-1, text: alpha bravo charlie delta}"),
-			[]want{{"effect.summary", "|id: RX", mRequired}}, ""},
+			[]want{{"effect", "|id: RX", mRequired}}, ""},
 		failRow{"effect.summary missing", with(ruleBase, "summary: test effect, ", ""), []want{{"effect.summary", "effect: |{", mRequired}}, ""},
 		failRow{"applies_to missing", without(ruleBase, "applies_to: [RX-41-TEST-01]"), []want{{"applies_to", "|id: RX", mRequired}}, ""},
 		failRow{"applies_to: []", with(ruleBase, "[RX-41-TEST-01]", "[]"), []want{{"applies_to", "|applies_to", mRequired}}, ""},
@@ -377,6 +394,49 @@ func failRows() []failRow {
 			[]want{{"verification.disagreed", "|disagreed", mBlindOnly}}, ""},
 	)
 
+	// No verdict in the record: a blind re-derivation's verdict is its
+	// verify.log line's (ADR 0020), so disagreed is no key.
+	rows = append(rows,
+		failRow{"disagreed is no key", withVerification(with(verified, "proposal_review", "blind_rederive", "}}", "}, disagreed: true}")),
+			[]want{{"verification.disagreed", "|disagreed", mUnknown}}, ""},
+		failRow{"disagreed is no key at fetched", withVerification("verification: {level: fetched, disagreed: false}"),
+			[]want{{"verification.disagreed", "|disagreed", mUnknown}}, ""},
+	)
+
+	// Free text: a label or name that is there has a visible character (a
+	// letter, mark, number, punctuation or symbol); only text and cite read
+	// "" as absent.
+	for name, v := range map[string]string{
+		"an empty string": `""`, "a space": `" "`, "a zero-width space": `"\u200b"`, "a soft hyphen": `"\u00ad"`,
+		"NUL": `"\0"`, "ESC": `"\e"`, "a tab and a no-break space": `"\t\u00a0"`,
+	} {
+		rows = append(rows,
+			failRow{"verification.by " + name, withVerification(with(verified, "by: Test Person", "by: "+v)),
+				[]want{{"verification.by", "|by", mBlank}}, ""},
+			failRow{"title " + name, with(oblBase, "title: Test record", "title: "+v), []want{{"title", "|title", mBlank}}, ""},
+			failRow{"action.summary " + name, with(oblBase, "summary: test action", "summary: "+v),
+				[]want{{"action.summary", "|summary", mBlank}}, ""},
+		)
+	}
+	rows = append(rows,
+		failRow{"verification.by empty at fetched", withVerification(`verification: {level: fetched, by: ""}`),
+			[]want{{"verification.by", "|by", mBlank}}, ""},
+	)
+
+	// Encoding: UTF-8 with no byte order mark, and no raw NEL, LS or PS,
+	// which the YAML library folds into a line break or a space.
+	rows = append(rows,
+		failRow{"a byte order mark", "\ufeff" + oblBase, []want{{"", "@1:1", mBOM}}, ""},
+		failRow{"UTF-16 with a byte order mark", utf16LE(oblBase), []want{{"", "@1:1", mNotUTF8}}, ""},
+		failRow{"a byte that isn't UTF-8", with(oblBase, "title: Test record", "title: Test \xffrecord"),
+			[]want{{"", "title: Test |\xff", mNotUTF8}}, ""},
+		failRow{"a raw NEL in a quote", with(oblBase, "text: alpha bravo", "text: alpha\u0085bravo"),
+			[]want{{"", "text: alpha|\u0085", mBreak}}, ""},
+		failRow{"a raw LS in a comment", oblBase + "# a note\u2028more\n", []want{{"", "# a note|\u2028", mBreak}}, ""},
+		failRow{"a raw PS in a key", oblBase + "bogus\u2029key: 1\n", []want{{"", "bogus|\u2029", mBreak}}, ""},
+		failRow{"a raw NEL after CR line breaks", strings.ReplaceAll(oblBase, "\n", "\r") + "# \u0085\r", []want{{"", "@10:3", mBreak}}, ""},
+	)
+
 	// Several problems: all of one phase, sorted; decode's alone when it has any.
 	rows = append(rows,
 		failRow{"several decode problems, sorted", with(oblBase, "status: active", "status: bogus", "rev: 1", "rev: 0"),
@@ -441,6 +501,82 @@ func TestMessagesAreValueFree(t *testing.T) {
 	}
 	if n < 40 {
 		t.Errorf("only %d rows name a value", n)
+	}
+}
+
+// schemaPath is every path a problem may have: schema key names, indexes,
+// and a key named by its 1-based place in its mapping, "<key N>" (ADR 0020).
+var schemaPath = regexp.MustCompile(`^((\[[0-9]+\]|[a-z_]{1,40}|<key [0-9]+>)(\.([a-z_]{1,40}|<key [0-9]+>)|\[[0-9]+\])*)?$`)
+
+// printable reports whether s holds no control or format character, so a
+// printed problem can't forge a line or a terminal escape.
+func printable(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) })
+}
+
+// TestPathsAreSchemaShaped: over every refused record and inventory row, no
+// problem's path holds anything but schema names, indexes and "<key N>",
+// and neither path nor message holds a control character (A2).
+func TestPathsAreSchemaShaped(t *testing.T) {
+	check := func(name string, ps []registry.Problem) {
+		for _, p := range ps {
+			if !schemaPath.MatchString(p.Path) {
+				t.Errorf("%s: path %q is not schema-shaped", name, p.Path)
+			}
+			if !printable(p.Path) || !printable(p.Msg) {
+				t.Errorf("%s: %q: %q holds a control character", name, p.Path, p.Msg)
+			}
+		}
+	}
+	for _, row := range failRows() {
+		_, err := registry.ParseRecord([]byte(row.src))
+		check(row.name, schemaProblems(t, err))
+	}
+	for _, row := range inventoryRows() {
+		_, err := registry.ParseInventory([]byte(row.src))
+		check(row.name, schemaProblems(t, err))
+	}
+}
+
+// TestKeyNamesCarryNoFileText: a key is named in a path only when it looks
+// like a schema key (lowercase letters and underscores, 1 to 40 of them);
+// any other key is "<key N>", its 1-based place in its mapping, whatever the
+// problem (unknown, given twice, tagged, anchored), so a quote written as a
+// key never reaches a person (stages 02 and 03; A2).
+func TestKeyNamesCarryNoFileText(t *testing.T) {
+	long := strings.Repeat("a", 2400)
+	for _, tc := range []struct {
+		name, src string
+		want      []want
+		bad       string
+	}{
+		{"a quote written as a key", with(oblBase, "text: alpha bravo charlie delta}", `"alpha bravo charlie delta"}`),
+			[]want{{"action.<key 3>", `|"alpha bravo`, mUnknown}}, "alpha bravo"},
+		{"a list item with a colon", oblBase + "contents: [alpha bravo: charlie delta]\n",
+			[]want{{"contents[0].<key 1>", "[|alpha bravo:", mUnknown}}, "alpha bravo"},
+		{"a 2400-character key", oblBase + "? " + long + "\n: 1\n", []want{{"<key 10>", "? |aaa", mUnknown}}, long[:41]},
+		{"a terminal escape and a line break in a key", oblBase + `"\e[31mforged\nline 1: id: x": 1` + "\n",
+			[]want{{"<key 10>", `|"\e[31m`, mUnknown}}, "forged"},
+		{"a capital", oblBase + "Title: x\n", []want{{"<key 10>", "|Title", mUnknown}}, "Title"},
+		{"given twice", oblBase + "Alpha Bravo: 1\nAlpha Bravo: 2\n",
+			[]want{{"<key 10>", "|Alpha Bravo: 1", mUnknown}, {"<key 11>", "|Alpha Bravo: 2", mTwice}}, "Alpha"},
+		{"tagged", oblBase + "!!str Alpha Bravo: 1\n", []want{{"<key 10>", "|!!str", mTag}}, "Alpha"},
+		{"anchored", oblBase + "&k Alpha Bravo: 1\n", []want{{"<key 10>", "|&k", mAnchor}}, "Alpha"},
+		{"a merge key", oblBase + "<<: {title: x}\n", []want{{"<key 10>", "|<<", mMerge}}, "<<"},
+		{"a schema-shaped key keeps its name", oblBase + "bogus_key: 1\n", []want{{"bogus_key", "|bogus_key", mUnknown}}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := registry.ParseRecord([]byte(tc.src))
+			got := schemaProblems(t, err)
+			if exp := problems(t, tc.src, tc.want); !reflect.DeepEqual(got, exp) {
+				t.Errorf("problems:%s\nwant:%s", showProblems(got), showProblems(exp))
+			}
+			for _, p := range got {
+				if tc.bad != "" && (strings.Contains(p.Path, tc.bad) || strings.Contains(p.Msg, tc.bad) || strings.Contains(err.Error(), tc.bad)) {
+					t.Errorf("%q: %q repeats the key", p.Path, p.Msg)
+				}
+			}
+		})
 	}
 }
 

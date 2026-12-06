@@ -1,0 +1,129 @@
+// Tests for what plan steps 13 and 16 read through the package rather than
+// re-derive (B4): a record's simple terms, with their paths, and whether two
+// cited fields quote the same text from the same anchors; and that Validate
+// stays linear in a record's size (B3).
+package registry_test
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/okja-engineering/reg-corpus/internal/registry"
+)
+
+// TestTerms: Terms yields each simple term of a record's deadline with its
+// path, the record's own *Term, a compound's parts in order; nothing for a
+// record without one; and it honors a break.
+func TestTerms(t *testing.T) {
+	want := map[string][]string{
+		"notice.yaml":                   {"deadline"},
+		"earliest-of.yaml":              {"deadline.parts[0]", "deadline.parts[1]"},
+		"by-condition.yaml":             {"deadline.parts[0]", "deadline.parts[1]"},
+		"qualitative.yaml":              {"deadline"},
+		"prohibition.yaml":              nil,
+		"anchor-rule-substitution.yaml": nil,
+	}
+	for _, g := range goldens() {
+		paths, ok := want[g.file]
+		if !ok {
+			continue
+		}
+		var got []string
+		for p, term := range g.want.Terms() {
+			got = append(got, p)
+			o := g.want.Body.(*registry.Obligation)
+			var own *registry.Term
+			switch d := o.Deadline.(type) {
+			case *registry.Term:
+				own = d
+			case *registry.Compound:
+				own = &d.Parts[len(got)-1].Term
+			}
+			if term != own {
+				t.Errorf("%s: %s yields %p, want the record's own %p", g.file, p, term, own)
+			}
+		}
+		if !slices.Equal(got, paths) {
+			t.Errorf("%s: Terms paths = %q, want %q", g.file, got, paths)
+		}
+	}
+	var by *registry.Record
+	for _, g := range goldens() {
+		if g.file == "by-condition.yaml" {
+			by = g.want
+		}
+	}
+	n := 0
+	for range by.Terms() {
+		n++
+		break
+	}
+	if n != 1 {
+		t.Errorf("Terms ran %d times after a break", n)
+	}
+	for _, r := range []*registry.Record{
+		nil, {}, {Body: (*registry.Obligation)(nil)},
+		{Body: &registry.Obligation{Deadline: (*registry.Term)(nil)}},
+		{Body: &registry.Obligation{Deadline: (*registry.Compound)(nil)}},
+	} {
+		for p := range r.Terms() {
+			t.Errorf("%+v: yields %s", r, p)
+		}
+	}
+}
+
+// TestSameAs: two cited fields are the same when they quote the same text
+// from the same set of anchors, in any order written (ADR 0020: a cite's
+// order carries no meaning); step 16's duplicate-proposal check reads this.
+func TestSameAs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		a, b registry.Cited
+		want bool
+	}{
+		{"identical", cited("alpha bravo", a1, a2i), cited("alpha bravo", a1, a2i), true},
+		{"order written", cited("alpha bravo", a1, a2i), cited("alpha bravo", a2i, a1), true},
+		{"both empty", registry.Cited{}, registry.Cited{}, true},
+		{"nil and empty cite", registry.Cited{Text: "x"}, registry.Cited{Cite: []registry.AnchorID{}, Text: "x"}, true},
+		{"other text", cited("alpha bravo", a1), cited("alpha charlie", a1), false},
+		{"other anchor", cited("alpha bravo", a1), cited("alpha bravo", a2i), false},
+		{"a subset", cited("alpha bravo", a1, a2i), cited("alpha bravo", a1), false},
+		{"same length, a repeat", cited("alpha bravo", a1, a1), cited("alpha bravo", a1, a2i), false},
+	} {
+		if got := tc.a.SameAs(tc.b); got != tc.want {
+			t.Errorf("%s: a.SameAs(b) = %v, want %v", tc.name, got, tc.want)
+		}
+		if got := tc.b.SameAs(tc.a); got != tc.want {
+			t.Errorf("%s: b.SameAs(a) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	a := cited("alpha bravo", a2i, a1)
+	_ = a.SameAs(cited("alpha bravo", a1, a2i))
+	if !slices.Equal(a.Cite, []registry.AnchorID{a2i, a1}) {
+		t.Errorf("SameAs reordered its receiver's cite: %q", a.Cite)
+	}
+}
+
+// TestValidateIsLinear: Validate's repeat checks don't grow with the square
+// of a list's length (B3). 100,000 IDs and anchors take milliseconds by map;
+// compared pairwise they take seconds.
+func TestValidateIsLinear(t *testing.T) {
+	const n = 100_000
+	ids := make([]registry.ID, n)
+	cite := make([]registry.AnchorID, n)
+	for i := range n {
+		ids[i] = registry.ID(fmt.Sprintf("RX-41-TEST-%06d", i))
+		cite[i] = registry.AnchorID(fmt.Sprintf("9999-99-a-%d", i))
+	}
+	r := valid()
+	r.Body = &registry.AnchorRule{Effect: labeled("test effect", "alpha bravo", cite...), AppliesTo: ids}
+	start := time.Now()
+	if err := registry.Validate(r); err != nil {
+		t.Fatalf("Validate = %v", err)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("Validate took %v on %d IDs and anchors", d, n)
+	}
+}

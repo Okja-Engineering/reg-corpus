@@ -51,6 +51,14 @@ func TestNothingElseIsADeadlineOrABody(t *testing.T) {
 	}
 }
 
+// foreignDeadline and foreignBody are another package's types that satisfy
+// the unions by embedding a member: Go can't stop that, so Validate refuses
+// them (B1).
+type (
+	foreignDeadline struct{ *registry.Term }
+	foreignBody     struct{ *registry.Obligation }
+)
+
 // valid is a valid obligation, built in Go, with a by_condition deadline.
 func valid() *registry.Record {
 	return &registry.Record{
@@ -124,6 +132,26 @@ func TestValidateGoBuiltRecords(t *testing.T) {
 			// A map has no file order: its problems are at the map's path, in
 			// key order (a1's bad hash, then the bad key).
 		}, []registry.Problem{p("verification.on", mDate), p("verification.source_hashes", mSHA), p("verification.source_hashes", mAnchorID)}},
+		{"a deadline of another type", func(r *registry.Record) {
+			oblig(r).Deadline = foreignDeadline{&registry.Term{DayType: registry.DayCalendar}}
+		}, []registry.Problem{p("deadline", mNotDL)}},
+		{"a body of another type", func(r *registry.Record) { r.Body = foreignBody{oblig(r)} }, []registry.Problem{p("kind", mRequired)}},
+		{"verification.by blank", func(r *registry.Record) {
+			r.Verification = registry.Verification{Level: registry.LevelTextVerified, By: " \u200b"}
+		}, []registry.Problem{p("verification.by", mBlank)}},
+		{"verification.by not UTF-8", func(r *registry.Record) {
+			r.Verification = registry.Verification{Level: registry.LevelTextVerified, By: "Test \xffPerson"}
+		}, []registry.Problem{p("verification.by", mUTF8)}},
+		{"verification.by at fetched", func(r *registry.Record) { r.Verification.By = " " },
+			[]registry.Problem{p("verification.by", mFetched)}},
+		{"a title of a soft hyphen", func(r *registry.Record) { r.Title = "\u00ad" }, []registry.Problem{p("title", mBlank)}},
+		{"a title not UTF-8", func(r *registry.Record) { r.Title = "Test \xffrecord" }, []registry.Problem{p("title", mUTF8)}},
+		{"a duty_holder of controls", func(r *registry.Record) { oblig(r).DutyHolder = "\x00\x1b" }, []registry.Problem{p("duty_holder", mBlank)}},
+		{"a quote not UTF-8", func(r *registry.Record) { oblig(r).Action.Text = "alpha \xff bravo" }, []registry.Problem{p("action.text", mUTF8)}},
+		{"a when quote not UTF-8", func(r *registry.Record) { parts(r)[1].When.Text = "\xc3" }, []registry.Problem{p("deadline.parts[1].when.text", mUTF8)}},
+		{"a label of a mark, a symbol, a number or punctuation is visible", func(r *registry.Record) {
+			r.Title, oblig(r).DutyHolder, oblig(r).Action.Summary = "\u0301", "€ 5", "."
+		}, nil},
 		{"an empty superseded_by is absent", func(r *registry.Record) { r.SupersededBy = []registry.ID{} }, nil},
 		{"an empty source_hashes is absent at fetched", func(r *registry.Record) {
 			r.Verification.SourceHashes = map[registry.AnchorID]meta.SHA256{}

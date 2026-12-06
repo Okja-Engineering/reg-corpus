@@ -48,9 +48,11 @@ func TestInventoryEntry(t *testing.T) {
 	}
 }
 
-func TestParseInventoryRefuses(t *testing.T) {
+// inventoryRows are the inventory files ParseInventory refuses, each with
+// its exact problems.
+func inventoryRows() []failRow {
 	const signed = "9999-99-a-1: {reviewed: {by: Test Person, on: 2026-12-01}}\n"
-	for _, row := range []failRow{
+	return []failRow{
 		{"unknown entry key", "9999-99-a-1: {bogus_key: 1}\n", []want{{"[0].bogus_key", "|bogus_key", mUnknown}}, "bogus_key"},
 		{"unknown reviewed key", "9999-99-a-1: {reviewed: {by: Test Person, on: 2026-12-01, bogus_key: 1}}\n",
 			[]want{{"[0].reviewed.bogus_key", "|bogus_key", mUnknown}}, "bogus_key"},
@@ -76,7 +78,64 @@ func TestParseInventoryRefuses(t *testing.T) {
 		{"a second document", signed + "---\n9999-99-a-2-i: {}\n", []want{{"", "@2:1", mSecond}}, ""},
 		{"an alias", "9999-99-a-1: &e {}\n9999-99-a-2-i: *e\n", []want{{"[0]", "9999-99-a-1: |&e", mAnchor}, {"[1]", "9999-99-a-2-i: |*e", mAlias}}, ""},
 		{"not valid YAML", "9999-99-a-1: {\n", []want{{"", "@1:0", mNotYAML}}, ""},
+		{"na a zero-width space", "9999-99-a-1: {na: \"\\u200b\"}\n", []want{{"[0].na", "|na", mBlank}}, ""},
+		{"reviewed by a soft hyphen", "9999-99-a-1: {reviewed: {by: \"\\u00ad\", on: 2026-12-01}}\n", []want{{"[0].reviewed.by", "|by", mBlank}}, ""},
+		{"reviewed by empty", "9999-99-a-1: {reviewed: {by: \"\", on: 2026-12-01}}\n", []want{{"[0].reviewed.by", "|by", mBlank}}, ""},
+		{"a byte order mark", "\uFEFF" + signed, []want{{"", "@1:1", mBOM}}, ""},
+		{"UTF-16", utf16LE(signed), []want{{"", "@1:1", mNotUTF8}}, ""},
+		{"a raw NEL", "9999-99-a-1: {na: \"alpha\u0085bravo\"}\n", []want{{"", "alpha|\u0085", mBreak}}, ""},
+	}
+}
+
+// TestInventoryValidate: an inventory built in Go is held to the schema
+// ParseInventory holds a file to, so what a writer (inventory --init, plan
+// step 14) builds and Validate accepts, ParseInventory accepts (B5).
+func TestInventoryValidate(t *testing.T) {
+	if err := (*registry.Inventory)(nil).Validate(); err == nil || err.Error() != "registry: nil inventory" {
+		t.Errorf("nil.Validate() = %v", err)
+	}
+	for file, inv := range inventoryGoldens() {
+		if err := inv.Validate(); err != nil {
+			t.Errorf("%s: Validate = %v", file, err)
+		}
+	}
+	p := func(path, msg string) registry.Problem { return registry.Problem{Path: path, Msg: msg} }
+	signed := &registry.Signoff{By: "Test Person", On: "2026-12-01"}
+	for _, tc := range []struct {
+		name    string
+		entries []registry.InventoryEntry
+		want    []registry.Problem
+	}{
+		{"an empty anchor", []registry.InventoryEntry{{}}, []registry.Problem{p("[0]", mAnchorID)}},
+		{"a bad anchor ID", []registry.InventoryEntry{{Anchor: "9999.99(a)"}}, []registry.Problem{p("[0]", mAnchorID)}},
+		{"an anchor twice", []registry.InventoryEntry{{Anchor: a1}, {Anchor: a2i}, {Anchor: a1}}, []registry.Problem{p("[2]", mTwice)}},
+		{"na blank", []registry.InventoryEntry{{Anchor: a1, NA: " \u200b"}}, []registry.Problem{p("[0].na", mBlank)}},
+		{"na not UTF-8", []registry.InventoryEntry{{Anchor: a1, NA: "reason \xff"}}, []registry.Problem{p("[0].na", mUTF8)}},
+		{"reviewed empty", []registry.InventoryEntry{{Anchor: a1, Reviewed: &registry.Signoff{}}},
+			[]registry.Problem{p("[0].reviewed.by", mRequired), p("[0].reviewed.on", mRequired)}},
+		{"reviewed by blank", []registry.InventoryEntry{{Anchor: a1, Reviewed: &registry.Signoff{By: "\u00ad", On: "2026-12-01"}}},
+			[]registry.Problem{p("[0].reviewed.by", mBlank)}},
+		{"reviewed on not a date", []registry.InventoryEntry{{Anchor: a1, Reviewed: &registry.Signoff{By: "Test Person", On: "2026-02-30"}}},
+			[]registry.Problem{p("[0].reviewed.on", mDate)}},
+		{"valid", []registry.InventoryEntry{{Anchor: a1, Reviewed: signed}, {Anchor: a2i, NA: "placeholder reason"}}, nil},
 	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := (&registry.Inventory{Entries: tc.entries}).Validate()
+			if tc.want == nil {
+				if err != nil {
+					t.Fatalf("Validate = %v", err)
+				}
+				return
+			}
+			if got := schemaProblems(t, err); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("problems:%s\nwant:%s", showProblems(got), showProblems(tc.want))
+			}
+		})
+	}
+}
+
+func TestParseInventoryRefuses(t *testing.T) {
+	for _, row := range inventoryRows() {
 		t.Run(row.name, func(t *testing.T) {
 			inv, err := registry.ParseInventory([]byte(row.src))
 			if inv != nil || err == nil {
