@@ -29,6 +29,24 @@ rule (spec decision 5) to reach accept, revise or kill.
   directory (`--plugin-dir`) in arms (b) and (c) (plan steps 23, 25 and 26).
   Render also writes `eval/render-map.yaml`, which no arm sees.
 
+## The round and its provenance (plan step 10; ADR 0019)
+After the person approves `eval/seed/eligible.yaml` on PR A, in this order:
+1. A3: one commit adds `eval/seed/round.txt` alone (R and a newline). R's time,
+   `1692803367 + (R-1)×3` s, is at least 60 minutes after A3's committer time.
+2. A3 is pushed. The chief of staff posts a PR comment naming R, A3's SHA and
+   GitHub's push time for A3 (`gh api` repo activity, the push whose `after` is
+   A3). R's time must be later than the comment's `created_at` plus 30 minutes.
+3. After R's time, A4: `go run ./eval/seed draw -fetch` writes `beacon.json`
+   (api.drand.sh's bytes; it refuses unless drand.cloudflare.com agrees), and an
+   agent writes `eval/seed/provenance.yaml` from `gh api` output: `round`,
+   `a3_commit`, `a3_committer_time`, `comment_url`, `comment_created_at` (RFC
+   3339, UTC). Both raw relay responses go on the PR. Nobody writes either by hand.
+4. A5: `go run ./eval/seed draw` writes `selection.yaml`; `draw -check` must pass.
+
+After A3, PR A is never rebased or amended; it is brought up to date by merging
+main into it. A missed window abandons the round: its branch and comment stay,
+and the redraw is a fresh PR A branch with the same approved lists and a new R.
+
 ## Outputs
 - `eval/runs/<arm>-<model>-<n>.jsonl`: stream-json transcripts, 5 runs per arm
   per model (arms a, b, c; two models).
