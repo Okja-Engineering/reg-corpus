@@ -185,6 +185,11 @@ func TestParseLogRefuses(t *testing.T) {
 		{"a blank by", "blind_sample, , 2026-12-01, 25, " + join(ids) + "\n"},
 		{"a bad date", "blind_sample, Test Person, 2026-02-30, 25, " + join(ids) + "\n"},
 		{"a field that isn't an ID", "blind_sample, Test Person, 2026-12-01, 25, " + join(ids[:2]) + ", junk\n"},
+		// A control character anywhere in it still makes it the sample line.
+		{"a TAB in the by", "blind_sample, Test\tPerson, 2026-12-01, 25, " + join(ids) + "\n"},
+		{"a TAB after the last ID", "blind_sample, Test Person, 2026-12-01, 25, " + join(ids) + "\t\n"},
+		{"a CR before the LF", "blind_sample, Test Person, 2026-12-01, 25, " + join(ids) + "\r\n"},
+		{"a BEL in the date field", "blind_sample, Test Person, 2026-12-01\x07, 25, " + join(ids) + "\n"},
 	} {
 		// A malformed first sample line: P08, no sample taken; a later sample
 		// line is still P02; the rules that need a sample are skipped.
