@@ -1,0 +1,77 @@
+# The eval's eligibility lists (plan step 10; ADR 0019, "Lists"; design §2.2).
+# Five lists of operative anchor IDs of 1024.41 and its 41() comments, keyed by the
+# spec's seed types in the spec's order. Each ID is taken from
+# `go run ./eval/seed operative`; none is in the fixed na scope ((a), (c)(2)(v) and its
+# subtree, (j), or a comment on them). Each criterion, written above its list, applies to
+# the anchor's own text. An anchor is in at most one list, and no listed anchor is above
+# or below an anchor in another list, so the draw skips as few entries as it can.
+# The owner approves these lists on the PR before a drand round is fixed (A3).
+
+# Trigger: the own text states a duty together with the event that sets it off
+# ("if a servicer receives ...", "if a transferee servicer acquires ...").
+missing_trigger:
+  - 1024-41-c-4-i
+  - 1024-41-c-4-ii-B
+  - 1024-41-c-4-ii-C
+  - 1024-41-d
+  - 1024-41-h-1
+  - 1024-41-k-2-i
+  - 1024-41-k-3
+  - 1024-41-c-3-i-interp-3
+
+# Period: the own text states a number of days measured from a named event (receipt of
+# an application, an offer or notice, an appeal, a transfer date or a foreclosure sale).
+# Nine are leaves whose own text has a day count (c1pattern.DayCount), so C1-able:
+# all but 1024-41-b-2-i-B, which has a comment under it.
+wrong_date_anchor:
+  - 1024-41-b-2-i-B
+  - 1024-41-c-3-i-C
+  - 1024-41-e-1
+  - 1024-41-e-2-iii
+  - 1024-41-h-2
+  - 1024-41-h-4
+  - 1024-41-k-4-i
+  - 1024-41-b-2-ii-interp-2-iii
+  - 1024-41-b-2-ii-interp-3
+  - 1024-41-k-2-ii-interp-3
+
+# Exception: the own text takes a case out of a duty or a prohibition ("notwithstanding",
+# "is not required", "unless", "nothing in ... prohibits"), permits in a stated case what
+# another paragraph forbids, or is one of the listed cases in which a prohibition does
+# not apply.
+missing_exception:
+  - 1024-41-c-2-ii
+  - 1024-41-c-2-iii
+  - 1024-41-c-3-ii
+  - 1024-41-c-4-ii-A-2
+  - 1024-41-f-1-ii
+  - 1024-41-f-1-iii
+  - 1024-41-i
+  - 1024-41-c-2-i-interp-1
+  - 1024-41-k-1-i-interp-3
+
+# Interim protection: the own text protects the borrower while an application, an
+# appeal, missing documents or an offer is pending (a step the servicer may not take
+# until then, or a right that continues meanwhile).
+missing_interim_protection:
+  - 1024-41-c-2-iv
+  - 1024-41-c-4-ii-A-1
+  - 1024-41-e-2-ii
+  - 1024-41-f-2
+  - 1024-41-g
+  - 1024-41-k-2-ii-A
+  - 1024-41-k-2-ii-B
+  - 1024-41-k-5
+  - 1024-41-b-3-interp-2
+
+# Scope: the own text says whom or what a duty covers (which options, persons,
+# applications, documents or reviewers).
+too_narrow_scope:
+  - 1024-41-c-1-i
+  - 1024-41-h-3
+  - 1024-41-b-interp-1-i
+  - 1024-41-b-1-interp-3
+  - 1024-41-b-1-interp-5
+  - 1024-41-c-1-interp-2
+  - 1024-41-f-interp-1
+  - 1024-41-k-interp-1
