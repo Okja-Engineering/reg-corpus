@@ -3,23 +3,32 @@
 // R2a, R3; ADR 0020). Built in plan step 12.
 //
 //   - ParseRecord reads one record file into a *Record, and ParseInventory
-//     one inventory file into an *Inventory. Validate holds a record built in
-//     Go to the same schema; ParseRecord calls it. Any problem is a
-//     *SchemaError listing every Problem, each with its path, line and
-//     column.
+//     one inventory file into an *Inventory. Validate, and Inventory's
+//     Validate method, hold a value built in Go to the same schema; the
+//     parsers call them. Any problem is a *SchemaError listing every
+//     Problem, each with its path, line and column.
 //   - A Record's kind is its Body's (*Obligation or *AnchorRule), and an
-//     obligation's deadline is a *Term or a *Compound; both unions are
-//     sealed. CitedFields and Anchors are the one meaning of "cited field"
-//     and "anchors a record cites" every later step shares. Record's JSON
-//     form is derived from the types and reads back through YAML as the
-//     same record.
+//     obligation's deadline is a *Term or a *Compound. Each union's method
+//     is unexported, so no other package declares a member of its own, but
+//     a type that embeds a member inherits the method; Validate refuses any
+//     Body or Deadline but a non-nil value of the package's types. A required
+//     object (Verification, Action, Effect) is a pointer, so a missing one
+//     (nil) differs from one written {} with every key missing.
+//   - CitedFields, Terms and Anchors are the one meaning of "cited field",
+//     "simple term" and "anchors a record cites" every later step shares,
+//     and Validate checks each cite, quote and term through the first two.
+//     Cited.SameAs is when two cited fields are the same (step 16's
+//     duplicate proposal). Record's JSON form is derived from the types and
+//     reads back through YAML as the same record, an empty, non-nil list or
+//     map reading back nil.
 //   - Enums (Kind, Status, Modality, DayType, Event, Direction, Bound,
 //     Combine, Level, Method) are closed: a struct no other package can
 //     build, whose zero value means absent. Their named values are exported
 //     vars, since Go has no constant structs; another package could reassign
 //     one, which no reader does by accident, and nothing here reads them, so
 //     a reassigned var can't change what parses. Each type's XValues
-//     function lists its words in the spec's order.
+//     function lists its words in the spec block's order, LevelValues in
+//     decision 2's (fetched, text-verified, second-reviewed).
 //
 // What it owns: the shape of a record and an inventory file (keys, scalar
 // types, enum words, ID and anchor-ID syntax, required keys), the rules
@@ -36,13 +45,21 @@
 // go.yaml.in/yaml/v3 only.
 //
 // How it reads YAML: strict on the schema, tolerant of layout. Key order,
-// quoting style, flow or block form and comments don't matter. Refused: an
-// unknown key, a key given twice, an anchor, alias, merge key or explicit
-// tag, a second document, an empty one, a null value (omit the key instead),
-// an integer or bool not written plainly, and a word not exactly one of its
-// set. Empty collections ([] and a {} source_hashes) are absent, as if the
-// key were omitted; an empty object ({}) is present with every key missing;
-// text: "" is absent.
+// quoting style, flow or block form and comments don't matter. A file is
+// UTF-8 with no byte order mark and no raw NEL, LS or PS, which the library
+// would fold into a line break or a space. Refused: an unknown key, a key
+// given twice, an anchor, alias, merge key or explicit tag (but the
+// non-specific "!", which the library drops before the walker sees it, so
+// the value reads as plain), a second document, an empty one, null (an
+// empty plain scalar, null or ~: omit the key instead), an integer or bool
+// not written plainly, and a word not exactly one of its set. Only a quote
+// and a cite read "" as absent (text: "", cite: ""). Empty collections ([]
+// and a {} source_hashes) are absent, as if the key were omitted; an empty
+// object ({}) is present with every key missing. A label or name (title,
+// summary, duty_holder, by, na) that is there holds a visible character, a
+// letter, mark, number, punctuation or symbol, so white space, zero-width
+// and format characters and controls alone are blank; every text field of
+// a value built in Go is valid UTF-8.
 //
 // How it reports: decode collects every problem in the file first; only if
 // there are none does Validate run, its problems placed at the key, or for a

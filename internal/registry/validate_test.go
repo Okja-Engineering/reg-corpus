@@ -20,7 +20,7 @@ var (
 )
 
 // TestNothingElseIsADeadlineOrABody: no other type of the package satisfies
-// the sealed interfaces, a Part included, which holds a Term (hunt M2).
+// the unions, a Part included, which holds a Term (hunt M2).
 func TestNothingElseIsADeadlineOrABody(t *testing.T) {
 	dl := reflect.TypeFor[registry.Deadline]()
 	body := reflect.TypeFor[registry.Body]()

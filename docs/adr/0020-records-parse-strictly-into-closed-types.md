@@ -3,14 +3,19 @@
 - **Status:** Accepted
 - **Date:** 2026-12-05
 - **Decided by:**
-  - The chief of staff (an agent), 2026-12-05 17:29 CST, ruling on the architect's forks F1 to
-    F17 and on the round-1 review of the step 12 design, under the owner's standing deferral to
-    the chief of staff's recommendation on plan step 12's calls, given in chat on 2026-12-05 at
-    about 17:05 CST. The chief of staff took the architect's recommended option on F1 to F4, F6
-    to F15 and F17, and changed F5 and F16 after the review.
-  - The architect made the revision's calls R1 to R5 under the chief of staff's ruling on the
-    review's findings.
-  - The rulings are recorded on this ADR's PR (Links). No call here is the owner's own.
+  - No call here is the owner's own. Every choice below is an agent's, under the owner's
+    standing deferral of every call to the chief of staff's recommendation (in chat,
+    2026-12-05 about 17:05 CST), applied here to plan step 12's calls. Each is marked
+    below by who made it:
+    - the chief of staff's rulings (agent): on the architect's forks F1 to F17, 2026-12-05
+      17:29 CST, taking the recommended option on F1 to F4, F6 to F15 and F17 and changing
+      F5 and F16 after the design review; on the design review's findings; on the code
+      review's findings, round 1 (2026-12-05); and from the design of plan steps 14 and
+      15, on when `MarshalRecord` arrives;
+    - the architect's choices (agent), R1 to R5, made in the design's revision under the
+      chief of staff's rulings on the design review;
+    - the implementer's choices (agent), made in the build and in the code review's fixes.
+  - The rulings are recorded on this ADR's PR (Links).
 
 ## Context
 Plan step 12 builds `internal/registry`: the Go types for the spec's "L1 record", "Anchor
@@ -30,46 +35,111 @@ spec leaves points open that each of those steps depends on:
   C6's per-commit list fails a record with an unknown key, type or enum word.
 - The decision-gate acceptance for R2/R3 needs `check --corpus --complete` to report "the
   blind re-derive disagreement rate", and stage 03 leaves how `verify` records a
-  disagreement to plan step 19. But R2a fixes `verify.log`'s six fields, and C6's layout
-  rule allows no other file under `registry/`, so the schema had no place for it.
+  disagreement to plan step 19, while R2a fixes `verify.log`'s six fields.
 - The plan's stack names `gopkg.in/yaml.v3`, archived on 2025-04-01; the YAML organization
   maintains it as `go.yaml.in/yaml/v3`, with the same API. Step 2 dropped yaml.v3 because
   the gate's scaffolded build had no `go.sum`; the owner's commit `cbd3695` (ADR 0013, F4)
-  fixed that, and the owner's answer there expected a YAML dependency at step 12.
+  fixed that, and the option the owner chose there, in the chief of staff's words,
+  expected yaml.v3 to need the same edit at step 12.
 - yaml v3's struct decoding reads `1.0` into an `int` and `True` or `yes` into a `bool`,
   and expands aliases; its node parser does not report a duplicate key; its error
-  messages can repeat the file's text.
+  messages can repeat the file's text; it drops the non-specific tag `!` before a node
+  tree shows it, and reads a raw NEL, LS or PS as a line break or folds it into a space.
 
 ## Options considered
-As forks F1 to F17 and revision calls R1 to R5 list them on the PR, recommended option first.
-In short: the YAML library and decoder (`go.yaml.in/yaml/v3` with registry's own node
-walker; the archived module; struct decoding; a standard-library parser); the registry/C6
-boundary (schema in registry, every C6-listed rule representable and left to C6; or the
-record-local C6 rules in registry; or no rules in registry); the anchor rule's fields;
-required obligation fields; the deadline's shape (a qualitative deadline's `direction`,
-`bound` and `inclusive` required, or optional: the review moved the ruling to optional);
-`fetched`'s verification; `day_type_cite` in `source_hashes`, and only on calendar
-deadlines; ID and prompt-version grammar; enum representation; layout strictness; YAML
-renderers now or later; who owns `verify.log`'s line type; null and empty forms; implied
-invariants; the sha256 check and PR #17; a spec-sync test (in order, or as sets: the
-review moved it to sets); where this record lands; where the blind disagreement lives (a
-boolean in `verification`, per-field detail, or a top-level key).
+Each fork and choice with its options, the recommended or taken one first.
+
+**The architect's forks (the chief of staff ruled on each):**
+- **F1, the YAML library and decoder.** (A) `go.yaml.in/yaml/v3` into a node tree, typed
+  by registry's own walker; (B) the archived `gopkg.in/yaml.v3`, same walker; (C) struct
+  decoding with `KnownFields(true)`, which reads `1.0` as an `int`, `yes` as a `bool` and
+  expands aliases; (D) the standard library only, a hand-written YAML parser.
+- **F2, the registry/C6 boundary.** (A) registry owns the schema, and every rule in the
+  spec's C6 list stays in `check`, representable in the types, with schema problems a new
+  rule, `C6 schema`; (B) registry refuses every rule decidable from one record, tagged
+  with its C6 name; (C) registry only maps types, and every check is `check`'s.
+- **F3, what an anchor rule carries.** (A) an obligation's envelope plus `effect`,
+  `substitution`, `applies_to` and `conditions`; (B) the example as written, without
+  `rev`, `status`, `title` or `verification`; (C) A plus `exceptions`.
+- **F4, the required obligation fields.** (A) `modality`, `duty_holder` and `action` with
+  its `summary`, `trigger` and `deadline` optional; (B) `trigger` required too.
+- **F5, the deadline's shape.** (A) a compound carries its own `cite` and `text`, parts
+  are two or more simple terms, `when` exactly on by_condition parts, and every simple
+  term needs `direction`, `bound` and `inclusive`; (B) the compound as the example shows
+  it, with no quote of its own; (C) A with nested parts; (D) A with `direction`, `bound`
+  and `inclusive` optional on a qualitative term, as `amount` is.
+- **F6, `verification` at `fetched`.** (A) `level` alone; (B) `source_hashes` allowed
+  too; (C) anything, left to C6.
+- **F7, `day_type_cite` among the anchors a record cites.** (A) yes for `source_hashes`,
+  no for R3's coverage; (B) no.
+- **F8, ID and prompt-version grammar.** (A) narrow now
+  (`^RX-41-[A-Z][A-Z0-9]*(-[A-Z][A-Z0-9]*)*-[0-9]{2,}$`; `manual` or `extract-vN`);
+  (B) any section number; (C) what `check` accepts today, `RX-` and `[A-Z0-9-]`.
+- **F9, enums in Go.** (A) a struct of one unexported field; (B) string types with
+  constants.
+- **F10, layout.** (A) strict on the schema, tolerant of layout; (B) canonical only.
+- **F11, YAML renderers.** (A) later, each with its first caller; (B) now.
+- **F12, the `verify.log` line type.** (A) in registry with step 13, its first reader;
+  (B) in registry now.
+- **F13, null and empty values.** (A) refused, an empty `text` or `cite` read as absent;
+  (B) null means absent.
+- **F14, invariants the spec implies.** (A) refuse each; (B) refuse none.
+- **F15, the sha256 check while PR #17 is open.** (A) a registry-local check, and export
+  `meta.ParseSHA256` after #17 merges; (B) export it in this PR, conflicting with #17;
+  (C) registry's own `Date` and `SHA256` types.
+- **F16, a spec-sync test.** (A) each enum equal to the spec's list in order; (B) none.
+  The review showed "in order" can't hold for `level`, and the ruling took sets.
+- **F17, where this record lands.** (A) in this PR, merging after PR #17 if #17 is ready
+  first; (B) with step 13.
+
+**The architect's choices in the revision:**
+- **R1, the blind disagreement's home.** (A) `verification.disagreed`, a bool; (B)
+  per-field detail; (C) a top-level key. Replaced in the code review (A1 below).
+- **R2, the reporting rules.** Two phases, decode then Validate, each reporting all;
+  `kind` missing judged against either kind's keys; one problem for a library error.
+- **R3, empty forms.** (A) `[]` and `source_hashes: {}` absent, `{}` for an object present
+  with every key missing; (B) `{}` absent for objects too.
+- **R4, `day_type_cite` placement.** (A) only on a calendar term; (B) anywhere.
+- **R5, cite order.** (A) the order written carries no meaning, cites equal as sets; (B)
+  registry sorts cites.
+
+**The code review's findings, round 1 (the chief of staff ruled on each):**
+- **A1, the blind verdict.** (A) in the append-only `verify.log`, whose line survives
+  re-verification, second review and rejection; (B) keep `verification.disagreed`, which
+  a later review or a rejected proposal erases.
+- **A2, an unknown key in a path.** (A) its name only when it is 1 to 40 lowercase
+  letters and underscores, else `<key N>`; (B) its name always, as built.
+- **A3, free text.** (A) one rule for every label: at least one visible character;
+  (B) per-field checks, as built.
+- **A4, the non-specific tag `!`.** (A) state the carve-out and pin it with a test;
+  (B) refuse it below the node tree, by scanning the file's bytes.
+- **A5, encoding.** (A) UTF-8 with no byte order mark and no raw NEL, LS or PS; (B) any
+  encoding the library reads.
 
 ## Decision
-1. **(F1, F10)** Records and inventory files are parsed by `go.yaml.in/yaml/v3` into a node
-   tree and typed by `internal/registry`'s own walker. It accepts any key order, quoting or
-   scalar style, flow or block, and comments, and refuses unknown and duplicate keys,
-   anchors, aliases, merge keys, explicit tags, a second document, an empty document,
-   integers other than plain `[1-9][0-9]*`, and booleans other than plain `true` or
-   `false`.
-2. **(F2)** `internal/registry` owns the schema; every rule in C6's per-commit list stays in
-   `internal/check` and stays representable in the types, so C6 reports it under its own
-   name; a record or inventory file the schema refuses fails a new rule, `C6 schema`,
-   built in plan step 13. Two deliberate exceptions are schema problems: a missing
-   `verification` or `verification.level`, and a missing `action`, `effect` or
+### The chief of staff's rulings (agent)
+1. **(F1, F10; A4, A5)** Records and inventory files are parsed by `go.yaml.in/yaml/v3`
+   into a node tree and typed by `internal/registry`'s own walker. It accepts any key
+   order, quoting or scalar style, flow or block, and comments, and refuses unknown and
+   duplicate keys, anchors, aliases, merge keys, explicit tags, a second document, an
+   empty document, integers other than plain `[1-9][0-9]*`, and booleans other than
+   plain `true` or `false`. Every explicit tag is refused but the non-specific `!`, which
+   the library drops before the walker sees the node, so the value reads as plain; a
+   test pins that, so a library change shows. A file is UTF-8 with no byte order mark,
+   so its bytes, and its `verify.log` sha256, have one form, and holds no raw NEL, LS or
+   PS, which the library reads as a line break or a space: each is written escaped
+   (`\N`, `\L`, `\P`) in a double-quoted string.
+2. **(F2; A2)** `internal/registry` owns the schema; every rule in C6's per-commit list
+   stays in `internal/check` and stays representable in the types, so C6 reports it under
+   its own name; a record or inventory file the schema refuses fails a new rule, `C6
+   schema`, built in plan step 13. Two deliberate exceptions are schema problems: a
+   missing `verification` or `verification.level`, and a missing `action`, `effect` or
    by_condition `when` key (C6 quotes covers such a field when present without `cite` or
-   `text`). No message repeats a value from the file; a YAML library error becomes one
-   problem, "not valid YAML", with its line when known.
+   `text`). No message repeats a value from the file, and no path does: a key the schema
+   doesn't have is named only when it is 1 to 40 lowercase letters and underscores, and
+   otherwise as `<key N>`, its 1-based place in its mapping, so no quote written as a key
+   and no control character reaches a person. A YAML library error becomes one problem,
+   "not valid YAML", with its line when known.
 3. **(F3)** Every record has `id`, `rev`, `kind`, `status`, `title` and `verification`, and
    may have `prompt_version` (its absence is C6 registry-state's) and `superseded_by`. An
    obligation adds `modality`, `duty_holder`, `action`, and optionally `trigger`,
@@ -78,44 +148,97 @@ boolean in `verification`, per-field detail, or a top-level key).
    of one kind on the other is refused.
 4. **(F4)** `trigger` is optional; `modality`, `duty_holder` and `action` (with its
    `summary`) are required.
-5. **(F5, changed in review)** A compound deadline carries its own `cite` and `text`; its
-   `parts` are two or more simple deadlines, never compound; `when` is required in each
-   `by_condition` part and refused in an `earliest_of` part. A simple deadline needs
-   `day_type` and `anchor_event`; unless `day_type` is `qualitative` it also needs
-   `amount`, `direction`, `bound` and `inclusive`. On a qualitative deadline each of those
-   four is optional, so nothing forces a value the text doesn't state, the principle item
-   4 applies to `trigger`.
-6. **(F6, F7, R4)** At `fetched`, `verification` holds `level` alone: `by`, `on`, `method`,
-   a non-empty `source_hashes` and `disagreed` are refused there. `day_type_cite` appears
-   only on a `calendar` deadline, and "every anchor the record cites" (`source_hashes`)
-   includes it; R3's coverage counts cited fields only.
-7. **(R1, replaced in code review)** A blind re-derivation's verdict lives in the
-   append-only `verify.log`, not in the record: every blind re-derivation, accepted or
-   rejected, appends one line with method `blind_rederive` and a seventh field, `agree` or
+5. **(F5, changed in the design review)** A compound deadline carries its own `cite` and
+   `text`; its `parts` are two or more simple deadlines, never compound; `when` is
+   required in each `by_condition` part and refused in an `earliest_of` part. A simple
+   deadline needs `day_type` and `anchor_event`; unless `day_type` is `qualitative` it
+   also needs `amount`, `direction`, `bound` and `inclusive`. On a qualitative deadline
+   each of those four is optional, so nothing forces a value the text doesn't state, the
+   principle item 4 applies to `trigger`.
+6. **(F6, F7)** At `fetched`, `verification` holds `level` alone: `by`, `on`, `method`
+   and a non-empty `source_hashes` are refused there. "Every anchor the record cites"
+   (`source_hashes`) includes `day_type_cite`; R3's coverage counts cited fields only.
+7. **(A1, replacing R1)** A blind re-derivation's verdict lives in the append-only
+   `verify.log`, not in the record, so every verdict is as durable as what puts it in the
+   rate's denominator: every blind re-derivation, the proposal accepted or rejected,
+   appends one line with method `blind_rederive` and a seventh field, `agree` or
    `disagree`; a rejected proposal's line names the staged ID and rev with an empty
    record sha256. The rate is, per ID, the verdict of its first blind line: the IDs whose
-   first blind line says `disagree` over the IDs with a blind line.
+   first blind line says `disagree` over the IDs with a blind line. Step 19 writes the
+   line, step 13 reads it; the record has no verdict field.
 8. **(F8)** A record ID matches `^RX-41-[A-Z][A-Z0-9]*(-[A-Z][A-Z0-9]*)*-[0-9]{2,}$`; a
    prompt version is `manual` or `extract-v` and a number from 1. An anchor ID is checked
    for form only (`^[0-9]+-[0-9]+(-[A-Za-z0-9]+)+$`); whether it names an anchor, case
    included, is C6's.
-9. **(F13, F14, R3, R5)** `null` and empty values are refused. An empty sequence, or `{}`
-   for `source_hashes`, is the same as the key omitted; `{}` for any other object key is
-   that object with every key missing; `text: ""` is an absent quote. Also refused: a
-   non-empty `superseded_by` on a record that isn't superseded; a record's own ID, or a
-   repeat, in `superseded_by` or `applies_to`; an empty `applies_to`; an anchor repeated
-   in one `cite`; `release_conditions` unless `modality: prohibition`; a `substitution`
-   whose `from` is its `to`. A cite's written order carries no meaning: cites are equal
-   as sets.
-10. **(F16, changed in review)** The verification levels are ordered as decision 2 lists
-    them: `fetched`, `text-verified`, `second-reviewed`. A test holds each Go enum set
-    equal, as a set, to the spec's list.
-11. **(F9, F11, F12, F15, F17)** Implementation choices recorded for the next steps:
-    enums are closed struct types whose zero value means absent (an absent optional one is
-    omitted from a record's JSON); `MarshalInventory` and `MarshalRecord` arrive with
-    steps 14 and 19; the `verify.log` line type arrives with step 13, in
-    `internal/registry`; registry checks sha256 form locally until `internal/meta` exports
-    its parser after PR #17; this record lands with step 12.
+9. **(F13, F14; A3)** An empty plain scalar, which YAML reads as null, is refused, as are
+   `null` and `~`: omit the key instead. Only a quote and a cite read `""` as absent
+   (`text: ""`, `cite: ""`, and `cite: []`). A label or name (`title`, `summary`,
+   `duty_holder`, `verification.by`, and an inventory entry's `na` and `reviewed.by`)
+   that is there holds at least one visible character, a letter, mark, number,
+   punctuation or symbol, so white space, zero-width and format characters and controls
+   alone are blank; Validate holds a record or inventory built in Go to the same rule,
+   and to valid UTF-8 in every text field. Also refused: a non-empty `superseded_by` on
+   a record that isn't superseded; a record's own ID, or a repeat, in `superseded_by` or
+   `applies_to`; an empty `applies_to`; an anchor repeated in one `cite`;
+   `release_conditions` unless `modality: prohibition`; a `substitution` whose `from` is
+   its `to`.
+10. **(F16, changed in the design review)** The verification levels are ordered as
+    decision 2 lists them: `fetched`, `text-verified`, `second-reviewed`. A test holds
+    each Go enum set equal, as a set, to the spec's list, and, since the code review
+    (C5), each object's keys equal to the keys the spec's blocks show.
+11. **(F9, F11, F12, F15, F17; the design of plan steps 14 and 15)** For the next steps:
+    enums are closed struct types whose zero value means absent (an absent optional one
+    is omitted from a record's JSON); `MarshalInventory` arrives with step 14 and
+    `MarshalRecord` with its first caller (step 15's `show`); the `verify.log` line type
+    arrives with step 13, in `internal/registry`; registry reads the sha256 form through
+    `meta.ParseSHA256`, exported here now that PR #17 has merged (F15 had planned it as a
+    follow-up); this record lands with step 12.
+12. **(The code review's other rulings, round 1)** `Validate` refuses a `Deadline` that
+    isn't a non-nil `*Term` or `*Compound`, as it refuses such a `Body` (B1), and the
+    docs claim only what Go enforces; a missing `action`, `effect` or `verification` is
+    reported at its own key (B2); repeats are found in linear time (B3); the package
+    exports what steps 13 and 16 need once, a record's simple terms and whether two
+    cited fields are the same (B4); `Inventory.Validate` holds an inventory built in Go
+    to the schema a file is held to (B5); fixtures use day counts 1024.41 never sets
+    (B6).
+
+### The architect's choices (agent)
+- **R2, the reporting rules.** Decode collects every problem it finds; only a record that
+  decodes cleanly is validated, so a field that failed to decode is never also reported
+  missing. Each phase's problems are all reported, sorted by line, column and path. With
+  `kind` missing or unknown, the envelope is decoded and any other key is judged only by
+  whether either kind has it.
+- **R3, the empty forms.** An empty sequence, or `{}` for `source_hashes`, is the key
+  omitted; `{}` for any other object key is that object with every key missing, so
+  `trigger: {}` stays visible to C6 quotes. A zero-byte or comment-only file is refused;
+  an inventory of `{}` is valid and empty.
+- **R4, `day_type_cite`** appears only on a `calendar` deadline.
+- **R5, cite order.** A cite's written order carries no meaning: registry keeps it and
+  refuses repeats, and two cites are equal as sets (`Cited.SameAs`).
+- **R1** (`verification.disagreed`) is replaced by item 7.
+
+### The implementer's choices (agent)
+- **`Record.MarshalJSON` validates first,** so a record Validate refuses has no JSON form,
+  not only one with a zero required enum, as the design said.
+- **JSON escapes what YAML would not read back** (`yamlSafe`): NEL, DEL, the C1 controls,
+  U+FFFE and U+FFFF, which `encoding/json` writes raw, so a quote holding one still reads
+  back as itself.
+- **The round trip** holds for every record Validate accepts, but for an empty, non-nil
+  list or map, which is written as nil is and reads back nil.
+- **`Anchors` includes every term's `day_type_cite`,** not only a calendar term's; on a
+  record Validate accepts they are the same.
+- **An inventory entry written as null** has its own message, "null; write {} for an
+  empty entry", since `inventory --init` writes `{}`.
+- **A key is judged by its text,** whatever type YAML gives it: one YAML reads as a number
+  or a bool is an unknown key, or a malformed anchor ID; a key that isn't a scalar is
+  "not a string key".
+- **Required objects are pointers** (`Record.Verification`, `Obligation.Action`,
+  `AnchorRule.Effect`), so a missing one differs from `{}`.
+- **The names** `Record.Terms`, `Cited.SameAs` and `Inventory.Validate`; the one
+  free-text rule (`freeText`) shared by the decoder and Validate; and each object's keys
+  read from the fields the decoder reads it by, so no key list is kept twice.
+- **`go.mod`** gained `go.yaml.in/yaml/v3` in the green commit, not the red one: the stub
+  imported nothing, so `go mod tidy` would have dropped it there.
 
 ## Spec changes
 Every edit below keeps the lines the spec-sync test reads in the form it parses: the
@@ -123,24 +246,31 @@ Every edit below keeps the lines the spec-sync test reads in the form it parses:
 `method:` lines of the "L1 record" block are not edited; the compound line keeps
 `combine: <words>,`; the "Anchor events" list and decision 2's row are not edited.
 
-- `docs/03-spec.md`, decisions table, a new row after row 17 (row 18 is ADR 0018's, on PR
-  #17; row 19 is reserved for plan step 10): `| 20 | How strictly are records and inventory
-  files read, and what does the "L1 record" block leave open? | …`, decision items 1 to 10
-  above in one paragraph, with their credits, then `[ADR
+- `docs/03-spec.md`, decisions table, a new row after row 18 (ADR 0018's; row 19 is
+  reserved for plan step 10): `| 20 | How strictly are records and inventory files read,
+  and what does the "L1 record" block leave open? | …`, the decision above in one
+  paragraph, with its credits, then `[ADR
   0020](adr/0020-records-parse-strictly-into-closed-types.md) |`.
-- `docs/03-spec.md` header, "Amended": append `; 2026-12-05 by ADR 0020`.
+- `docs/03-spec.md` header, "Amended": `2026-12-05 by ADR 0018` → `2026-12-05 by ADRs
+  0018 and 0020`.
+- `docs/03-spec.md` R2a, `verify`'s line: ``appends `ID, rev, record sha256, by, on,
+  method` to `registry/verify.log` `` → the same, then ``; a blind re-derivation's line
+  adds a seventh field, its verdict, `agree` or `disagree`, and is appended whether the
+  proposal is accepted or rejected, a rejected one's line naming the staged ID and rev
+  with an empty record sha256 (decision 20)``.
 - `docs/03-spec.md` "L1 record" block:
   - ``prompt_version: extract-v1         # or `manual` `` → ``prompt_version: extract-v1         # or `manual`; extract-v<N> (decision 20)``
   - `trigger: { cite: <anchor>, text: "<verbatim>" }` → the same, then `   # optional (decision 20)`
-  - `day_type_cite: <anchor>          # required for calendar: 1024-31-day` → `day_type_cite: <anchor>          # required for calendar: 1024-31-day; only on calendar (decision 20)`
+  - `  day_type_cite: <anchor>          # required for calendar: 1024-31-day` →
+    `  # day_type_cite: <anchor>        # on a calendar deadline only, and required there: 1024-31-day (decision 20)`,
+    commented, since the block's deadline is not a calendar one and the block parses
+    under this decision (a test holds it)
   - `#   deadline: { combine: earliest_of | by_condition, parts: [<deadline>, …] }` →
     `#   deadline: { combine: earliest_of | by_condition, parts: [<deadline>, …], cite: <anchor>, text: "<verbatim>" }`,
     then a new line `#   parts: two or more simple deadlines, never compound (decision 20)`
   - `verification:` → `verification:                      # at fetched: level only (decision 20)`
   - `source_hashes: { <anchor>: <node sha256> }   # every anchor the record cites` →
     `source_hashes: { <anchor>: <node sha256> }   # every anchor the record cites, day_type_cite included (decision 20)`
-  - a new last line in the block, after `source_hashes`:
-    `  disagreed: false                 # blind_rederive only: the re-derivation disagreed with the proposal (decision 20)`
 - `docs/03-spec.md`: "**Qualitative deadlines** ("promptly", "reasonable date") use
   `day_type: qualitative` with no amount." → "... with no amount; `direction`, `bound`
   and `inclusive` are optional on them (decision 20)."
@@ -150,9 +280,8 @@ Every edit below keeps the lines the spec-sync test reads in the form it parses:
 - `docs/03-spec.md` "C6 per-commit failures": a new first bullet, "**Schema:** a record or
   inventory file outside the schema of 'L1 record', 'Anchor rules' and 'Inventory': an
   unknown key, type or enum word, a missing required key, or a form decision 20 refuses."
-  And under "Registry state", "with incomplete `verification`" → "with incomplete
-  `verification` (for `blind_rederive`, `disagreed` included; decision 20)".
-- `docs/04-plan.md` header, "Amended": append `; 2026-12-05 by ADR 0020`.
+- `docs/04-plan.md` header, "Amended": `2026-12-05 by ADR 0018` → `2026-12-05 by ADRs
+  0018 and 0020`.
 - `docs/04-plan.md` stack: ``- Dependencies: `gopkg.in/yaml.v3` and
   `golang.org/x/text/unicode/norm` `` → ``- Dependencies: `go.yaml.in/yaml/v3` (the
   maintained continuation of `gopkg.in/yaml.v3`; ADR 0020) and
@@ -161,14 +290,24 @@ Every edit below keeps the lines the spec-sync test reads in the form it parses:
   → `internal/verify/                  # interactive verification; writes verify.log (its line type: internal/registry, step 13; ADR 0020)`
 - `docs/04-plan.md` step 12: ``12. `internal/registry`: types for the new schema, plus the
   enums, including `verification.level`, `method`, `bound` and `combine`.`` → the same,
-  then `` Strict parsing from bytes, closed enums, the cited-field and anchor iterators, a
-  record's JSON form and the inventory types; no command, and no change to C6 until step
-  13 (ADR 0020).``
-- `stages/03-verify/CONTRACT.md` "Outputs": "each with a complete `verification` block
-  (`level`, `by`, `on`, `method`, `source_hashes`)." → "... (`level`, `by`, `on`,
-  `method`, `source_hashes`, and for a `blind_rederive` record `disagreed`; ADR 0020)."
-  And "How `verify` records a disagreement is built in plan step 19;" → "`verify` records
-  it in the record's `verification.disagreed` (ADR 0020), built in plan step 19;".
+  then `` Strict parsing from bytes, closed enums, the cited-field and simple-term
+  iterators and the list of anchors a record cites, a record's JSON form and the
+  inventory types; no command, and no change to C6 until step 13 (ADR 0020).``
+- `docs/04-plan.md` step 19: "(`method: blind_rederive`), and record the disagreement
+  rate." → "(`method: blind_rederive`). `verify` logs each blind re-derivation's verdict,
+  `agree` or `disagree`, on its `verify.log` line, the proposal accepted or rejected, and
+  `check --complete` reports the disagreement rate from those lines (ADR 0020)."
+- `stages/03-verify/CONTRACT.md` "Outputs": after the `verify.log` line's fields, "A blind
+  re-derivation's line adds a seventh field, the person's verdict, `agree` or
+  `disagree`, and is appended whether the proposal is accepted or rejected; a rejected
+  proposal's line names its staged ID and rev, with an empty record sha256 (ADR 0020)."
+  And the rate's paragraph, from "The blind records are those logged with `method:
+  blind_rederive`; ... How `verify` records a disagreement is built in plan step 19;
+  `check --complete` reports the rate." → "During `verify`, the person compares each
+  blind re-derivation with the proposal, and `verify` (plan step 19) logs the verdict on
+  that re-derivation's line. `check --complete` reports the rate: per ID, the verdict of
+  its first blind line; the IDs whose first blind line says `disagree`, over the IDs
+  with a blind line (ADR 0020)."
 - `docs/adr/README.md` index: `| [0020](0020-records-parse-strictly-into-closed-types.md) |
   Records and inventory parse strictly into closed types; the schema's open points
   settled | Accepted |`
@@ -179,27 +318,31 @@ Every edit below keeps the lines the spec-sync test reads in the form it parses:
 - Step 16's prompt and six golden records are written against this schema, and the golden
   records are parsed by `registry.ParseRecord` before extraction starts; a shape they need
   and this refuses comes back as an amendment, not a workaround.
-- Step 13 builds `C6 schema` and the C6-listed rules on registry's types, replaces
+- Step 13 builds `C6 schema` and the C6-listed rules on registry's types (reading each
+  cited field through `CitedFields` and each simple term through `Terms`), replaces
   `check`'s `RX-*` prefix test with `registry.ParseID`, moves `verify.log` reading into a
-  registry `LogLine` type, reports the disagreement rate from `verification.disagreed`,
-  and records the C6 additions the bytes alone can't decide: a record's `id` equals its
-  file stem; a staged record is at `fetched`; an `applies_to` ID names an obligation.
-- Step 19's `verify` writes `disagreed` for each blind record; no schema change is needed
-  for it.
-- `main`'s `go.mod` requires `go.yaml.in/yaml/v3`, so the pre-commit hook's build of main's
-  checker needs that module in the cache or the network; a person runs `go mod download`
-  once after this merges.
-- The schema's messages repeat no value from a file; what `check --staging` prints for a
-  blind-sample ID otherwise is steps 13's and 16's to decide.
+  registry `LogLine` type with the optional seventh field, reports the disagreement rate
+  from it, and records the C6 additions the bytes alone can't decide: a record's `id`
+  equals its file stem; a staged record is at `fetched`; an `applies_to` ID names an
+  obligation.
+- When step 13 makes `check` import `internal/registry`, the pre-commit hook's build of
+  main's checker needs `go.yaml.in/yaml/v3` in the module cache or the network; a person
+  runs `go mod download` once after step 13 merges. Until then the checker's build
+  doesn't import it.
+- Step 16's duplicate-proposal check reads `Cited.SameAs`; step 19's `verify` writes the
+  verdict on each blind re-derivation's `verify.log` line, accepted or rejected; no schema
+  change is needed for either.
+- The schema's messages and paths repeat no value from a file; what `check --staging`
+  prints for a blind-sample ID otherwise is steps 13's and 16's to decide.
 - Widening the ID or prompt-version grammar, allowing nested parts, `day_type_cite` on
   other day types, or per-field disagreement detail later breaks no existing record;
   narrowing would.
 
 ## Requirement IDs
 R2, R2a, R3, R8 (`ID@rev`, `--json`), C6; the R2/R3 decision-gate acceptance; decisions 1,
-2, 4 and 9.
+2, 4 and 9. Item 2 carries R2's "fixed schema"; item 7 carries R2a's `verify.log` line and
+the R2/R3 acceptance's rate.
 
 ## Links
-- This ADR's PR, https://github.com/Okja-Engineering/reg-corpus/pull/18, with the comment recording the chief of staff's rulings and the options each chose: https://github.com/Okja-Engineering/reg-corpus/pull/18#issuecomment-7448235722.
-- The commits: the record (this ADR and the documents), cc1b775; red (goldens and failure tests against stubs), 55b611a; green (the package, and `go.mod`), 8c2920f; the package docs, 3d3e46a; and this ADR's Links, the commit after it.
-- Follow-up issue: export `meta.ParseSHA256` after PR #17 merges; filed when this PR merges.
+- This ADR's PR, https://github.com/Okja-Engineering/reg-corpus/pull/18, with the comment recording the chief of staff's rulings on the forks and the options each chose: https://github.com/Okja-Engineering/reg-corpus/pull/18#issuecomment-7448235722, and the code review's round-1 fixes, each finding with its commit, in a later comment on the same PR.
+- The commits, rebased onto main at 85e8e3d: the record (this ADR and the documents), 553993b; red (goldens and failure tests against stubs), e4a9237; green (the package, and `go.mod`), 996d9ee; the package docs, 9222e09; this ADR's first Links, 749b6a4; the code review's round 1, 196c6f7 (red) to fe2c92a, and the commit that rewrites this ADR, after it.

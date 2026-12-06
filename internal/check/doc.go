@@ -32,7 +32,10 @@
 // go.mod declaring this module and a real stages/ directory is not a corpus
 // (exit 2).
 //
-// TODO(plan step 13), the remaining C6 per-commit rules from the spec:
+// TODO(plan step 13), the remaining C6 per-commit rules from the spec. Once
+// check imports internal/registry, main's checker, which the pre-commit hook
+// builds, needs go.yaml.in/yaml/v3 in the module cache or the network: a
+// person runs `go mod download` once after step 13 merges (ADR 0020).
 //   - schema: a record or inventory file `registry.ParseRecord`/`ParseInventory` refuses (C6 schema, ADR 0020)
 //   - quotes: a cited field missing cite or text
 //   - quotes: a quote under 4 words, or not found at its anchors under the join rule

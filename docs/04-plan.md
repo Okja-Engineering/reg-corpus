@@ -116,7 +116,7 @@ VERSION  CHANGES.json             # after accept
     - Commit, and record the fixture hash.
 11. **Arm (a), early:** 5 runs × 2 models, each in its own temp directory. Use `--setting-sources project`, `--strict-mcp-config`, `--disallowedTools WebFetch,WebSearch` and `--output-format stream-json`, and record the exact command. Grade with the judge, but hold the author's blind sample until arms (b) and (c) exist.
     - **Checkpoint:** a model with mean recall(a) > 0.6 has failed decision 5. If both models fail, stop: keep L0 and record a kill.
-12. `internal/registry`: types for the new schema, plus the enums, including `verification.level`, `method`, `bound` and `combine`. Strict parsing from bytes, closed enums, the cited-field and anchor iterators, a record's JSON form and the inventory types; no command, and no change to C6 until step 13 (ADR 0020).
+12. `internal/registry`: types for the new schema, plus the enums, including `verification.level`, `method`, `bound` and `combine`. Strict parsing from bytes, closed enums, the cited-field and simple-term iterators and the list of anchors a record cites, a record's JSON form and the inventory types; no command, and no change to C6 until step 13 (ADR 0020).
 13. C6, split into per-commit and `--complete`. The pre-commit hook runs per-commit only, so incomplete work can still be committed.
 14. `regcorpus inventory --init`: list every operative anchor with an empty entry.
 15. `regcorpus show` (and `--staging`).
