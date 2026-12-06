@@ -36,21 +36,28 @@ func Validate(r *Record) error {
 	return schemaError(validate(r))
 }
 
-// The rules' messages. None repeats a value (design 3.7).
-const (
-	msgTwiceCite  = "given twice in this cite"
-	msgSelf       = "the record's own ID"
-	msgSuperseded = "only on a superseded record"
-	msgProhib     = "only on a prohibition"
-	msgSameEvent  = "the same event as from"
-	msgFetched    = "not at level fetched"
-	msgCalendar   = "only on a calendar deadline"
-	msgWhenOnly   = "only in a by_condition part"
-	msgParts      = "two or more parts"
-	msgNilDL      = "a nil deadline (leave Deadline nil for none)"
-	msgNotDL      = "not a simple or compound deadline"
-	msgUTF8       = "not valid UTF-8"
-	msgName       = "not a name: letters, marks, digits, . ' or -, one space between words, 1 to 80 in all"
+// The rules' messages, each with its code (ADR 0021). None repeats a value
+// (design 3.7). A key required only for a kind of record, unless the
+// deadline is qualitative, or in a by_condition part has its own code
+// (S45 to S47), so a staged record's line, which prints the code, says
+// which; every other required key is S32.
+var (
+	msgUTF8       = problem("S30", "not valid UTF-8")
+	msgTwiceCite  = problem("S34", "given twice in this cite")
+	msgSelf       = problem("S35", "the record's own ID")
+	msgSuperseded = problem("S36", "only on a superseded record")
+	msgProhib     = problem("S37", "only on a prohibition")
+	msgSameEvent  = problem("S38", "the same event as from")
+	msgFetched    = problem("S39", "not at level fetched")
+	msgCalendar   = problem("S40", "only on a calendar deadline")
+	msgWhenOnly   = problem("S41", "only in a by_condition part")
+	msgParts      = problem("S42", "two or more parts")
+	msgNilDL      = problem("S43", "a nil deadline (leave Deadline nil for none)")
+	msgNotDL      = problem("S44", "not a simple or compound deadline")
+	msgKindReq    = problem("S45", "required for this kind of record")
+	msgQualReq    = problem("S46", "required unless the deadline is qualitative")
+	msgWhenReq    = problem("S47", "required in a by_condition part")
+	msgName       = problem("S48", "not a name: letters, marks, ASCII digits, . ' or -, one space between words, 1 to 80 in all")
 )
 
 // checker collects a record's problems, each with its path and no
@@ -60,27 +67,27 @@ type checker struct {
 	id ID // the record's own, for the rules that refuse it
 }
 
-func (c *checker) add(path, msg string) { c.ps = append(c.ps, Problem{Path: path, Msg: msg}) }
+func (c *checker) add(path string, msg issue) { c.ps = append(c.ps, msg.at(path, 0, 0)) }
 
 // validate checks the envelope and the body's own rules, then every cited
 // field and every simple term through the record's walks (CitedFields,
 // Terms), so a field the walks yield is checked wherever it sits.
 func validate(r *Record) []Problem {
 	c := &checker{id: r.ID}
-	c.form("id", string(r.ID), idForm.MatchString, msgID, true)
+	c.form("id", string(r.ID), idForm.MatchString, msgID, msgRequired)
 	switch {
 	case r.Rev == 0:
 		c.add("rev", msgRequired)
 	case r.Rev < 0:
 		c.add("rev", msgInt)
 	}
-	c.form("prompt_version", string(r.PromptVersion), promptForm.MatchString, msgPrompt, false)
-	required(c, statuses, "status", r.Status)
+	c.form("prompt_version", string(r.PromptVersion), promptForm.MatchString, msgPrompt, issue{})
+	required(c, statuses, "status", r.Status, msgRequired)
 	if len(r.SupersededBy) > 0 && statuses.has(r.Status) && r.Status != statusSuperseded {
 		c.add("superseded_by", msgSuperseded)
 	}
 	c.ids("superseded_by", r.SupersededBy)
-	c.label("title", r.Title, ruleLabel, true)
+	c.label("title", r.Title, ruleLabel, msgRequired)
 	c.verification(r.Verification)
 	switch b := r.Body.(type) {
 	case *Obligation:
@@ -107,13 +114,14 @@ func validate(r *Record) []Problem {
 	return c.ps
 }
 
-// required checks that e is a value of t's set; the zero value is absent.
-func required[E enum](c *checker, t table[E], path string, e E) {
+// required checks that e is a value of t's set; the zero value is absent,
+// refused with need (msgRequired, or a conditioned requirement's).
+func required[E enum](c *checker, t table[E], path string, e E, need issue) {
 	var zero E
 	if e == zero {
-		c.add(path, msgRequired)
+		c.add(path, need)
 	} else if !t.has(e) {
-		c.add(path, t.msg().msg)
+		c.add(path, t.msg())
 	}
 }
 
@@ -121,15 +129,16 @@ func required[E enum](c *checker, t table[E], path string, e E) {
 func optional[E enum](c *checker, t table[E], path string, e E) {
 	var zero E
 	if e != zero && !t.has(e) {
-		c.add(path, t.msg().msg)
+		c.add(path, t.msg())
 	}
 }
 
-// form checks s against valid; "" is absent, refused when needed.
-func (c *checker) form(path, s string, valid func(string) bool, msg string, needed bool) {
+// form checks s against valid; "" is absent, refused with need unless need
+// is the zero issue (optional).
+func (c *checker) form(path, s string, valid func(string) bool, msg, need issue) {
 	switch {
-	case s == "" && needed:
-		c.add(path, msgRequired)
+	case s == "" && need.code != "":
+		c.add(path, need)
 	case s != "" && !valid(s):
 		c.add(path, msg)
 	}
@@ -149,26 +158,28 @@ const (
 // Go to: valid UTF-8; a label or name, when there, has a visible character
 // (visible), so white space, controls, format characters,
 // default-ignorable characters and U+2800 alone are blank; and a name has
-// a name's form. It returns the problem, or "".
-func freeText(s string, rule textRule) string {
+// a name's form. It returns the problem, or the zero issue.
+func freeText(s string, rule textRule) issue {
 	switch {
 	case !utf8.ValidString(s):
 		return msgUTF8
 	case rule == ruleQuote:
 	case !strings.ContainsFunc(s, visible):
 		return msgBlank
-	case rule == ruleName && !validName(s):
+	case rule == ruleName && !ValidName(s):
 		return msgName
 	}
-	return ""
+	return issue{}
 }
 
-// validName reports whether s has a person's name's form, the one rule for
+// ValidName reports whether s has a person's name's form, the one rule for
 // verification.by, reviewed.by and verify.log's by field (round 2): 1 to
 // 80 characters, each a visible letter or mark, an ASCII digit, ".", "'"
 // or "-", with one space between words and none at either end. So no
 // comma, which splits a verify.log line, and no control reaches the log.
-func validName(s string) bool {
+// It is exported so verify can check a person's name before it writes one
+// (ADR 0021).
+func ValidName(s string) bool {
 	n, prev := 0, ' '
 	for _, r := range s {
 		n++
@@ -197,15 +208,16 @@ func visible(r rune) bool {
 }
 
 // label checks a label or name by rule: "" is absent in Go, refused when
-// needed; one that is there follows freeText.
-func (c *checker) label(path, s string, rule textRule, needed bool) {
+// needed (with need; the zero issue when optional); one that is there
+// follows freeText.
+func (c *checker) label(path, s string, rule textRule, need issue) {
 	if s == "" {
-		if needed {
-			c.add(path, msgRequired)
+		if need.code != "" {
+			c.add(path, need)
 		}
 		return
 	}
-	if msg := freeText(s, rule); msg != "" {
+	if msg := freeText(s, rule); msg.code != "" {
 		c.add(path, msg)
 	}
 }
@@ -234,7 +246,7 @@ func (c *checker) verification(v *Verification) {
 		c.add(p, msgRequired)
 		return
 	}
-	required(c, levels, p+".level", v.Level)
+	required(c, levels, p+".level", v.Level, msgRequired)
 	// Each other field records a person's review. At fetched (staging only,
 	// no review: decision 2; F6) one can't exist yet; at a registry level,
 	// one that is there has its form. A missing one there is C6
@@ -248,7 +260,7 @@ func (c *checker) verification(v *Verification) {
 			check(p + "." + key)
 		}
 	}
-	review("by", v.By != "", func(path string) { c.label(path, v.By, ruleName, false) })
+	review("by", v.By != "", func(path string) { c.label(path, v.By, ruleName, issue{}) })
 	review("on", v.On != "", func(path string) {
 		if !validDate(v.On) {
 			c.add(path, msgDate)
@@ -281,24 +293,25 @@ func (c *checker) cited(path string, x *Cited) {
 		}
 		seen[a] = true
 	}
-	if msg := freeText(x.Text, ruleQuote); msg != "" {
+	if msg := freeText(x.Text, ruleQuote); msg.code != "" {
 		c.add(path+".text", msg)
 	}
 }
 
-// labeled checks a required labeled field (action, effect): there, with a
-// summary. Its cite and quote are checked with every cited field's.
+// labeled checks a labeled field (action, effect), which its kind of
+// record requires: there, with a summary. Its cite and quote are checked
+// with every cited field's.
 func (c *checker) labeled(path string, l *Labeled) {
 	if l == nil {
-		c.add(path, msgRequired)
+		c.add(path, msgKindReq)
 		return
 	}
-	c.label(path+".summary", l.Summary, ruleLabel, true)
+	c.label(path+".summary", l.Summary, ruleLabel, msgRequired)
 }
 
 func (c *checker) obligation(o *Obligation) {
-	required(c, modalities, "modality", o.Modality)
-	c.label("duty_holder", o.DutyHolder, ruleLabel, true)
+	required(c, modalities, "modality", o.Modality, msgKindReq)
+	c.label("duty_holder", o.DutyHolder, ruleLabel, msgKindReq)
 	c.labeled("action", o.Action)
 	switch d := o.Deadline.(type) {
 	case nil:
@@ -323,14 +336,14 @@ func (c *checker) obligation(o *Obligation) {
 // term checks a simple deadline. Its day type decides what else it needs,
 // so with none, or one outside its set, only that is reported.
 func (c *checker) term(path string, t *Term) {
-	required(c, dayTypes, path+".day_type", t.DayType)
-	required(c, events, path+".anchor_event", t.AnchorEvent)
+	required(c, dayTypes, path+".day_type", t.DayType, msgRequired)
+	required(c, events, path+".anchor_event", t.AnchorEvent, msgRequired)
 	if t.Amount < 0 {
 		c.add(path+".amount", msgInt)
 	}
 	optional(c, directions, path+".direction", t.Direction)
 	optional(c, bounds, path+".bound", t.Bound)
-	c.form(path+".day_type_cite", string(t.DayTypeCite), anchorIDForm.MatchString, msgAnchorID, false)
+	c.form(path+".day_type_cite", string(t.DayTypeCite), anchorIDForm.MatchString, msgAnchorID, issue{})
 	if !dayTypes.has(t.DayType) {
 		return
 	}
@@ -341,16 +354,16 @@ func (c *checker) term(path string, t *Term) {
 		return // amount, direction, bound and inclusive are optional (F5, D)
 	}
 	if t.Amount == 0 {
-		c.add(path+".amount", msgRequired)
+		c.add(path+".amount", msgQualReq)
 	}
 	if t.Direction == (Direction{}) {
-		c.add(path+".direction", msgRequired)
+		c.add(path+".direction", msgQualReq)
 	}
 	if t.Bound == (Bound{}) {
-		c.add(path+".bound", msgRequired)
+		c.add(path+".bound", msgQualReq)
 	}
 	if t.Inclusive == nil {
-		c.add(path+".inclusive", msgRequired)
+		c.add(path+".inclusive", msgQualReq)
 	}
 }
 
@@ -359,7 +372,7 @@ func (c *checker) term(path string, t *Term) {
 // judged only by a combine of the set.
 func (c *checker) compound(x *Compound) {
 	const path = "deadline"
-	required(c, combines, path+".combine", x.Combine)
+	required(c, combines, path+".combine", x.Combine, msgRequired)
 	switch len(x.Parts) {
 	case 0:
 		c.add(path+".parts", msgRequired)
@@ -371,7 +384,7 @@ func (c *checker) compound(x *Compound) {
 		switch {
 		case !combines.has(x.Combine):
 		case x.Combine == combineByCondition && part.When == nil:
-			c.add(p+".when", msgRequired)
+			c.add(p+".when", msgWhenReq)
 		case x.Combine != combineByCondition && part.When != nil:
 			c.add(p+".when", msgWhenOnly)
 		}
@@ -381,14 +394,14 @@ func (c *checker) compound(x *Compound) {
 func (c *checker) anchorRule(a *AnchorRule) {
 	c.labeled("effect", a.Effect)
 	if s := a.Substitution; s != nil {
-		required(c, events, "substitution.from", s.From)
-		required(c, events, "substitution.to", s.To)
+		required(c, events, "substitution.from", s.From, msgRequired)
+		required(c, events, "substitution.to", s.To, msgRequired)
 		if events.has(s.From) && s.From == s.To {
 			c.add("substitution.to", msgSameEvent)
 		}
 	}
 	if len(a.AppliesTo) == 0 {
-		c.add("applies_to", msgRequired)
+		c.add("applies_to", msgKindReq)
 	}
 	c.ids("applies_to", a.AppliesTo)
 }

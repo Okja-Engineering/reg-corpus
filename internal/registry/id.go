@@ -40,21 +40,23 @@ var (
 )
 
 // The messages for a value of the wrong form. None repeats the value
-// (design 3.7).
-const (
-	msgID       = "not a record ID (RX-41-NAME-NN)"
-	msgAnchorID = "not an anchor ID"
-	msgPrompt   = "not a prompt version (manual or extract-vN)"
-	msgDate     = "not a date (YYYY-MM-DD)"
-	msgSHA256   = "not a sha256 (64 lowercase hex digits)"
-	msgInt      = "not a whole number from 1, written plainly"
-	msgRef      = "not a record ID and a revision (ID@rev)"
+// (design 3.7). msgRef is a parse error's only; it is no row of the
+// problem table, since no file holds a ref.
+var (
+	msgInt      = problem("S23", "not a whole number from 1, written plainly")
+	msgID       = problem("S24", "not a record ID (RX-41-NAME-NN)")
+	msgAnchorID = problem("S25", "not an anchor ID")
+	msgPrompt   = problem("S27", "not a prompt version (manual or extract-vN)")
+	msgDate     = problem("S28", "not a date (YYYY-MM-DD)")
+	msgSHA256   = problem("S29", "not a sha256 (64 lowercase hex digits)")
 )
+
+const msgRef = "not a record ID and a revision (ID@rev)"
 
 // ParseID returns s as an ID, or an error unless it has an ID's form.
 func ParseID(s string) (ID, error) {
 	if !idForm.MatchString(s) {
-		return "", errors.New("registry: " + msgID)
+		return "", errors.New("registry: " + msgID.msg)
 	}
 	return ID(s), nil
 }
@@ -66,7 +68,7 @@ func ParseID(s string) (ID, error) {
 // decide case, which only resolution can.
 func ParseAnchorID(s string) (AnchorID, error) {
 	if !anchorIDForm.MatchString(s) {
-		return "", errors.New("registry: " + msgAnchorID)
+		return "", errors.New("registry: " + msgAnchorID.msg)
 	}
 	return AnchorID(s), nil
 }
@@ -75,7 +77,7 @@ func ParseAnchorID(s string) (AnchorID, error) {
 // manual or extract-v and a number from 1, without leading zeros.
 func ParsePromptVersion(s string) (PromptVersion, error) {
 	if !promptForm.MatchString(s) {
-		return "", errors.New("registry: " + msgPrompt)
+		return "", errors.New("registry: " + msgPrompt.msg)
 	}
 	return PromptVersion(s), nil
 }

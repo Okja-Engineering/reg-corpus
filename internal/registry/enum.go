@@ -34,6 +34,19 @@ type enum interface {
 type table[E enum] struct {
 	name string // the Go type, for the zero value's MarshalText error
 	set  []E
+	bad  issue  // a word outside the set: the problem table's E row (msg)
+	key  string // the field ADR 0021's E row names it by
+}
+
+// newTable declares an enum's table, and its row of the problem table:
+// code, with "not one of " and the set's words, which names the set,
+// never the word written (design 3.7).
+func newTable[E enum](name, code, key string, set []E) table[E] {
+	words := make([]string, len(set))
+	for i, e := range set {
+		words[i] = e.String()
+	}
+	return table[E]{name, set, problem(code, "not one of "+strings.Join(words, ", ")), key}
 }
 
 func (t table[E]) parse(s string) (E, bool) {
@@ -51,18 +64,12 @@ func (t table[E]) has(e E) bool { return slices.Contains(t.set, e) }
 
 func (t table[E]) values() []E { return slices.Clone(t.set) }
 
-// msg is the problem for a word outside the set. It names the set, never
-// the word written (design 3.7).
-func (t table[E]) msg() issue {
-	words := make([]string, len(t.set))
-	for i, e := range t.set {
-		words[i] = e.String()
-	}
-	return issue{msg: "not one of " + strings.Join(words, ", ")}
-}
+// msg is the problem for a word outside the set.
+func (t table[E]) msg() issue { return t.bad }
 
-// field is a stub until the problem table is built.
-func (t table[E]) field() (string, string) { return "", "" }
+// field is the code of t's row in the problem table, and the field the
+// ADR's row names it by.
+func (t table[E]) field() (string, string) { return t.bad.code, t.key }
 
 func marshalWord[E enum](t table[E], e E) ([]byte, error) {
 	var zero E
@@ -109,23 +116,23 @@ type Level struct{ level string }
 type Method struct{ method string }
 
 var (
-	kinds      = table[Kind]{"Kind", []Kind{{"obligation"}, {"anchor_rule"}}}
-	statuses   = table[Status]{"Status", []Status{{"active"}, {"superseded"}, {"withdrawn"}}}
-	modalities = table[Modality]{"Modality", []Modality{{"obligation"}, {"prohibition"}, {"permission"}}}
-	dayTypes   = table[DayType]{"DayType", []DayType{
+	kinds      = newTable("Kind", "E01", "kind", []Kind{{"obligation"}, {"anchor_rule"}})
+	statuses   = newTable("Status", "E02", "status", []Status{{"active"}, {"superseded"}, {"withdrawn"}})
+	modalities = newTable("Modality", "E03", "modality", []Modality{{"obligation"}, {"prohibition"}, {"permission"}})
+	dayTypes   = newTable("DayType", "E04", "day_type", []DayType{
 		{"calendar"}, {"excluding_weekends_holidays"}, {"entity_business_day"}, {"qualitative"},
-	}}
-	events = table[Event]{"Event", []Event{
+	})
+	events = newTable("Event", "E05", "anchor_event", []Event{
 		{"application_received"}, {"application_complete"}, {"application_facially_complete"},
 		{"acknowledgment_notice_provided"}, {"determination_notice_provided"}, {"offer_provided"},
 		{"appeal_made"}, {"foreclosure_sale_date"}, {"first_notice_or_filing"},
 		{"delinquency_start"}, {"servicing_transfer_date"},
-	}}
-	directions = table[Direction]{"Direction", []Direction{{"after"}, {"before"}}}
-	bounds     = table[Bound]{"Bound", []Bound{{"ceiling"}, {"floor"}}}
-	combines   = table[Combine]{"Combine", []Combine{{"earliest_of"}, {"by_condition"}}}
-	levels     = table[Level]{"Level", []Level{{"fetched"}, {"text-verified"}, {"second-reviewed"}}}
-	methods    = table[Method]{"Method", []Method{{"proposal_review"}, {"blind_rederive"}}}
+	})
+	directions = newTable("Direction", "E06", "direction", []Direction{{"after"}, {"before"}})
+	bounds     = newTable("Bound", "E07", "bound", []Bound{{"ceiling"}, {"floor"}})
+	combines   = newTable("Combine", "E08", "combine", []Combine{{"earliest_of"}, {"by_condition"}})
+	levels     = newTable("Level", "E09", "verification.level", []Level{{"fetched"}, {"text-verified"}, {"second-reviewed"}})
+	methods    = newTable("Method", "E10", "method", []Method{{"proposal_review"}, {"blind_rederive"}})
 )
 
 // The values this package's own rules compare against: unexported, so no

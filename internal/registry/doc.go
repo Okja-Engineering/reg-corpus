@@ -36,6 +36,18 @@
 //     parses. Each type's XValues function lists its words in the spec
 //     block's order, LevelValues in decision 2's (fetched, text-verified,
 //     second-reviewed).
+//   - Every Problem carries its code from ADR 0021's problem table (S, E,
+//     Z and P rows), declared once with its message, so a code and its
+//     message can't drift apart; a sync test holds the table to the ADR's.
+//     ClosedPath is a problem's path from KeyNames, "[i]" and "<key N>"
+//     only, which is how C6 prints a line about a staged record (plan step
+//     13).
+//   - RecordFileID, StagedIDs and InventoryPath are the one meaning of a
+//     record file's name, of what staging/ holds, and of where an
+//     inventory file is; ParseLog reads registry/verify.log (its grammar,
+//     its blind-sample line and P01 to P09), and LogLine's and Sample's
+//     Format write a line ParseLog reads back the same. ValidName is the
+//     name rule, for verify to check a person's name before it writes it.
 //
 // What it owns: the shape of a record and an inventory file (keys, scalar
 // types, enum words, ID and anchor-ID syntax, required keys), the rules
@@ -47,8 +59,10 @@
 // day_type_cite, a superseded record with no superseded_by, no
 // prompt_version, and a registry record's incomplete verification all
 // parse, for C6 to report under its own rule (plan step 13). No anchor
-// resolution, quote matching, hashing, file I/O, YAML rendering, verify.log
-// or topics. Beyond the standard library it imports internal/meta and
+// resolution, quote matching, file I/O, YAML rendering, topics, or rule
+// over verify.log beyond its grammar and its sample (P01 to P09; whether a
+// line matches a record is C6's). Its only hashing is the sha256 of an ID
+// that orders the blind sample. Beyond the standard library it imports internal/meta and
 // go.yaml.in/yaml/v3 only.
 //
 // How it reads YAML: strict on the schema, tolerant of layout. Key order,
