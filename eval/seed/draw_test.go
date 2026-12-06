@@ -564,6 +564,19 @@ func TestDrawValidates(t *testing.T) {
 	}
 }
 
+// editMeta replaces the one match of expr in 1024.41's meta.yaml under dir
+// with repl.
+func editMeta(t *testing.T, dir, expr, repl string) {
+	t.Helper()
+	p := metaPaths()[0]
+	s := read(t, dir, p)
+	re := regexp.MustCompile(expr)
+	if len(re.FindAllString(s, -1)) != 1 {
+		t.Fatalf("%s: no one match of %s", p, expr)
+	}
+	write(t, dir, p, re.ReplaceAllString(s, repl))
+}
+
 // appendTo appends s to the file at slash path p under dir.
 func appendTo(t *testing.T, dir, p, s string) {
 	t.Helper()
@@ -644,16 +657,22 @@ func TestDrawRefusesUnlessItsHistoryHolds(t *testing.T) {
 		}, eligiblePath + "'s last change"},
 		{"L0 moved since the lists", func(t *testing.T) string {
 			dir, _, _ := history(t, lists, "a", a3At, commentAt, func(dir string) {
-				p := metaPaths()[0]
-				s := read(t, dir, p)
-				re := regexp.MustCompile(`(?m)^sha256_text: [0-9a-f]{64}$`)
-				if !re.MatchString(s) {
-					t.Fatalf("%s has no sha256_text line", p)
-				}
-				write(t, dir, p, re.ReplaceAllString(s, "sha256_text: "+strings.Repeat("0", 64)))
+				editMeta(t, dir, `(?m)^sha256_text: "[0-9a-f]{64}"$`, `sha256_text: "`+strings.Repeat("0", 64)+`"`)
 			}, nil)
 			return dir
 		}, "L0 moved"},
+		// The guard compares sha256_text, not the meta.yaml blob, so a
+		// routine fetch --verify from main (a new ecfr_up_to_date_as_of)
+		// doesn't block the draw (the chief of staff's Round 16).
+		{"meta.yaml changed since the lists, its sha256_text not", func(t *testing.T) string {
+			dir, _, _ := history(t, lists, "a", a3At, commentAt, func(dir string) {
+				editMeta(t, dir, `(?m)^ecfr_up_to_date_as_of: "[0-9-]{10}"$`, `ecfr_up_to_date_as_of: "2025-07-16"`)
+			}, nil)
+			p := metaPaths()[0]
+			write(t, dir, p, read(t, repoRoot, p))
+			commitAll(t, dir, "merge main: fetch --verify")
+			return dir
+		}, ""},
 		{"no git repo", func(t *testing.T) string {
 			dir := t.TempDir()
 			from := good(t)
@@ -677,9 +696,9 @@ func TestDrawRefusesUnlessItsHistoryHolds(t *testing.T) {
 	}
 }
 
-// seedFiles copies the five seed files under from into a new directory
+// copySeedFiles copies the five seed files under from into a new directory
 // that is no git repo, as a later checkout's working tree holds them.
-func seedFiles(t *testing.T, from string) string {
+func copySeedFiles(t *testing.T, from string) string {
 	t.Helper()
 	dir := t.TempDir()
 	for _, p := range []string{eligiblePath, roundPath, beaconPath, provenancePath, selectionPath} {
@@ -700,10 +719,10 @@ func TestDrawCheckReadsNoHistory(t *testing.T) {
 	if code, _, stderr := drawIn(t, k, branch); code != 0 {
 		t.Fatalf("draw: %s", stderr)
 	}
-	if code, _, stderr := drawIn(t, k, seedFiles(t, branch), "-check"); code != 0 {
+	if code, _, stderr := drawIn(t, k, copySeedFiles(t, branch), "-check"); code != 0 {
 		t.Errorf("-check with no repo: exit %d, %s", code, stderr)
 	}
-	squashed := seedFiles(t, branch)
+	squashed := copySeedFiles(t, branch)
 	gitIn(t, squashed, "init", "-q")
 	commitAt(t, squashed, "squash", round1000+86400)
 	if code, _, stderr := drawIn(t, k, squashed, "-check"); code != 0 {
@@ -719,7 +738,7 @@ func TestDrawCheckReadsNoHistory(t *testing.T) {
 		{"provenance names another round", provenanceYAML(1001, a3, a3At, commentAt), "round 1001"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := seedFiles(t, branch)
+			dir := copySeedFiles(t, branch)
 			write(t, dir, provenancePath, tc.provenance)
 			code, stdout, stderr := drawIn(t, k, dir, "-check")
 			if tc.say == "" && code != 0 || tc.say != "" && (code != 1 || stdout != "" || !strings.Contains(stderr, tc.say)) {
@@ -750,14 +769,14 @@ func TestProvenanceIsRead(t *testing.T) {
 		{"a round that is a string", strings.Replace(good, "round: 1000", `round: "1000"`, 1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := seedFiles(t, branch)
+			dir := copySeedFiles(t, branch)
 			write(t, dir, provenancePath, tc.provenance)
 			if code, _, stderr := drawIn(t, k, dir, "-check"); code != 1 || !strings.Contains(stderr, provenancePath) {
 				t.Errorf("-check: exit %d, %s; want 1, naming %s", code, stderr, provenancePath)
 			}
 		})
 	}
-	dir := seedFiles(t, branch)
+	dir := copySeedFiles(t, branch)
 	if err := os.Remove(filepath.Join(dir, filepath.FromSlash(provenancePath))); err != nil {
 		t.Fatal(err)
 	}

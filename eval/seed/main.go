@@ -3,11 +3,11 @@
 //
 //	go run ./eval/seed operative    every operative anchor of 1024.41 and its 41()
 //	                                comments, a line each, to draft the eligibility lists
-//	go run ./eval/seed draw         check the lists, the round and the beacon, and write
-//	                                eval/seed/selection.yaml once; both draw and -check
-//	                                refuse unless the round's quicknet time is later than
-//	                                the committer time of the commit adding round.txt
-//	go run ./eval/seed draw -check  recompute the draw; it must equal selection.yaml
+//	go run ./eval/seed draw         check the lists, the round, the beacon, provenance.yaml
+//	                                and the branch's history (preDraw), and write
+//	                                eval/seed/selection.yaml once
+//	go run ./eval/seed draw -check  check the seed files with no git history and recompute
+//	                                the draw; it must equal selection.yaml
 //	go run ./eval/seed lint         check eval/fixture-src/ before the freeze, once
 //
 // It reads L0 through internal/ecfr's source table and lookup.Corpus.Operative,

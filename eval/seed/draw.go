@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,6 +90,7 @@ type selection struct {
 type source struct {
 	Name       string `yaml:"name"`
 	SHA256Text string `yaml:"sha256_text"`
+	metaPath   string // its meta.yaml, by slash path; not written
 }
 
 // seed is one drawn seed: S01..S10 in its anchor's document order.
@@ -227,47 +229,84 @@ func readLists(k *corpus, dir string) ([][]string, error) {
 
 var roundForm = regexp.MustCompile(`^[1-9][0-9]*\n$`)
 
-// readSeed reads round.txt (one round number, in decimal, and a newline)
-// and beacon.json, and checks that the beacon is that round's and that its
-// randomness is sha256 of its signature's hex-decoded bytes, as drand's
-// quicknet randomness is (ADR 0019, "Seed string"). It returns the round
-// and the seed string, the randomness as the beacon spells it.
-func readSeed(dir string) (uint64, string, error) {
+// readRound reads round.txt under dir: one round number, in decimal, and a
+// newline.
+func readRound(dir string) (uint64, error) {
 	rb, err := readFile(dir, roundPath)
 	if err != nil {
-		return 0, "", drawFault("%v", err)
+		return 0, drawFault("%v", err)
 	}
 	if !roundForm.Match(rb) {
-		return 0, "", drawFault("%s: %q; want one round number, in decimal, and a newline", roundPath, rb)
+		return 0, drawFault("%s: %q; want one round number, in decimal, and a newline", roundPath, rb)
 	}
 	r, err := strconv.ParseUint(strings.TrimSuffix(string(rb), "\n"), 10, 64)
 	if err != nil {
-		return 0, "", drawFault("%s: %v", roundPath, err)
+		return 0, drawFault("%s: %v", roundPath, err)
+	}
+	return r, nil
+}
+
+// readSeed reads round.txt and beacon.json, which must be that round's
+// beacon (parseBeacon). It returns the round and the seed string, the
+// beacon's randomness (ADR 0019, "Seed string").
+func readSeed(dir string) (uint64, string, error) {
+	r, err := readRound(dir)
+	if err != nil {
+		return 0, "", err
 	}
 	bb, err := readFile(dir, beaconPath)
 	if err != nil {
 		return 0, "", drawFault("%v", err)
 	}
-	var bc struct {
-		Round      uint64 `json:"round"`
-		Randomness string `json:"randomness"`
-		Signature  string `json:"signature"`
-	}
-	if err := json.Unmarshal(bb, &bc); err != nil {
-		return 0, "", drawFault("%s: not drand's JSON: %v", beaconPath, err)
+	bc, err := parseBeacon(bb)
+	if err != nil {
+		return 0, "", drawFault("%s: %v", beaconPath, err)
 	}
 	if bc.Round != r {
 		return 0, "", drawFault("%s: round %d; %s fixes %d", beaconPath, bc.Round, roundPath, r)
 	}
+	return r, bc.Randomness, nil
+}
+
+// beaconFields is a drand beacon's fields, as quicknet's v1 public round
+// endpoint returns them: exactly these three.
+type beaconFields struct {
+	Round      uint64 `json:"round"`
+	Randomness string `json:"randomness"`
+	Signature  string `json:"signature"`
+}
+
+// parseBeacon reads a quicknet beacon as a relay returns it, and as
+// beacon.json holds a relay's bytes verbatim (the chief of staff's Round
+// 14), strictly: one JSON object with exactly round, randomness and
+// signature; the signature lowercase hex; the randomness sha256 of the
+// signature's bytes, in lowercase hex, as quicknet's is. It doesn't verify
+// the signature (Round 12: two relays agreeing is the trust; known limit
+// 10).
+func parseBeacon(b []byte) (beaconFields, error) {
+	var bc beaconFields
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return bc, fmt.Errorf("not one JSON object: %v", err)
+	}
+	keys := slices.Sorted(maps.Keys(raw))
+	if !slices.Equal(keys, []string{"randomness", "round", "signature"}) {
+		return bc, fmt.Errorf("fields %v; want exactly round, randomness and signature", keys)
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&bc); err != nil {
+		return bc, fmt.Errorf("not drand's JSON: %v", err)
+	}
 	sig, err := hex.DecodeString(bc.Signature)
-	if err != nil || len(sig) == 0 {
-		return 0, "", drawFault("%s: the signature %q is not hex", beaconPath, bc.Signature)
+	if err != nil || len(sig) == 0 || hex.EncodeToString(sig) != bc.Signature {
+		return bc, fmt.Errorf("the signature %q is not lowercase hex", bc.Signature)
 	}
 	sum := sha256.Sum256(sig)
 	if bc.Randomness != hex.EncodeToString(sum[:]) {
-		return 0, "", drawFault("%s: the randomness %q is not sha256 of the signature's bytes, %x", beaconPath, bc.Randomness, sum)
+		return bc, fmt.Errorf("the randomness %q is not sha256 of the signature's bytes, %x", bc.Randomness, sum)
 	}
-	return r, bc.Randomness, nil
+	return bc, nil
 }
 
 // Drand quicknet's genesis (Unix seconds) and period (ADR 0019, "Seed
@@ -291,31 +330,6 @@ func gitOut(dir string, args ...string) (string, error) {
 		return "", fmt.Errorf("git %s: %v", strings.Join(args, " "), err)
 	}
 	return string(out), nil
-}
-
-// fixedInTime checks that round r was in the future when it was fixed
-// (the chief of staff's Round 8 ruling on D7): its published time is later
-// than the committer time of the commit under dir that adds round.txt.
-// A round.txt no commit adds, or more than one, is refused too.
-func fixedInTime(dir string, r uint64) error {
-	out, err := gitOut(dir, "log", "--diff-filter=A", "--format=%H %ct", "--", roundPath)
-	if err != nil {
-		return drawFault("no commit adds %s, so its round can't be shown to be fixed before its time: %v", roundPath, err)
-	}
-	lines := strings.Fields(out)
-	if len(lines) != 2 {
-		return drawFault("no commit adds %s once (%d commits add it), so its round can't be shown to be fixed before its time", roundPath, len(lines)/2)
-	}
-	ct, err := strconv.ParseInt(lines[1], 10, 64)
-	if err != nil {
-		return drawFault("%s's commit %s: committer time %q: %v", roundPath, lines[0][:12], lines[1], err)
-	}
-	at, fixed := roundTime(r), time.Unix(ct, 0).UTC()
-	if !at.After(fixed) {
-		return drawFault("round %d's time, %s (quicknet: %d + (R-1)×%d s), is not later than %s, the committer time of %s, the commit that adds %s: a round is fixed while it is still in the future (ADR 0019)",
-			r, at.Format(time.RFC3339), quicknetGenesis, quicknetPeriod, fixed.Format(time.RFC3339), lines[0][:12], roundPath)
-	}
-	return nil
 }
 
 // drawSeeds draws two seeds a type (ADR 0019, "Draw"): types in order, each
@@ -381,29 +395,14 @@ func drawSeeds(seedString string, lists [][]string, c1able func(string) bool) ([
 	return out, picks, nil
 }
 
-// draw reads the seed files under dir, checks them against k and draws:
-// the selection, and selection.yaml's bytes.
-func draw(k *corpus, dir string) (*selection, []byte, error) {
-	lists, err := readLists(k, dir)
+// draw draws from the checked seed files f against k, recording srcs as
+// what it drew against: the selection, and selection.yaml's bytes.
+func draw(k *corpus, f *seedFiles, srcs []source) (*selection, []byte, error) {
+	td, picks, err := drawSeeds(f.seedString, f.lists, k.c1able)
 	if err != nil {
 		return nil, nil, err
 	}
-	r, s, err := readSeed(dir)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := fixedInTime(dir, r); err != nil {
-		return nil, nil, err
-	}
-	td, picks, err := drawSeeds(s, lists, k.c1able)
-	if err != nil {
-		return nil, nil, err
-	}
-	srcs, err := k.sources()
-	if err != nil {
-		return nil, nil, err
-	}
-	sel := &selection{Round: r, SeedString: s, DrawnAgainst: srcs, Draw: td}
+	sel := &selection{Round: f.round, SeedString: f.seedString, DrawnAgainst: srcs, Draw: td}
 	for _, a := range k.anchors {
 		if p, ok := picks[a.ID]; ok {
 			p.ID, p.Cite = fmt.Sprintf("S%02d", len(sel.Seeds)+1), cite(a.ID)
@@ -438,11 +437,28 @@ func readSelection(dir string) (*selection, error) {
 	return &s, nil
 }
 
-// drawCmd runs draw: without check, it writes selection.yaml, refusing to
-// overwrite one; with check, it compares the committed one with a fresh
-// draw, byte for byte.
+// drawCmd runs draw on the seed files under dir. Both forms check them
+// with no git (readSeedFiles). Without check, draw also runs its checks on
+// the branch's history (preDraw), then writes selection.yaml, refusing to
+// overwrite one; with check, it reads no history and compares the
+// committed selection.yaml with a fresh draw, byte for byte, so it holds
+// on main after the squash and in every later PR (Round 10, F-T1), as
+// freeze check 6.
 func drawCmd(k *corpus, dir string, check bool) (string, error) {
-	_, b, err := draw(k, dir)
+	f, err := readSeedFiles(k, dir)
+	if err != nil {
+		return "", err
+	}
+	srcs, err := k.sources()
+	if err != nil {
+		return "", err
+	}
+	if !check {
+		if err := preDraw(dir, f, srcs); err != nil {
+			return "", err
+		}
+	}
+	_, b, err := draw(k, f, srcs)
 	if err != nil {
 		return "", err
 	}

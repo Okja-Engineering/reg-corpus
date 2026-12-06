@@ -144,7 +144,7 @@ func (k *corpus) sources() ([]source, error) {
 			}
 			sum = m.SHA256Text
 		}
-		out = append(out, source{Name: s.Name, SHA256Text: string(sum)})
+		out = append(out, source{Name: s.Name, SHA256Text: string(sum), metaPath: s.Stored.MetaPath()})
 		return nil
 	}
 	for _, s := range k.src.Sources {

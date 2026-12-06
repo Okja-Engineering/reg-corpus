@@ -54,14 +54,14 @@ const (
 	chkKey                 // key.yaml: the selection's seeds, location and basis, and planting
 	chkSection             // no cite but of 1024.41 and its 41() comments (no 1024.30 or 1024.31)
 	chkSize                // 90 to 130 claim blocks, at most 7,000 words
-	chkRound               // the round check
+	chkHistory             // the history order: round.txt, then beacon.json and provenance.yaml, then selection.yaml
 )
 
 var checkNames = map[int]string{
 	chkFiles: "three files", chkBlocks: "one-line blocks", chkKeys: "applicability keys", chkOrder: "key order",
 	chkStatus: "statuses", chkMarkers: "markers and statuses", chkUnmarked: "unmarked blocks", chkCite: "cite text",
 	chkVocab: "vocabulary", chkQuotes: "verbatim quotes", chkKey: "location and basis", chkSection: "cited sections",
-	chkSize: "size", chkRound: "round check",
+	chkSize: "size", chkHistory: "history order",
 }
 
 // whys is na's reasons (spec "Consumer side").
@@ -177,7 +177,7 @@ func isC5(s seed) bool { return s.CheckDetectable == "C5" }
 
 // lint checks the fixture source under dir once, before the freeze (ADR
 // 0019, "Fixture source"; design §2.5's list), against the corpus and the
-// committed selection, and the seed files' commits (the round check). It
+// committed selection, and the seed files' commits (the history order). It
 // returns every fault, numbered by check; an error means it couldn't read
 // selection.yaml or fixture-src/.
 func lint(k *corpus, dir string) ([]string, error) {
@@ -224,7 +224,7 @@ func lint(k *corpus, dir string) ([]string, error) {
 		}
 	}
 	for _, f := range historyOrder(dir) {
-		l.faults = append(l.faults, fmt.Sprintf("check %d (%s): %s", chkRound, checkNames[chkRound], f))
+		l.faults = append(l.faults, fmt.Sprintf("check %d (%s): %s", chkHistory, checkNames[chkHistory], f))
 	}
 	return l.faults, nil
 }
@@ -657,26 +657,40 @@ func heading(blocks []*block, line int) string {
 	return h
 }
 
-// historyOrder is the round check (ADR 0019, "Seed string"; design §2.2), on
-// the git history of dir: round.txt has exactly one commit; no later
-// commit touches eligible.yaml or round.txt; and eligible.yaml was
-// committed before it.
+// historyOrder is the history order (the chief of staff's Round 10, F-T7;
+// design §2.2), on HEAD's history under dir: each of round.txt,
+// beacon.json, provenance.yaml and selection.yaml is added by exactly one
+// commit (renames count as adds); round.txt's comes before those of
+// beacon.json and provenance.yaml, and they come before selection.yaml's,
+// each strictly. The round's own rules are draw's (preDraw).
 func historyOrder(dir string) []string {
-	git := func(args ...string) (string, error) { return gitOut(dir, args...) }
-	out, err := git("log", "--format=%H", "--", roundPath)
-	if err != nil {
-		return []string{err.Error()}
-	}
-	commits := strings.Fields(out)
-	if len(commits) != 1 {
-		return []string{fmt.Sprintf("%s has %d commits; want exactly one", roundPath, len(commits))}
-	}
+	added := map[string]string{}
 	var faults []string
-	if out, err = git("log", "--format=%H", commits[0]+"..HEAD", "--", eligiblePath, roundPath); err != nil || out != "" {
-		faults = append(faults, fmt.Sprintf("commits after %s touch %s or %s: %s%v", commits[0][:12], eligiblePath, roundPath, strings.Join(strings.Fields(out), " "), err))
+	for _, p := range []string{roundPath, beaconPath, provenancePath, selectionPath} {
+		out, err := gitOut(dir, "log", "--diff-filter=A", "--no-renames", "--format=%H", "--", p)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		switch cs := strings.Fields(out); len(cs) {
+		case 0:
+			faults = append(faults, fmt.Sprintf("no commit adds %s", p))
+		case 1:
+			added[p] = cs[0]
+		default:
+			faults = append(faults, fmt.Sprintf("%d commits add %s; want one", len(cs), p))
+		}
 	}
-	if _, err := git("cat-file", "-e", commits[0]+"^:"+eligiblePath); err != nil {
-		faults = append(faults, fmt.Sprintf("%s was not committed before %s", eligiblePath, roundPath))
+	for _, o := range []struct{ before, after string }{
+		{roundPath, beaconPath}, {roundPath, provenancePath},
+		{beaconPath, selectionPath}, {provenancePath, selectionPath},
+	} {
+		b, a := added[o.before], added[o.after]
+		if b == "" || a == "" {
+			continue
+		}
+		if _, err := gitOut(dir, "merge-base", "--is-ancestor", b, a); err != nil || a == b {
+			faults = append(faults, fmt.Sprintf("%s is added in or before the commit that adds %s (%s); it comes after", o.after, o.before, b[:12]))
+		}
 	}
 	return faults
 }
