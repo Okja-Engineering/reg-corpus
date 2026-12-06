@@ -93,7 +93,10 @@ type SHA256 string
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-func parseSHA256(s string) (SHA256, error) {
+// ParseSHA256 returns s as a SHA256, or an error unless s is 64 lowercase
+// hex digits: the one sha256 form, which internal/registry reads too (ADR
+// 0020).
+func ParseSHA256(s string) (SHA256, error) {
 	if !sha256Hex.MatchString(s) {
 		return "", fmt.Errorf("%q is not a sha256 (64 lowercase hex digits)", s)
 	}
@@ -174,9 +177,9 @@ var schema = []field{
 			}
 			return m.VerifiedOn.Date
 		}},
-	text("sha256_raw", true, func(m *Meta) *SHA256 { return &m.SHA256Raw }, parseSHA256),
-	text("sha256_text", false, func(m *Meta) *SHA256 { return &m.SHA256Text }, parseSHA256),
-	text("verified_sha256_text", false, func(m *Meta) *SHA256 { return &m.VerifiedSHA256Text }, parseSHA256),
+	text("sha256_raw", true, func(m *Meta) *SHA256 { return &m.SHA256Raw }, ParseSHA256),
+	text("sha256_text", false, func(m *Meta) *SHA256 { return &m.SHA256Text }, ParseSHA256),
+	text("verified_sha256_text", false, func(m *Meta) *SHA256 { return &m.VerifiedSHA256Text }, ParseSHA256),
 }
 
 // Fields returns the keys of spec "L0 meta.yaml", in its order.

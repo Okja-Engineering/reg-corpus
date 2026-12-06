@@ -6,6 +6,7 @@ package meta
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -316,6 +317,20 @@ func TestParseDateTakesOnlyRealCalendarDates(t *testing.T) {
 	for _, s := range []string{"", "2025-7-15", "2025-02-29", "2025-07-15T00:00:00Z", "20250715"} {
 		if d, err := ParseDate(s); err == nil || !strings.Contains(err.Error(), `"`+s+`"`) {
 			t.Errorf("ParseDate(%q) = %q, %v; want an error quoting it", s, d, err)
+		}
+	}
+}
+
+// TestParseSHA256TakesOnly64LowercaseHexDigits: the one sha256 form, which
+// internal/registry reads too (ADR 0020, F15).
+func TestParseSHA256TakesOnly64LowercaseHexDigits(t *testing.T) {
+	h := strings.Repeat("0123456789abcdef", 4)
+	if got, err := ParseSHA256(h); err != nil || string(got) != h {
+		t.Errorf("ParseSHA256(%q) = %q, %v; want it back", h, got, err)
+	}
+	for _, s := range []string{"", h[1:], h + "0", strings.ToUpper(h), "g" + h[1:], " " + h[1:], h[1:] + "\n"} {
+		if got, err := ParseSHA256(s); err == nil || !strings.Contains(err.Error(), strconv.Quote(s)) {
+			t.Errorf("ParseSHA256(%q) = %q, %v; want an error quoting it", s, got, err)
 		}
 	}
 }

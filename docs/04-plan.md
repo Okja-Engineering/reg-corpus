@@ -3,13 +3,13 @@
 - **Author:** Matt
 - **Status:** draft, revised after adversarial review 2026-11-21
 - **Date:** 2026-11-21
-- **Amended:** 2026-11-22 by ADRs 0007, 0010, 0011 and 0012; 2026-11-24 by ADR 0013; 2026-11-25 by ADR 0014; 2026-11-26 by ADR 0015; 2026-11-29 by ADR 0016; 2026-12-02 by ADR 0017; 2026-12-05 by ADR 0018
+- **Amended:** 2026-11-22 by ADRs 0007, 0010, 0011 and 0012; 2026-11-24 by ADR 0013; 2026-11-25 by ADR 0014; 2026-11-26 by ADR 0015; 2026-11-29 by ADR 0016; 2026-12-02 by ADR 0017; 2026-12-05 by ADRs 0018 and 0020
 - **Spec:** `docs/03-spec.md`
 - **Appetite:** four weekends plus the following week as buffer; decision by 2026-12-20
 
 **Stack:**
 - Go: one CLI, `regcorpus`
-- Dependencies: `gopkg.in/yaml.v3` and `golang.org/x/text/unicode/norm`
+- Dependencies: `go.yaml.in/yaml/v3` (the maintained continuation of `gopkg.in/yaml.v3`; ADR 0020) and `golang.org/x/text/unicode/norm`
 - Git and GitHub; the gate is CI's `C6 gate` check, once `main`'s branch protection requires it (step 1), and the pre-commit hook plus the R11 agent guard are seatbelts (ADR 0007)
 
 ## Files that change
@@ -37,7 +37,7 @@ internal/parse/                   # deterministic label state machine: XML → t
 internal/anchors/                 # tree → anchors, text.md, normalization, per-node hashes, the operative test, joins (ADR 0013)
 internal/lookup/                  # show, text, topics; the anchor resolver (ADR 0015)
 internal/registry/                # record, anchor-rule, inventory types; schema validation
-internal/verify/                  # interactive verification; verify.log
+internal/verify/                  # interactive verification; writes verify.log (its line type: internal/registry, step 13; ADR 0020)
 internal/check/                   # C1–C5 (consumer), C6 per-commit and --complete (corpus)
 internal/release/                 # VERSION, CHANGES.json, embedded snapshot
 sources/ecfr/title-12/1024.41/    # raw/<date>.xml, tree.json, text.md, meta.yaml, overrides.yaml (if needed)
@@ -116,7 +116,7 @@ VERSION  CHANGES.json             # after accept
     - Commit, and record the fixture hash.
 11. **Arm (a), early:** 5 runs × 2 models, each in its own temp directory. Use `--setting-sources project`, `--strict-mcp-config`, `--disallowedTools WebFetch,WebSearch` and `--output-format stream-json`, and record the exact command. Grade with the judge, but hold the author's blind sample until arms (b) and (c) exist.
     - **Checkpoint:** a model with mean recall(a) > 0.6 has failed decision 5. If both models fail, stop: keep L0 and record a kill.
-12. `internal/registry`: types for the new schema, plus the enums, including `verification.level`, `method`, `bound` and `combine`.
+12. `internal/registry`: types for the new schema, plus the enums, including `verification.level`, `method`, `bound` and `combine`. Strict parsing from bytes, closed enums, the cited-field and simple-term iterators and the list of anchors a record cites, a record's JSON form and the inventory types; no command, and no change to C6 until step 13 (ADR 0020).
 13. C6, split into per-commit and `--complete`. The pre-commit hook runs per-commit only, so incomplete work can still be committed.
 14. `regcorpus inventory --init`: list every operative anchor with an empty entry.
 15. `regcorpus show` (and `--staging`).
@@ -126,7 +126,7 @@ VERSION  CHANGES.json             # after accept
 17. Extraction over the 41() commentary units. Cross-referenced text is already part of each unit's input, so no separate cross-reference pass is needed. Write the anchor rules by hand ((c)(2)(iv) and (b)(3)), with `prompt_version: manual`.
 18. **Walk test (R10),** run while staged records exist. Save the transcript and the corpus commit to `eval/walk/`.
 19. **Verification, through `regcorpus verify` only:**
-    - First pick 10% of staged records by lowest `sha256(id)`. Re-derive their fields from the text **before** opening each proposal (`method: blind_rederive`), and record the disagreement rate.
+    - First pick 10% of staged records by lowest `sha256(id)`. Re-derive their fields from the text **before** opening each proposal (`method: blind_rederive`). `verify` logs each blind re-derivation's verdict, `agree` or `disagree`, on its `verify.log` line, the proposal accepted or rejected, and `check --complete` reports the disagreement rate from those lines (ADR 0020).
     - Verify the rest with `proposal_review`.
     - Sign off `reviewed` for every inventory anchor.
 20. `topics.yaml` and `regcorpus topics`. Topic completeness is checked by `--complete`.

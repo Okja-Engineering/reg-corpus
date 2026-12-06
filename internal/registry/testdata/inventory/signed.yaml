@@ -1,0 +1,6 @@
+# Entries signed off: reviewed alone, na with reviewed, and na alone (not yet reviewed).
+# Synthetic: placeholder reasons and anchor IDs that exist nowhere (9999-99-...).
+9999-99-a-1: { reviewed: { by: Test Person, on: 2026-12-01 } }
+9999-99-a-2-i: { na: "placeholder reason one", reviewed: { by: Test Person, on: 2026-12-02 } }
+9999-99-a-interp-1:
+  na: placeholder reason two

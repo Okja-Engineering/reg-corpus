@@ -32,7 +32,11 @@
 // go.mod declaring this module and a real stages/ directory is not a corpus
 // (exit 2).
 //
-// TODO(plan step 13), the remaining C6 per-commit rules from the spec:
+// TODO(plan step 13), the remaining C6 per-commit rules from the spec. Once
+// check imports internal/registry, main's checker, which the pre-commit hook
+// builds, needs go.yaml.in/yaml/v3 in the module cache or the network: a
+// person runs `go mod download` once after step 13 merges (ADR 0020).
+//   - schema: a record or inventory file `registry.ParseRecord`/`ParseInventory` refuses (C6 schema, ADR 0020)
 //   - quotes: a cited field missing cite or text
 //   - quotes: a quote under 4 words, or not found at its anchors under the join rule
 //   - values: deadline.amount not present in deadline.text as digits or a number word
@@ -51,7 +55,10 @@
 // TODO(plan step 23): skill: any 8-word run of anchor text in the skill file.
 //
 // TODO(plan step 13), C6 --complete: an operative anchor neither cited nor na;
-// an inventory entry without reviewed; an active record in no topic.
+// an inventory entry without reviewed; an active record in no topic; the
+// blind re-derive disagreement rate from verify.log: per ID, the verdict of
+// its first blind_rederive line, whose seventh field is agree or disagree
+// (ADR 0020).
 //
 // TODO(plan step 16): check --staging runs C6 on staged records and fails when
 // two staged records share the same action cite and text (R2a).

@@ -1,0 +1,34 @@
+# An earliest_of compound deadline with two parts; the first is a calendar term.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+id: RX-41-TEST-02
+rev: 2
+prompt_version: manual
+kind: obligation
+status: active
+title: Test earliest of
+modality: obligation
+duty_holder: test party
+action: { summary: test action, cite: 9999-99-a-1, text: "alpha bravo charlie delta" }
+deadline:
+  combine: earliest_of
+  parts:
+    - amount: 43
+      day_type: calendar
+      day_type_cite: 9999-99-day
+      anchor_event: offer_provided
+      direction: after
+      bound: ceiling
+      inclusive: true
+      cite: 9999-99-a-2-i
+      text: "echo foxtrot golf hotel"
+    - amount: 13
+      day_type: entity_business_day
+      anchor_event: appeal_made
+      direction: after
+      bound: ceiling
+      inclusive: true
+      cite: 9999-99-a-interp-1
+      text: "india juliet kilo lima"
+  cite: [9999-99-a-2-i]
+  text: "mike november oscar papa"
+verification: { level: fetched }

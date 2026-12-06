@@ -1,0 +1,13 @@
+# A staged record at fetched: verification holds level alone.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+id: RX-41-TEST-10
+rev: 1
+prompt_version: extract-v1
+kind: obligation
+status: active
+title: Test staged
+modality: obligation
+duty_holder: test party
+action: { summary: test action, cite: 9999-99-a-1, text: "alpha bravo charlie delta" }
+verification:
+  level: fetched
