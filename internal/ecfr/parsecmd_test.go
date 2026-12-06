@@ -172,9 +172,9 @@ func TestParseWritesNothingForANamingHeadingOutsideTheSlice(t *testing.T) {
 // 1024.30's and 1024.31's tree.json, text.md and sha256_text, 1024.31 read
 // as definitions, byte for byte the committed files, and a re-run prints
 // "unchanged" for each and changes nothing. storedSource keeps the
-// committed verified_on, which plan step 9's live run of fetch --verify
-// set, beside no sha256_text, so the new sha256_text sets it to null and
-// the line says so (committedTail).
+// committed verified_on, which ADR 0018's live run of fetch --verify set,
+// beside no sha256_text, so the new sha256_text sets it to null and the
+// line says so (committedTail).
 func TestParseWritesTheCiteOnlySections(t *testing.T) {
 	root := corpusRoot(t)
 	storedSource(t, root, "1024.30")

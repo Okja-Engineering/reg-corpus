@@ -117,7 +117,7 @@ func boundTail(verified, sum string) string {
 
 // The govinfo paths the fake serves for 1024.30 and 1024.31 (plan step 9),
 // as for 1024.41: the link service, which redirects on the same host to
-// the granule, committed from the live run that set their verified_on.
+// the granule, committed from plan step 9's live run.
 var citeOnlyGranules = []struct{ id, link, content, granule string }{
 	{"1024.30", "/link/cfr/12/1024?link-type=xml&sectionnum=30&year=2026",
 		"/content/pkg/CFR-2026-title12-vol8/xml/CFR-2026-title12-vol8-sec1024-30.xml",
