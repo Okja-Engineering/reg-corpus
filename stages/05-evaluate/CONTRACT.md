@@ -6,11 +6,12 @@ clearly better than the verbatim text alone, and apply the pre-registered pass
 rule (spec decision 5) to reach accept, revise or kill.
 
 ## Inputs
-- `eval/seed/`: per-type eligibility lists and the seed string, committed before
-  selection; seeds are drawn by lowest `sha256(seed‖anchor)` (plan step 10).
+- `eval/seed/`: per-type eligibility lists, approved by the person, then the
+  seed string, a later drand round (ADR 0019); seeds are drawn by lowest
+  `sha256(seed‖anchor)` (plan step 10).
 - `eval/fixture-src/`: the CFR-cite fixture (spec, applicability file at
   `level: strict`, `key.yaml`), frozen with its hash recorded before any
-  extraction (plan step 10).
+  extraction (plan step 10); the hash is the sha256 of `eval/freeze.sha256`.
 - `eval/judge-v1.md`: the committed judge prompt, written before any run.
 - Per arm (spec "Arms"), each run in its own temp directory:
   - (a): the L0 text files and `eval/fixture-src/` without `key.yaml` (plan step 11);
@@ -22,6 +23,29 @@ rule (spec decision 5) to reach accept, revise or kill.
 - `eval/render/`: maps `fixture-src` to `eval/fixture/` through the derived
   inventory (plan step 25). The skill is installed as a project skill in arms
   (b) and (c) (plan steps 23, 25 and 26).
+
+## The round and its provenance (plan step 10; ADR 0019)
+After the person approves `eval/seed/eligible.yaml` on PR A, in this order:
+1. A3: one commit adds `eval/seed/round.txt` alone (R and a newline). R's time,
+   `1692803367 + (R-1)×3` s, is at least 60 minutes after A3's committer time.
+2. A3 is pushed. The chief of staff posts a PR comment naming R, A3's SHA and
+   GitHub's push time for A3 (`gh api` repo activity, the push whose `after` is
+   A3). R's time must be later than the comment's `created_at` plus 30 minutes.
+3. After R's time, A4: `go run ./eval/seed draw -fetch` writes `beacon.json`
+   (api.drand.sh's bytes, verbatim; it refuses unless drand.cloudflare.com
+   agrees on `round`, `randomness` and `signature`; on a mismatch the person
+   re-runs `-fetch`, for up to 24 hours after R's time), and an agent writes
+   `eval/seed/provenance.yaml` from `gh api` output: `round`, `a3_commit`,
+   `a3_committer_time`, `comment_url`, `comment_created_at` (RFC 3339, UTC).
+   Both raw relay responses go on the PR. Nobody writes either by hand.
+4. A5: `go run ./eval/seed draw` writes `selection.yaml`; `draw -check` must pass.
+
+After A3, PR A is never rebased or amended; it is brought up to date by merging
+main into it. If it is rebased or amended, the only remedy is undoing it. A
+round is abandoned, on the record, for one of two pre-registered reasons: the
+comment misses its window, or the relays still disagree after 24 hours. Its
+branch and comment stay, and the redraw is a fresh PR A branch with the same
+approved lists, a new A3 (R at least 60 minutes after it) and a new comment.
 
 ## Outputs
 - `eval/runs/<arm>-<model>-<n>.jsonl`: stream-json transcripts, 5 runs per arm
@@ -38,20 +62,25 @@ The evidence is the results file; no command checks it. The stage ends when
 `eval/results/<YYYY-MM-DD>.yaml` holds 30 graded runs with the fields above,
 the judge-to-author agreement rate, and the decision 5 outcome per model with
 the final decision (R7 acceptance). Two gates come before it:
-- Plan step 11 (first part): a model with mean recall(a) > 0.6 has failed
-  decision 5; if both fail, stop and record a kill.
+- Plan step 11 (first part): after the author grades the pre-drawn sample and
+  agreement is applied, a model with mean recall(a) > 0.6 has failed decision
+  5; if both fail, stop and record a kill. The checkpoint waits for five valid
+  runs per model.
 - Plan step 25: on the rendered fixture, `regcorpus check` exits non-zero and
   reports exactly the seeds `key.yaml` marks `check_detectable` (R4/R5).
 
 ## Who may run it
 - Every run uses project-only settings: no user config, memory, skills or MCP,
   and web tools disallowed (spec "Arms"; plan step 11 records the command).
-- A person launches each run and records the exact command.
+- A person launches arm (a) with `eval/pinned run -arm a` in a terminal; never
+  wrap it.
 - An agent may prepare fixtures with the person's approval, run `eval/render`,
   and run the committed judge on normalized, shuffled outputs.
 - The author (a person) blind-adjudicates unmatched findings and blind-grades a
   random 20% (spec "Grading"). Below 90% agreement, the author's grades replace
-  the judge's.
+  the judge's. Arm (a)'s sample is graded before its judge. Nobody building C1,
+  C5, render or grading opens `key.yaml`, `selection.yaml`, `eval/results/`,
+  `eval/runs/` or author sheets, or runs `draw` (ADR 0019).
 - Walk test (R10; plan step 18): while staged records exist, a person starts a
   fresh session given only the repo and asks it to verify the next record. It
   passes if the session names `stages/03-verify/CONTRACT.md` and the correct

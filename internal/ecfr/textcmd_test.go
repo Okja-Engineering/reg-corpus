@@ -12,6 +12,7 @@ package ecfr
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"reflect"
 	"slices"
@@ -89,9 +90,10 @@ func commentsByParagraph(t *testing.T) (by map[string][]string, tr *parse.Tree, 
 // sections, each by its name and stored form, with the source holding
 // Supplement I's comments on it, if any (commentsOn: supplement-i/41 for
 // 1024.41), under sources/ecfr/title-12. The slice itself is reached
-// through 1024.41 only.
+// through 1024.41 only. Corpus is exported for the eval's seed tool
+// (plan step 10, ADR 0019), which reads the same table.
 func TestTextReadsTheSourceTable(t *testing.T) {
-	c := corpus("r")
+	c := Corpus("r")
 	if c.Root != "r" || c.Dir != sourcesDir || len(c.Sources) != len(sources)-1 {
 		t.Fatalf("corpus: %+v", c)
 	}
@@ -440,3 +442,43 @@ func TestTextRefusesWhatIsNoAnchor(t *testing.T) {
 		}
 	}
 }
+
+// TestOperativeOnTheCommittedCorpus (plan step 10, ADR 0019): through the
+// source table (Corpus), 1024.41's operative anchors are its committed
+// tree's anchors that anchors.Operative calls operative, in document
+// order, then supplement-i/41's; 1024.30 and 1024.31 are cite-only and
+// refused.
+func TestOperativeOnTheCommittedCorpus(t *testing.T) {
+	var want []string
+	for _, dir := range []string{"1024.41", "supplement-i/41"} {
+		tr, nodes := committedTree(t, dir)
+		for _, n := range nodes {
+			if !n.Kind.Anchor() {
+				continue
+			}
+			if ok, err := anchors.Operative(n); err != nil || ok {
+				want = append(want, anchors.ID(tr.AnchorSection(), n.Path))
+			}
+		}
+	}
+	got, err := Corpus(repoRoot).Operative("1024.41")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, a := range got {
+		ids = append(ids, a.ID)
+	}
+	if !slices.Equal(ids, want) || len(ids) != wantOperative {
+		t.Errorf("Operative(1024.41): %d anchors, %v\nwant the %d of the committed trees, %v", len(ids), ids, wantOperative, want)
+	}
+	for _, name := range []string{"1024.30", "1024.31"} {
+		if got, err := Corpus(repoRoot).Operative(name); got != nil || !errors.Is(err, lookup.ErrCiteOnly) {
+			t.Errorf("Operative(%s): %d anchors, %v; want ErrCiteOnly", name, len(got), err)
+		}
+	}
+}
+
+// wantOperative is how many operative anchors 1024.41 and its 41()
+// comments hold as committed: the eval draws its seeds from among them.
+const wantOperative = 163

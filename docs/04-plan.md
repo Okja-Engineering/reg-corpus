@@ -3,7 +3,7 @@
 - **Author:** Matt
 - **Status:** draft, revised after adversarial review 2026-11-21
 - **Date:** 2026-11-21
-- **Amended:** 2026-11-22 by ADRs 0007, 0010, 0011 and 0012; 2026-11-24 by ADR 0013; 2026-11-25 by ADR 0014; 2026-11-26 by ADR 0015; 2026-11-29 by ADR 0016; 2026-12-02 by ADR 0017; 2026-12-05 by ADR 0018
+- **Amended:** 2026-11-22 by ADRs 0007, 0010, 0011 and 0012; 2026-11-24 by ADR 0013; 2026-11-25 by ADR 0014; 2026-11-26 by ADR 0015; 2026-11-29 by ADR 0016; 2026-12-02 by ADR 0017; 2026-12-05 by ADR 0018; 2026-12-__ by ADR 0019
 - **Spec:** `docs/03-spec.md`
 - **Appetite:** four weekends plus the following week as buffer; decision by 2026-12-20
 
@@ -39,6 +39,7 @@ internal/lookup/                  # show, text, topics; the anchor resolver (ADR
 internal/registry/                # record, anchor-rule, inventory types; schema validation
 internal/verify/                  # interactive verification; verify.log
 internal/check/                   # C1–C5 (consumer), C6 per-commit and --complete (corpus)
+internal/c1pattern/               # C1's pinned patterns, frozen with the fixture (ADR 0019)
 internal/release/                 # VERSION, CHANGES.json, embedded snapshot
 sources/ecfr/title-12/1024.41/    # raw/<date>.xml, tree.json, text.md, meta.yaml, overrides.yaml (if needed)
 sources/ecfr/title-12/supplement-i/41/   # whole raw appendix; 41() slice tree/text/meta
@@ -48,7 +49,10 @@ registry/verify.log               # append-only; written only by `regcorpus veri
 registry/inventory/1024.41.yaml   # every operative anchor: `na` and `reviewed`; mappings derived
 registry/topics.yaml              # hand-built term → IDs index
 eval/seed/                        # eligibility lists, seed string, selection output
+eval/internal/cfrcite/            # CFR-cite form and [cfr:] markers (ADR 0019)
 eval/fixture-src/                 # CFR-cite fixture + key.yaml (frozen before extraction)
+eval/freeze.sha256                # freeze manifest, written by the freeze commit (ADR 0019)
+eval/fixture-hash                 # the manifest's sha256
 eval/render/                      # fixture-src → fixture mapper
 eval/fixture/                     # ID form; lock pinned to a corpus commit
 eval/judge-v1.md                  # committed judge prompt
@@ -114,7 +118,8 @@ VERSION  CHANGES.json             # after accept
     - Commit the per-type eligibility lists and the seed string, then select the 10 seeds.
     - Write `eval/fixture-src/` and `key.yaml` (with `must_say` and `check_detectable` for each seed) and `eval/judge-v1.md`.
     - Commit, and record the fixture hash.
-11. **Arm (a), early:** 5 runs × 2 models, each in its own temp directory. Use `--setting-sources project`, `--strict-mcp-config`, `--disallowedTools WebFetch,WebSearch` and `--output-format stream-json`, and record the exact command. Grade with the judge, but hold the author's blind sample until arms (b) and (c) exist.
+    - The owner approves the lists before the round, and the fixture, with ADR 0019's known limits, before the freeze.
+11. **Arm (a), early:** 5 runs × 2 models, each in its own temp directory. Launch with `eval/pinned run -arm a` (ADR 0019), which records the command. The author grades the pre-drawn sample before the judge.
     - **Checkpoint:** a model with mean recall(a) > 0.6 has failed decision 5. If both models fail, stop: keep L0 and record a kill.
 12. `internal/registry`: types for the new schema, plus the enums, including `verification.level`, `method`, `bound` and `combine`.
 13. C6, split into per-commit and `--complete`. The pre-commit hook runs per-commit only, so incomplete work can still be committed.
@@ -133,10 +138,10 @@ VERSION  CHANGES.json             # after accept
 21. **Agent-guard check (R11):** in a Claude Code session, try `--no-verify`, an edit under `registry/`, and `regcorpus verify`. Save the transcript to `eval/guard/`.
 
 ### Weekend 4 (Dec 12–13): consumer checks, arms (b) and (c), decision
-22. C1–C5, the `cover` and `strict` levels, the C1 non-empty-reason rule, and the C5 counts. Add `eval/levels/{cover,strict}`.
+22. C1–C5, the `cover` and `strict` levels, the C1 non-empty-reason rule, and the C5 counts. Add `eval/levels/{cover,strict}`. C1 calls `internal/c1pattern`; builders keep ADR 0019's bar.
 23. The skill, and the 8-word skill check in C6.
 24. Negatives for C1, C5 and C6, run with `make negative`.
-25. `make build CORPUS_REF=<commit>` and `make build LOOKUP_ONLY=1`. Run `eval/render`, pin `eval/fixture/regcorpus.lock` to the commit, and confirm that `regcorpus check` on the fixture reports exactly the `check_detectable` seeds.
+25. `make build CORPUS_REF=<commit>` and `make build LOOKUP_ONLY=1`. Run `eval/render`, pin `eval/fixture/regcorpus.lock` to the commit, and confirm that `regcorpus check` on the fixture reports exactly the `check_detectable` seeds. Steps 25–27 run under the (b)/(c) design ADR 0019 Decision 10 requires, written after step 11's checkpoint.
 26. Arms (b) and (c): 5 runs × 2 models each, with the same isolation as step 11. The skill is a project skill in both arms' temp directories.
 27. **Grade all 30 runs:**
     - the judge, on normalized and shuffled outputs
