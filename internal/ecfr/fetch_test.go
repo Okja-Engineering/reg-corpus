@@ -6,15 +6,20 @@ package ecfr
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"io/fs"
+	"net"
 	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -855,8 +860,6 @@ func TestRetrievedAtIsTheUTCDate(t *testing.T) {
 // list and the connection itself each fail the fetch (exit 2) before anything
 // is stored.
 func TestFailuresBeforeTheXMLExitTwoAndStoreNothing(t *testing.T) {
-	closed := httptest.NewServer(http.NotFoundHandler())
-	closed.Close()
 	importing := reply{body: strings.Replace(titlesJSON, `"import_in_progress":false`, `"import_in_progress":true`, 1)}
 	future := strings.Replace(versions41, `{"date":"2017-01-01"`, `{"date":"2026-11-20"`, 1)
 	for _, tc := range []struct {
@@ -873,13 +876,32 @@ func TestFailuresBeforeTheXMLExitTwoAndStoreNothing(t *testing.T) {
 		{"a latest version after eCFR's up_to_date_as_of", versionsURI("1024.41"), reply{body: future}, nil, "2026-11-19"},
 		{"the version list fails", versionsURI("1024.41"), reply{status: 500, body: "boom"}, nil, "500"},
 		{"the version list has no versions", versionsURI("1024.41"), reply{body: `{"content_versions":[]}`}, nil, "no versions"},
-		{"the connection fails", "closed", reply{}, nil, closed.URL},
+		{"the connection fails", "refused", reply{}, nil, ""}, // want is the fake's URL
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, c := newFake(t)
+			want := tc.want
+			var mu sync.Mutex
+			var dialed, wantDialed []string // "network address" of each dial the client refused
 			switch tc.uri {
-			case "closed":
-				c.BaseURL = closed.URL + apiPath
+			case "refused":
+				// The client refuses every dial, so the connection fails
+				// even with the fake listening at its URL. A closed server's
+				// port can't stand in for this: the OS may give it to the
+				// next listener, as Linux gave one to this fake in CI.
+				// Refused dials never reach the fake, so they are counted
+				// here: one, for titles.json, and then fetch stops.
+				c.HTTP.Transport.(*http.Transport).DialContext = func(_ context.Context, network, addr string) (net.Conn, error) {
+					mu.Lock()
+					defer mu.Unlock()
+					dialed = append(dialed, network+" "+addr)
+					return nil, syscall.ECONNREFUSED
+				}
+				u, err := url.Parse(c.BaseURL + "/titles.json")
+				if err != nil {
+					t.Fatal(err)
+				}
+				want, wantDialed = c.BaseURL, []string{"tcp " + u.Host}
 			case "":
 			default:
 				f.set(tc.uri, tc.reply)
@@ -888,8 +910,8 @@ func TestFailuresBeforeTheXMLExitTwoAndStoreNothing(t *testing.T) {
 			root := corpusRoot(t)
 			before := tree(t, root)
 			code, stdout, stderr := fetchAt(t, root, c, "2026-11-22", append(tc.args, "1024.41")...)
-			if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "regcorpus fetch: ") || !strings.Contains(stderr, tc.want) {
-				t.Errorf("exit %d, stdout %q, stderr %q; want 2 and an error naming %q", code, stdout, stderr, tc.want)
+			if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "regcorpus fetch: ") || !strings.Contains(stderr, want) {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 2 and an error naming %q", code, stdout, stderr, want)
 			}
 			if !equalTrees(before, tree(t, root)) {
 				t.Errorf("files changed")
@@ -898,6 +920,11 @@ func TestFailuresBeforeTheXMLExitTwoAndStoreNothing(t *testing.T) {
 				if strings.Contains(r.URL.Path, "/full/") {
 					t.Errorf("requested %s after an earlier failure", r.URL)
 				}
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(dialed, wantDialed) {
+				t.Errorf("dialed %q; want %q", dialed, wantDialed)
 			}
 		})
 	}
