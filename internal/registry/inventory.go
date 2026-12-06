@@ -122,16 +122,24 @@ func ParseInventory(data []byte) (*Inventory, error) {
 
 func (d *decoder) entry(path string, n *yaml.Node) InventoryEntry {
 	var e InventoryEntry
-	d.object(path, n, []field{
+	d.object(path, n, d.entryFields(&e), nil)
+	return e
+}
+
+func (d *decoder) entryFields(e *InventoryEntry) []field {
+	return []field{
 		{"na", func(p string, v *yaml.Node) { e.NA = d.label(p, v) }},
 		{"reviewed", func(p string, v *yaml.Node) {
 			s := &Signoff{}
-			d.object(p, v, []field{
-				{"by", func(p string, v *yaml.Node) { s.By = d.label(p, v) }},
-				{"on", func(p string, v *yaml.Node) { s.On = d.date(p, v) }},
-			}, nil)
+			d.object(p, v, d.signoffFields(s), nil)
 			e.Reviewed = s
 		}},
-	}, nil)
-	return e
+	}
+}
+
+func (d *decoder) signoffFields(s *Signoff) []field {
+	return []field{
+		{"by", func(p string, v *yaml.Node) { s.By = d.label(p, v) }},
+		{"on", func(p string, v *yaml.Node) { s.On = d.date(p, v) }},
+	}
 }

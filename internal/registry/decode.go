@@ -516,16 +516,6 @@ func (d *decoder) labeled(path string, n *yaml.Node) *Labeled {
 	return l
 }
 
-// The keys of each object, in the spec block's order (spec "L1 record",
-// "Anchor rules"; ADR 0020).
-var (
-	envelopeKeys   = []string{"id", "rev", "prompt_version", "kind", "status", "superseded_by", "title", "verification"}
-	obligationKeys = []string{"modality", "duty_holder", "action", "trigger", "deadline", "contents", "conditions", "exceptions", "release_conditions"}
-	anchorRuleKeys = []string{"effect", "substitution", "applies_to", "conditions"}
-	termKeys       = []string{"amount", "day_type", "day_type_cite", "anchor_event", "direction", "bound", "inclusive", "cite", "text"}
-	compoundKeys   = []string{"combine", "parts", "cite", "text"}
-)
-
 // record decodes a record's root mapping. Its kind is read first, since it
 // decides which body keys belong. With kind missing or not a word of the
 // set, that is the one problem reported for it, the envelope is decoded as
@@ -543,35 +533,23 @@ func (d *decoder) record(n *yaml.Node) *Record {
 	} else {
 		kind = enumOf(d, kinds, "kind", v)
 	}
-	fields := []field{
-		{"id", func(p string, v *yaml.Node) { r.ID = d.id(p, v) }},
-		{"rev", func(p string, v *yaml.Node) { r.Rev = d.integer(p, v) }},
-		{"prompt_version", func(p string, v *yaml.Node) {
-			s, _ := d.form(p, v, promptForm.MatchString, msgPrompt)
-			r.PromptVersion = PromptVersion(s)
-		}},
-		{"kind", func(string, *yaml.Node) {}}, // read above
-		{"status", func(p string, v *yaml.Node) { r.Status = enumOf(d, statuses, p, v) }},
-		{"superseded_by", func(p string, v *yaml.Node) { r.SupersededBy = d.ids(p, v) }},
-		{"title", func(p string, v *yaml.Node) { r.Title = d.label(p, v) }},
-		{"verification", func(p string, v *yaml.Node) { r.Verification = d.verification(p, v) }},
-	}
+	fields := d.envelopeFields(r)
 	var other func(string) string
 	switch kind {
 	case kindObligation:
 		o := &Obligation{}
 		r.Body = o
 		fields = append(fields, d.obligationFields(o)...)
-		other = notAKeyOf(anchorRuleKeys, "not a key of an obligation record")
+		other = notAKeyOf(d.anchorRuleFields(&AnchorRule{}), "not a key of an obligation record")
 	case kindAnchorRule:
 		a := &AnchorRule{}
 		r.Body = a
 		fields = append(fields, d.anchorRuleFields(a)...)
-		other = notAKeyOf(obligationKeys, "not a key of an anchor_rule record")
+		other = notAKeyOf(d.obligationFields(&Obligation{}), "not a key of an anchor_rule record")
 	default:
-		for _, k := range append(slices.Clone(obligationKeys), anchorRuleKeys...) {
-			if !slices.ContainsFunc(fields, func(f field) bool { return f.key == k }) {
-				fields = append(fields, field{k, func(string, *yaml.Node) {}})
+		for _, f := range append(d.obligationFields(&Obligation{}), d.anchorRuleFields(&AnchorRule{})...) {
+			if !slices.ContainsFunc(fields, func(g field) bool { return g.key == f.key }) {
+				fields = append(fields, field{f.key, func(string, *yaml.Node) {}})
 			}
 		}
 	}
@@ -579,10 +557,42 @@ func (d *decoder) record(n *yaml.Node) *Record {
 	return r
 }
 
-// notAKeyOf refuses a key of keys with msg.
-func notAKeyOf(keys []string, msg string) func(string) string {
+// The fields of each object, in the spec block's order (spec "L1 record",
+// "Anchor rules", "Inventory"; ADR 0020), are the one list of its keys:
+// the decoder reads by them, refuses another object's keys by them, and
+// the spec-sync test compares them with the spec's blocks.
+
+// envelopeFields are the keys every record has, kind among them (read
+// first, by record).
+func (d *decoder) envelopeFields(r *Record) []field {
+	return []field{
+		{"id", func(p string, v *yaml.Node) { r.ID = d.id(p, v) }},
+		{"rev", func(p string, v *yaml.Node) { r.Rev = d.integer(p, v) }},
+		{"prompt_version", func(p string, v *yaml.Node) {
+			s, _ := d.form(p, v, promptForm.MatchString, msgPrompt)
+			r.PromptVersion = PromptVersion(s)
+		}},
+		{"kind", func(string, *yaml.Node) {}},
+		{"status", func(p string, v *yaml.Node) { r.Status = enumOf(d, statuses, p, v) }},
+		{"superseded_by", func(p string, v *yaml.Node) { r.SupersededBy = d.ids(p, v) }},
+		{"title", func(p string, v *yaml.Node) { r.Title = d.label(p, v) }},
+		{"verification", func(p string, v *yaml.Node) { r.Verification = d.verification(p, v) }},
+	}
+}
+
+// keys is the keys of fs, in order.
+func keys(fs []field) []string {
+	out := make([]string, len(fs))
+	for i, f := range fs {
+		out[i] = f.key
+	}
+	return out
+}
+
+// notAKeyOf refuses a key of fs with msg.
+func notAKeyOf(fs []field, msg string) func(string) string {
 	return func(k string) string {
-		if slices.Contains(keys, k) {
+		if slices.Contains(keys(fs), k) {
 			return msg
 		}
 		return ""
@@ -638,20 +648,23 @@ func (d *decoder) deadline(path string, n *yaml.Node) Deadline {
 		return t
 	}
 	c := &Compound{}
-	fields := append([]field{
+	d.object(path, n, d.compoundFields(c), notAKeyOf(d.termFields(&Term{}), msgCompound))
+	return c
+}
+
+func (d *decoder) compoundFields(c *Compound) []field {
+	return append([]field{
 		{"combine", func(p string, v *yaml.Node) { c.Combine = enumOf(d, combines, p, v) }},
 		{"parts", func(p string, v *yaml.Node) {
 			d.list(p, v, func(ipath string, item *yaml.Node) { c.Parts = append(c.Parts, d.part(ipath, item)) })
 		}},
 	}, d.citedFields(&c.Cited)...)
-	d.object(path, n, fields, notAKeyOf(termKeys, msgCompound))
-	return c
 }
 
 func (d *decoder) part(path string, n *yaml.Node) Part {
 	var p Part
 	fields := append(d.termFields(&p.Term), field{"when", func(path string, v *yaml.Node) { p.When = d.citedPtr(path, v) }})
-	d.object(path, n, fields, notAKeyOf(compoundKeys, msgNest))
+	d.object(path, n, fields, notAKeyOf(d.compoundFields(&Compound{}), msgNest))
 	return p
 }
 
@@ -669,14 +682,18 @@ func (d *decoder) termFields(t *Term) []field {
 
 func (d *decoder) verification(path string, n *yaml.Node) *Verification {
 	v := &Verification{}
-	d.object(path, n, []field{
+	d.object(path, n, d.verificationFields(v), nil)
+	return v
+}
+
+func (d *decoder) verificationFields(v *Verification) []field {
+	return []field{
 		{"level", func(p string, n *yaml.Node) { v.Level = enumOf(d, levels, p, n) }},
 		{"by", func(p string, n *yaml.Node) { v.By = d.label(p, n) }},
 		{"on", func(p string, n *yaml.Node) { v.On = d.date(p, n) }},
 		{"method", func(p string, n *yaml.Node) { v.Method = enumOf(d, methods, p, n) }},
 		{"source_hashes", func(p string, n *yaml.Node) { v.SourceHashes = d.sourceHashes(p, n) }},
-	}, nil)
-	return v
+	}
 }
 
 // sourceHashes decodes anchor ID to sha256; {} is absent. An entry's path
