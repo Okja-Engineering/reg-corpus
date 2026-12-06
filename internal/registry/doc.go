@@ -22,13 +22,18 @@
 //     reads back through YAML as the same record, an empty, non-nil list or
 //     map reading back nil.
 //   - Enums (Kind, Status, Modality, DayType, Event, Direction, Bound,
-//     Combine, Level, Method) are closed: a struct no other package can
-//     build, whose zero value means absent. Their named values are exported
-//     vars, since Go has no constant structs; another package could reassign
-//     one, which no reader does by accident, and nothing here reads them, so
-//     a reassigned var can't change what parses. Each type's XValues
-//     function lists its words in the spec block's order, LevelValues in
-//     decision 2's (fetched, text-verified, second-reviewed).
+//     Combine, Level, Method) are closed, and Go enforces it: each is a
+//     struct of one unexported field of its own name, so another package
+//     can build only the zero value, which means absent, or copy one of the
+//     set's; reflect can't set the field, and no enum converts to another.
+//     Only package unsafe gets round that, and Validate still checks each
+//     enum against its set. Their named values are exported vars, since Go
+//     has no constant structs; another package could reassign one to
+//     another value of its type, which no reader does by accident, and
+//     nothing here reads them, so a reassigned var can't change what
+//     parses. Each type's XValues function lists its words in the spec
+//     block's order, LevelValues in decision 2's (fetched, text-verified,
+//     second-reviewed).
 //
 // What it owns: the shape of a record and an inventory file (keys, scalar
 // types, enum words, ID and anchor-ID syntax, required keys), the rules

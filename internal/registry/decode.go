@@ -433,7 +433,8 @@ func (d *decoder) form(path string, n *yaml.Node, check func(string) bool, msg s
 func enumOf[E enum](d *decoder, t table[E], path string, n *yaml.Node) E {
 	s, ok := d.scalar(path, n, t.msg())
 	if !ok {
-		return E{}
+		var zero E
+		return zero
 	}
 	e, ok := t.parse(s)
 	if !ok {

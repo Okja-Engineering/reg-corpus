@@ -6,108 +6,123 @@ import (
 	"strings"
 )
 
-// Each enum is a struct over its YAML word with one unexported field, so
-// outside this package the only value that can be built is the zero value,
-// which means "absent" and is never a valid word (F9). The named values are
-// package vars, since Go has no constant structs: another package could
-// reassign one, a deliberate act; this package never reads them for its own
-// checks, which use each enum's table below, so a reassigned var changes
-// nothing that parses or validates (hunt L1).
+// Each enum is a struct of one unexported field holding its YAML word, the
+// field named for its enum (F9; round 2, item 3). So Go keeps each enum to
+// its set outside this package: another package can write only the zero
+// literal, which means "absent" and is never a valid word; reflect can't
+// set the field; and since each enum's underlying type is its own, no enum
+// converts to another (Kind(StatusActive) doesn't compile), nor from a
+// struct another package declares. What another package holds is the zero
+// value or a copy of one this package made; only package unsafe gets
+// round that, and Validate still checks each enum against its set. The
+// named values are package vars, since Go has no constant structs: another
+// package could reassign one, to another value of its type, a deliberate
+// act; this package never reads them for its own checks, which use each
+// enum's table below, so a reassigned var changes nothing that parses or
+// validates (hunt L1).
 
-// enum is the shape every enum shares: one word, "" for the zero value.
-type enum interface{ ~struct{ w string } }
+// enum is what every enum has: equality, and its word as its String ("" for
+// the zero value).
+type enum interface {
+	comparable
+	String() string
+}
 
-// table is one enum's closed set: its YAML words in the spec's order
-// (Level's in decision 2's), declared once; parsing, validating, the
-// values functions and the "not one of" message all read it.
+// table is one enum's closed set: its values in the spec's order (Level's
+// in decision 2's), declared once; parsing, validating, the values
+// functions and the "not one of" message all read it.
 type table[E enum] struct {
-	name  string // the Go type, for the zero value's MarshalText error
-	words []string
+	name string // the Go type, for the zero value's MarshalText error
+	set  []E
 }
 
 func (t table[E]) parse(s string) (E, bool) {
-	if !slices.Contains(t.words, s) {
-		return E{}, false
+	for _, e := range t.set {
+		if e.String() == s {
+			return e, true
+		}
 	}
-	return E{s}, true
+	var zero E
+	return zero, false
 }
 
 // has reports whether e is a value of the set (not the zero value).
-func (t table[E]) has(e E) bool { return slices.Contains(t.words, word(e)) }
+func (t table[E]) has(e E) bool { return slices.Contains(t.set, e) }
 
-func (t table[E]) values() []E {
-	out := make([]E, len(t.words))
-	for i, w := range t.words {
-		out[i] = E{w}
-	}
-	return out
-}
+func (t table[E]) values() []E { return slices.Clone(t.set) }
 
 // msg is the problem for a word outside the set. It names the set, never
 // the word written (design 3.7).
-func (t table[E]) msg() string { return "not one of " + strings.Join(t.words, ", ") }
-
-func word[E enum](e E) string { return struct{ w string }(e).w }
+func (t table[E]) msg() string {
+	words := make([]string, len(t.set))
+	for i, e := range t.set {
+		words[i] = e.String()
+	}
+	return "not one of " + strings.Join(words, ", ")
+}
 
 func marshalWord[E enum](t table[E], e E) ([]byte, error) {
-	if word(e) == "" {
+	var zero E
+	if e == zero {
 		return nil, errors.New("registry: an absent " + t.name + " has no word")
 	}
-	return []byte(word(e)), nil
+	return []byte(e.String()), nil
 }
 
 // Kind is a record's kind (spec "Definitions": Record; "L1 record" kind).
-type Kind struct{ w string }
+type Kind struct{ kind string }
 
 // Status is a record's status (spec "L1 record"; "Superseded vs withdrawn").
-type Status struct{ w string }
+type Status struct{ status string }
 
 // Modality is an obligation's modality (spec "L1 record"; decision 1).
-type Modality struct{ w string }
+type Modality struct{ modality string }
 
 // DayType is how a deadline counts days (spec "L1 record"; "Qualitative
 // deadlines").
-type DayType struct{ w string }
+type DayType struct{ dayType string }
 
 // Event is a deadline's anchor_event, and a substitution's from and to: the
 // fixed list (spec "Anchor events": adding one takes a spec change; R2).
-type Event struct{ w string }
+type Event struct{ event string }
 
 // Direction is whether a deadline falls after or before its event (spec
 // "L1 record").
-type Direction struct{ w string }
+type Direction struct{ direction string }
 
 // Bound is whether a deadline is a ceiling or a floor (spec "L1 record";
 // decision 1).
-type Bound struct{ w string }
+type Bound struct{ bound string }
 
 // Combine is how a compound deadline combines its parts (spec "L1 record";
 // decision 1).
-type Combine struct{ w string }
+type Combine struct{ combine string }
 
 // Level is a record's verification level, ordered as decision 2 lists them:
 // fetched, text-verified, second-reviewed (ADR 0020).
-type Level struct{ w string }
+type Level struct{ level string }
 
 // Method is how a record was verified (spec "L1 record"; stage 03).
-type Method struct{ w string }
+type Method struct{ method string }
 
 var (
-	kinds      = table[Kind]{"Kind", []string{"obligation", "anchor_rule"}}
-	statuses   = table[Status]{"Status", []string{"active", "superseded", "withdrawn"}}
-	modalities = table[Modality]{"Modality", []string{"obligation", "prohibition", "permission"}}
-	dayTypes   = table[DayType]{"DayType", []string{"calendar", "excluding_weekends_holidays", "entity_business_day", "qualitative"}}
-	events     = table[Event]{"Event", []string{
-		"application_received", "application_complete", "application_facially_complete",
-		"acknowledgment_notice_provided", "determination_notice_provided", "offer_provided",
-		"appeal_made", "foreclosure_sale_date", "first_notice_or_filing",
-		"delinquency_start", "servicing_transfer_date",
+	kinds      = table[Kind]{"Kind", []Kind{{"obligation"}, {"anchor_rule"}}}
+	statuses   = table[Status]{"Status", []Status{{"active"}, {"superseded"}, {"withdrawn"}}}
+	modalities = table[Modality]{"Modality", []Modality{{"obligation"}, {"prohibition"}, {"permission"}}}
+	dayTypes   = table[DayType]{"DayType", []DayType{
+		{"calendar"}, {"excluding_weekends_holidays"}, {"entity_business_day"}, {"qualitative"},
 	}}
-	directions = table[Direction]{"Direction", []string{"after", "before"}}
-	bounds     = table[Bound]{"Bound", []string{"ceiling", "floor"}}
-	combines   = table[Combine]{"Combine", []string{"earliest_of", "by_condition"}}
-	levels     = table[Level]{"Level", []string{"fetched", "text-verified", "second-reviewed"}}
-	methods    = table[Method]{"Method", []string{"proposal_review", "blind_rederive"}}
+	events = table[Event]{"Event", []Event{
+		{"application_received"}, {"application_complete"}, {"application_facially_complete"},
+		{"acknowledgment_notice_provided"}, {"determination_notice_provided"}, {"offer_provided"},
+		{"appeal_made"}, {"foreclosure_sale_date"}, {"first_notice_or_filing"},
+		{"delinquency_start"}, {"servicing_transfer_date"},
+	}}
+	directions = table[Direction]{"Direction", []Direction{{"after"}, {"before"}}}
+	bounds     = table[Bound]{"Bound", []Bound{{"ceiling"}, {"floor"}}}
+	combines   = table[Combine]{"Combine", []Combine{{"earliest_of"}, {"by_condition"}}}
+	levels     = table[Level]{"Level", []Level{{"fetched"}, {"text-verified"}, {"second-reviewed"}}}
+	methods    = table[Method]{"Method", []Method{{"proposal_review"}, {"blind_rederive"}}}
 )
 
 // The values this package's own rules compare against: unexported, so no
@@ -202,34 +217,34 @@ func LevelValues() []Level { return levels.values() }
 func MethodValues() []Method { return methods.values() }
 
 // String returns the YAML word, or "" for the zero value (absent).
-func (e Kind) String() string { return e.w }
+func (e Kind) String() string { return e.kind }
 
 // String returns the YAML word, or "" for the zero value (absent).
-func (e Status) String() string { return e.w }
+func (e Status) String() string { return e.status }
 
 // String returns the YAML word, or "" for the zero value (absent).
-func (e Modality) String() string { return e.w }
+func (e Modality) String() string { return e.modality }
 
 // String returns the YAML word, or "" for the zero value (absent).
-func (e DayType) String() string { return e.w }
+func (e DayType) String() string { return e.dayType }
 
 // String returns the YAML word, or "" for the zero value (absent).
-func (e Event) String() string { return e.w }
+func (e Event) String() string { return e.event }
 
 // String returns the YAML word, or "" for the zero value (absent).
-func (e Direction) String() string { return e.w }
+func (e Direction) String() string { return e.direction }
 
 // String returns the YAML word, or "" for the zero value (absent).
-func (e Bound) String() string { return e.w }
+func (e Bound) String() string { return e.bound }
 
 // String returns the YAML word, or "" for the zero value (absent).
-func (e Combine) String() string { return e.w }
+func (e Combine) String() string { return e.combine }
 
 // String returns the YAML word, or "" for the zero value (absent).
-func (e Level) String() string { return e.w }
+func (e Level) String() string { return e.level }
 
 // String returns the YAML word, or "" for the zero value (absent).
-func (e Method) String() string { return e.w }
+func (e Method) String() string { return e.method }
 
 // MarshalText returns the YAML word; the zero value (absent) has none and
 // is an error. An optional enum field is tagged omitzero in JSON, so an
@@ -267,6 +282,6 @@ func (e Method) MarshalText() ([]byte, error) { return marshalWord(methods, e) }
 // text-verified, second-reviewed). The zero level is absent: it is at least
 // nothing, and nothing is at least it.
 func (l Level) AtLeast(m Level) bool {
-	i, j := slices.Index(levels.words, l.w), slices.Index(levels.words, m.w)
+	i, j := slices.Index(levels.set, l), slices.Index(levels.set, m)
 	return i >= 0 && j >= 0 && i >= j
 }

@@ -23,6 +23,12 @@ import (
 // verification. A missing verification or verification level, and a
 // missing action, effect or by_condition when, are refused here,
 // deliberately (ADR 0020).
+//
+// A rule that turns on an enum (superseded_by on the status,
+// release_conditions on the modality, what a term needs on its day type,
+// when on the combine, a substitution's two events on its from) is judged
+// only when that enum is there and a value of its set; else only the
+// enum's own problem is reported.
 func Validate(r *Record) error {
 	if r == nil {
 		return errors.New("registry: nil record")
@@ -69,7 +75,7 @@ func validate(r *Record) []Problem {
 	}
 	c.form("prompt_version", string(r.PromptVersion), promptForm.MatchString, msgPrompt, false)
 	required(c, statuses, "status", r.Status)
-	if len(r.SupersededBy) > 0 && r.Status != (Status{}) && r.Status != statusSuperseded {
+	if len(r.SupersededBy) > 0 && statuses.has(r.Status) && r.Status != statusSuperseded {
 		c.add("superseded_by", msgSuperseded)
 	}
 	c.ids("superseded_by", r.SupersededBy)
@@ -102,7 +108,8 @@ func validate(r *Record) []Problem {
 
 // required checks that e is a value of t's set; the zero value is absent.
 func required[E enum](c *checker, t table[E], path string, e E) {
-	if e == (E{}) {
+	var zero E
+	if e == zero {
 		c.add(path, msgRequired)
 	} else if !t.has(e) {
 		c.add(path, t.msg())
@@ -111,7 +118,8 @@ func required[E enum](c *checker, t table[E], path string, e E) {
 
 // optional checks that e, when present, is a value of t's set.
 func optional[E enum](c *checker, t table[E], path string, e E) {
-	if e != (E{}) && !t.has(e) {
+	var zero E
+	if e != zero && !t.has(e) {
 		c.add(path, t.msg())
 	}
 }
@@ -266,13 +274,13 @@ func (c *checker) obligation(o *Obligation) {
 	default: // another package's type embedding *Term or *Compound
 		c.add("deadline", msgNotDL)
 	}
-	if len(o.ReleaseConditions) > 0 && o.Modality != (Modality{}) && o.Modality != modalityProhibition {
+	if len(o.ReleaseConditions) > 0 && modalities.has(o.Modality) && o.Modality != modalityProhibition {
 		c.add("release_conditions", msgProhib)
 	}
 }
 
 // term checks a simple deadline. Its day type decides what else it needs,
-// so with none, only that is reported.
+// so with none, or one outside its set, only that is reported.
 func (c *checker) term(path string, t *Term) {
 	required(c, dayTypes, path+".day_type", t.DayType)
 	required(c, events, path+".anchor_event", t.AnchorEvent)
@@ -282,7 +290,7 @@ func (c *checker) term(path string, t *Term) {
 	optional(c, directions, path+".direction", t.Direction)
 	optional(c, bounds, path+".bound", t.Bound)
 	c.form(path+".day_type_cite", string(t.DayTypeCite), anchorIDForm.MatchString, msgAnchorID, false)
-	if t.DayType == (DayType{}) {
+	if !dayTypes.has(t.DayType) {
 		return
 	}
 	if t.DayTypeCite != "" && t.DayType != dayCalendar {
@@ -306,7 +314,8 @@ func (c *checker) term(path string, t *Term) {
 }
 
 // compound checks what a compound adds to its parts' terms: its combine,
-// two or more parts, and when exactly on a by_condition part.
+// two or more parts, and when exactly on a by_condition part, which is
+// judged only by a combine of the set.
 func (c *checker) compound(x *Compound) {
 	const path = "deadline"
 	required(c, combines, path+".combine", x.Combine)
@@ -319,7 +328,7 @@ func (c *checker) compound(x *Compound) {
 	for i, part := range x.Parts {
 		p := index(path+".parts", i)
 		switch {
-		case x.Combine == (Combine{}):
+		case !combines.has(x.Combine):
 		case x.Combine == combineByCondition && part.When == nil:
 			c.add(p+".when", msgRequired)
 		case x.Combine != combineByCondition && part.When != nil:
@@ -333,7 +342,7 @@ func (c *checker) anchorRule(a *AnchorRule) {
 	if s := a.Substitution; s != nil {
 		required(c, events, "substitution.from", s.From)
 		required(c, events, "substitution.to", s.To)
-		if s.From != (Event{}) && s.From == s.To {
+		if events.has(s.From) && s.From == s.To {
 			c.add("substitution.to", msgSameEvent)
 		}
 	}
