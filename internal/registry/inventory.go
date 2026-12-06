@@ -1,6 +1,8 @@
 package registry
 
 import (
+	"errors"
+
 	"go.yaml.in/yaml/v3"
 
 	"github.com/okja-engineering/reg-corpus/internal/meta"
@@ -37,8 +39,44 @@ func (inv *Inventory) Entry(a AnchorID) (InventoryEntry, bool) {
 	return InventoryEntry{}, false
 }
 
-// Validate is a stub until fix round 1's green commit.
-func (inv *Inventory) Validate() error { return nil }
+// Validate checks an inventory built in Go against the schema a file is
+// held to (spec "Inventory"; ADR 0020), so whatever a writer builds and
+// Validate accepts (inventory --init, plan step 14), ParseInventory
+// accepts: each anchor an anchor ID, given once; an na reason, when there,
+// a label (freeText); a sign-off with its by and on. It returns nil, a
+// *SchemaError, or for a nil inventory an error of its own. ParseInventory
+// calls it.
+func (inv *Inventory) Validate() error {
+	if inv == nil {
+		return errors.New("registry: nil inventory")
+	}
+	return schemaError(validateInventory(inv))
+}
+
+func validateInventory(inv *Inventory) []Problem {
+	c := &checker{}
+	seen := make(map[AnchorID]bool, len(inv.Entries))
+	for i, e := range inv.Entries {
+		p := index("", i)
+		switch {
+		case !anchorIDForm.MatchString(string(e.Anchor)):
+			c.add(p, msgAnchorID)
+		case seen[e.Anchor]:
+			c.add(p, msgTwice)
+		}
+		seen[e.Anchor] = true
+		c.label(p+".na", e.NA, false)
+		if s := e.Reviewed; s != nil {
+			c.label(p+".reviewed.by", s.By, true)
+			if s.On == "" {
+				c.add(p+".reviewed.on", msgRequired)
+			} else if !validDate(s.On) {
+				c.add(p+".reviewed.on", msgDate)
+			}
+		}
+	}
+	return c.ps
+}
 
 const msgNullEntry = "null; write {} for an empty entry"
 
@@ -46,8 +84,10 @@ const msgNullEntry = "null; write {} for an empty entry"
 // to entry, where an entry is a mapping holding only na and reviewed,
 // possibly {} (what `inventory --init` writes). {} as a whole file is an
 // empty inventory; a file with no document is refused, as a record's is.
-// Every problem is reported, sorted by line, column and path. An entry's
-// path is its index in the file ("[3].reviewed.by"), never its anchor.
+// As ParseRecord does, it decodes first and validates only what decodes
+// cleanly; each phase's problems are all reported, sorted by line, column
+// and path. An entry's path is its index in the file ("[3].reviewed.by"),
+// never its anchor.
 func ParseInventory(data []byte) (*Inventory, error) {
 	root, ps := document(data)
 	if ps != nil {
@@ -57,19 +97,24 @@ func ParseInventory(data []byte) (*Inventory, error) {
 	inv := &Inventory{}
 	if d.mapping("", root) {
 		d.pairs("", root, byIndex(""), func(path string, k, v *yaml.Node) {
-			a, ok := d.form(path, k, anchorIDForm.MatchString, msgAnchorID)
+			a, _ := d.form(path, k, anchorIDForm.MatchString, msgAnchorID)
 			if v.Kind == yaml.ScalarNode && v.ShortTag() == "!!null" && v.Style&yaml.TaggedStyle == 0 {
 				d.add(path, v, msgNullEntry)
 				return
 			}
 			e := d.entry(path, v)
 			e.Anchor = AnchorID(a)
-			if ok {
-				inv.Entries = append(inv.Entries, e)
-			}
+			inv.Entries = append(inv.Entries, e)
 		})
 	}
-	if err := schemaError(d.problems); err != nil {
+	if len(d.problems) > 0 {
+		return nil, schemaError(d.problems)
+	}
+	ps = validateInventory(inv)
+	for i := range ps {
+		ps[i].Line, ps[i].Column = d.place(ps[i].Path)
+	}
+	if err := schemaError(ps); err != nil {
 		return nil, err
 	}
 	return inv, nil
@@ -78,37 +123,15 @@ func ParseInventory(data []byte) (*Inventory, error) {
 func (d *decoder) entry(path string, n *yaml.Node) InventoryEntry {
 	var e InventoryEntry
 	d.object(path, n, []field{
-		{"na", func(p string, v *yaml.Node) { e.NA = d.nonBlank(p, v) }},
-		{"reviewed", func(p string, v *yaml.Node) { e.Reviewed = d.signoff(p, v) }},
+		{"na", func(p string, v *yaml.Node) { e.NA = d.label(p, v) }},
+		{"reviewed", func(p string, v *yaml.Node) {
+			s := &Signoff{}
+			d.object(p, v, []field{
+				{"by", func(p string, v *yaml.Node) { s.By = d.label(p, v) }},
+				{"on", func(p string, v *yaml.Node) { s.On = d.date(p, v) }},
+			}, nil)
+			e.Reviewed = s
+		}},
 	}, nil)
 	return e
-}
-
-// signoff decodes reviewed: by and on, both required.
-func (d *decoder) signoff(path string, n *yaml.Node) *Signoff {
-	s := &Signoff{}
-	has := map[string]bool{}
-	d.object(path, n, []field{
-		{"by", func(p string, v *yaml.Node) { s.By, has["by"] = d.nonBlank(p, v), true }},
-		{"on", func(p string, v *yaml.Node) { s.On, has["on"] = d.date(p, v), true }},
-	}, nil)
-	if pos, isMapping := d.mappings[path]; isMapping {
-		for _, k := range []string{"by", "on"} {
-			if !has[k] {
-				d.addAt(child(path, k), pos, msgRequired)
-			}
-		}
-	}
-	return s
-}
-
-// nonBlank is free text that, when present, is not blank; a blank one is
-// reported at its key.
-func (d *decoder) nonBlank(path string, n *yaml.Node) string {
-	before := len(d.problems)
-	s := d.text(path, n)
-	if len(d.problems) == before && isBlank(s) {
-		d.addAt(path, d.keys[path], msgBlank)
-	}
-	return s
 }

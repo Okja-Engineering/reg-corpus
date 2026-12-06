@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Validate checks a record against the schema's rules (spec "L1 record",
@@ -39,6 +41,7 @@ const (
 	msgWhenOnly   = "only in a by_condition part"
 	msgParts      = "two or more parts"
 	msgNilDL      = "a nil deadline (leave Deadline nil for none)"
+	msgUTF8       = "not valid UTF-8"
 )
 
 // checker collects a record's problems, each with its path and no
@@ -112,21 +115,47 @@ func (c *checker) form(path, s string, valid func(string) bool, msg string, need
 	}
 }
 
-// label checks a label (free text): "" is absent, refused when needed, and
-// a present one is not blank.
-func (c *checker) label(path, s string, needed bool) {
+// freeText is the one rule for free text (ADR 0020), what the decoder
+// holds a file's labels to and Validate holds a record or inventory built
+// in Go to: valid UTF-8; and a label or name (title, summary, duty_holder,
+// by, na), when there, has a visible character, a letter, mark, number,
+// punctuation or symbol, so white space, zero-width and format characters
+// and controls alone are blank. It returns the problem, or "". A quote
+// (text) need only be UTF-8: it is verbatim, and C6 quotes judges it.
+func freeText(s string, label bool) string {
 	switch {
-	case s == "":
+	case !utf8.ValidString(s):
+		return msgUTF8
+	case label && !strings.ContainsFunc(s, visible):
+		return msgBlank
+	}
+	return ""
+}
+
+func visible(r rune) bool {
+	return unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S)
+}
+
+// label checks a label or name: "" is absent in Go, refused when needed;
+// one that is there follows freeText.
+func (c *checker) label(path, s string, needed bool) {
+	if s == "" {
 		if needed {
 			c.add(path, msgRequired)
 		}
-	case isBlank(s):
-		c.add(path, msgBlank)
+		return
+	}
+	if msg := freeText(s, true); msg != "" {
+		c.add(path, msg)
 	}
 }
 
-// isBlank reports whether s holds nothing but white space.
-func isBlank(s string) bool { return strings.TrimSpace(s) == "" }
+// text checks a quote: "" is absent; one that is there is UTF-8.
+func (c *checker) text(path, s string) {
+	if msg := freeText(s, false); msg != "" {
+		c.add(path, msg)
+	}
+}
 
 // ids checks a list of record IDs: each an ID, given once, not the record's
 // own.
@@ -147,37 +176,40 @@ func (c *checker) ids(path string, ids []ID) {
 func (c *checker) verification(v Verification) {
 	const p = "verification"
 	required(c, levels, p+".level", v.Level)
-	if v.On != "" && !validDate(v.On) {
-		c.add(p+".on", msgDate)
-	}
-	optional(c, methods, p+".method", v.Method)
-	for _, a := range slices.Sorted(maps.Keys(v.SourceHashes)) {
-		if !validSHA256(v.SourceHashes[a]) {
-			c.add(p+".source_hashes", msgSHA256)
+	// Each other field records a person's review. At fetched (staging only,
+	// no review: decision 2; F6) one can't exist yet; at a registry level,
+	// one that is there has its form. A missing one there is C6
+	// registry-state's.
+	review := func(key string, there bool, check func(path string)) {
+		switch {
+		case !there:
+		case v.Level == levelFetched:
+			c.add(p+"."+key, msgFetched)
+		default:
+			check(p + "." + key)
 		}
-		if !anchorIDForm.MatchString(string(a)) {
-			c.add(p+".source_hashes", msgAnchorID)
-		}
 	}
-	if v.Level == levelFetched {
-		// fetched is staging only, no review: a field that records a
-		// person's review can't exist yet (decision 2; F6).
-		for _, f := range []struct {
-			key     string
-			present bool
-		}{
-			{"by", v.By != ""}, {"on", v.On != ""}, {"method", v.Method != (Method{})},
-			{"source_hashes", len(v.SourceHashes) > 0},
-		} {
-			if f.present {
-				c.add(p+"."+f.key, msgFetched)
+	review("by", v.By != "", func(path string) { c.label(path, v.By, false) })
+	review("on", v.On != "", func(path string) {
+		if !validDate(v.On) {
+			c.add(path, msgDate)
+		}
+	})
+	review("method", v.Method != (Method{}), func(path string) { optional(c, methods, path, v.Method) })
+	review("source_hashes", len(v.SourceHashes) > 0, func(path string) {
+		for _, a := range slices.Sorted(maps.Keys(v.SourceHashes)) {
+			if !validSHA256(v.SourceHashes[a]) {
+				c.add(path, msgSHA256)
+			}
+			if !anchorIDForm.MatchString(string(a)) {
+				c.add(path, msgAnchorID)
 			}
 		}
-	}
+	})
 }
 
-// cited checks a cited field's cite: each an anchor ID, given once. Either
-// part missing is C6 quotes', not the schema's.
+// cited checks a cited field's cite, each an anchor ID given once, and its
+// quote's form. Either part missing is C6 quotes', not the schema's.
 func (c *checker) cited(path string, x Cited) {
 	for i, a := range x.Cite {
 		p := index(path+".cite", i)
@@ -188,6 +220,7 @@ func (c *checker) cited(path string, x Cited) {
 			c.add(p, msgTwiceCite)
 		}
 	}
+	c.text(path+".text", x.Text)
 }
 
 func (c *checker) labeled(path string, l Labeled) {

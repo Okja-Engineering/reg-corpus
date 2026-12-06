@@ -357,16 +357,36 @@ func (d *decoder) scalar(path string, n *yaml.Node, msg string) (string, bool) {
 }
 
 // text is free text: a scalar YAML reads as a string, so true, 5 or a date
-// must be quoted. "" is kept; Validate decides where blank is refused.
+// must be quoted. It is a quote's form, where "" is absent; a label is
+// read by label.
 func (d *decoder) text(path string, n *yaml.Node) string {
+	s, _ := d.str(path, n)
+	return s
+}
+
+// label is a label or name (title, summary, duty_holder, by, na): free
+// text that, being there, must pass freeText's rule for a label, so ""
+// and blank are refused at its key. Only text and cite read "" as absent.
+func (d *decoder) label(path string, n *yaml.Node) string {
+	s, ok := d.str(path, n)
+	if ok {
+		if msg := freeText(s, true); msg != "" {
+			d.addAt(path, d.keys[path], msg)
+		}
+	}
+	return s
+}
+
+// str is a scalar YAML reads as a string.
+func (d *decoder) str(path string, n *yaml.Node) (string, bool) {
 	if !d.value(path, n) {
-		return ""
+		return "", false
 	}
 	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" {
 		d.add(path, n, msgNotString)
-		return ""
+		return "", false
 	}
-	return n.Value
+	return n.Value, true
 }
 
 // integer is rev or amount: a plain YAML integer from 1, without sign or
@@ -491,7 +511,7 @@ func (d *decoder) citedList(path string, n *yaml.Node) []Cited {
 
 func (d *decoder) labeled(path string, n *yaml.Node) Labeled {
 	var l Labeled
-	fields := append([]field{{"summary", func(p string, v *yaml.Node) { l.Summary = d.text(p, v) }}}, d.citedFields(&l.Cited)...)
+	fields := append([]field{{"summary", func(p string, v *yaml.Node) { l.Summary = d.label(p, v) }}}, d.citedFields(&l.Cited)...)
 	d.object(path, n, fields, nil)
 	return l
 }
@@ -533,7 +553,7 @@ func (d *decoder) record(n *yaml.Node) *Record {
 		{"kind", func(string, *yaml.Node) {}}, // read above
 		{"status", func(p string, v *yaml.Node) { r.Status = enumOf(d, statuses, p, v) }},
 		{"superseded_by", func(p string, v *yaml.Node) { r.SupersededBy = d.ids(p, v) }},
-		{"title", func(p string, v *yaml.Node) { r.Title = d.text(p, v) }},
+		{"title", func(p string, v *yaml.Node) { r.Title = d.label(p, v) }},
 		{"verification", func(p string, v *yaml.Node) { r.Verification = d.verification(p, v) }},
 	}
 	var other func(string) string
@@ -582,7 +602,7 @@ func lookup(n *yaml.Node, key string) *yaml.Node {
 func (d *decoder) obligationFields(o *Obligation) []field {
 	return []field{
 		{"modality", func(p string, v *yaml.Node) { o.Modality = enumOf(d, modalities, p, v) }},
-		{"duty_holder", func(p string, v *yaml.Node) { o.DutyHolder = d.text(p, v) }},
+		{"duty_holder", func(p string, v *yaml.Node) { o.DutyHolder = d.label(p, v) }},
 		{"action", func(p string, v *yaml.Node) { o.Action = d.labeled(p, v) }},
 		{"trigger", func(p string, v *yaml.Node) { o.Trigger = d.citedPtr(p, v) }},
 		{"deadline", func(p string, v *yaml.Node) { o.Deadline = d.deadline(p, v) }},
@@ -651,7 +671,7 @@ func (d *decoder) verification(path string, n *yaml.Node) Verification {
 	var v Verification
 	d.object(path, n, []field{
 		{"level", func(p string, n *yaml.Node) { v.Level = enumOf(d, levels, p, n) }},
-		{"by", func(p string, n *yaml.Node) { v.By = d.text(p, n) }},
+		{"by", func(p string, n *yaml.Node) { v.By = d.label(p, n) }},
 		{"on", func(p string, n *yaml.Node) { v.On = d.date(p, n) }},
 		{"method", func(p string, n *yaml.Node) { v.Method = enumOf(d, methods, p, n) }},
 		{"source_hashes", func(p string, n *yaml.Node) { v.SourceHashes = d.sourceHashes(p, n) }},
