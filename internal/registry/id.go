@@ -37,7 +37,6 @@ var (
 	anchorIDForm = regexp.MustCompile(`^[0-9]+-[0-9]+(-[A-Za-z0-9]+)+$`)
 	promptForm   = regexp.MustCompile(`^(manual|extract-v[1-9][0-9]*)$`)
 	revForm      = regexp.MustCompile(`^[1-9][0-9]*$`)
-	sha256Form   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 // The messages for a value of the wrong form. None repeats the value
@@ -110,9 +109,11 @@ func parseRev(s string) (int, bool) {
 	return n, err == nil
 }
 
-// validSHA256 reports whether s is 64 lowercase hex digits. A local check
-// until internal/meta exports its parser after PR #17 (F15).
-func validSHA256(s meta.SHA256) bool { return sha256Form.MatchString(string(s)) }
+// validSHA256 reports whether s has meta's sha256 form (meta.ParseSHA256).
+func validSHA256(s meta.SHA256) bool {
+	_, err := meta.ParseSHA256(string(s))
+	return err == nil
+}
 
 // validDate reports whether s is a real calendar date written YYYY-MM-DD.
 func validDate(s meta.Date) bool {
