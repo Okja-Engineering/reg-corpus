@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -30,9 +31,9 @@ func cited(c *corpusData) map[string]bool {
 type sectionCoverage struct {
 	name, file string
 	ops        []string // its operative anchors, then its comments'
-	refused    bool     // L0 refuses it or its comments
+	refused    string   // what refuses, so nothing is judged: "L0" (it or its comments) or "its inventory file"; "" if nothing
 	inv        *registry.Inventory
-	present    bool // its inventory file is a regular file (it may fail the schema)
+	missing    bool // nothing is at its inventory file's path
 }
 
 func sections(s *Snapshot, c *corpusData) []sectionCoverage {
@@ -40,35 +41,57 @@ func sections(s *Snapshot, c *corpusData) []sectionCoverage {
 	for _, name := range c.ix.Inventoried() {
 		sc := sectionCoverage{name: name, file: registry.InventoryPath(name)}
 		ops, err := c.ix.Operative(name)
-		sc.ops, sc.refused = ops, err != nil
-		if e, ok := s.registry[sc.file]; ok && e.kind == regular && e.err == nil {
-			sc.present = true
-			if f := c.inventories[sc.file]; f != nil {
-				sc.inv = f.inv
-			}
+		sc.ops = ops
+		sc.inv, sc.missing = inventoryAt(s, c, sc.file)
+		switch {
+		case err != nil:
+			sc.refused = "L0"
+		case sc.inv == nil && !sc.missing:
+			sc.refused = "its inventory file"
 		}
 		out = append(out, sc)
 	}
 	return out
 }
 
+// inventoryAt is what --complete reads at inventory path p: the inventory,
+// when p is a regular file that can be read and parses; else missing, when
+// nothing is at p and every directory on its way that is there is a real
+// one that could be listed (nothing hides a file there); else neither: an
+// entry is there that can't be used, which another line names (G12, G15,
+// G17, or the file's C6 schema lines).
+func inventoryAt(s *Snapshot, c *corpusData, p string) (inv *registry.Inventory, missing bool) {
+	for d := path.Dir(p); d != "."; d = path.Dir(d) {
+		if e, ok := s.registry[d]; ok && (e.kind != directory || e.err != nil) {
+			return nil, false
+		}
+	}
+	if _, ok := s.registry[p]; !ok {
+		return nil, true
+	}
+	if f := c.inventories[p]; f != nil {
+		return f.inv, false
+	}
+	return nil, false
+}
+
 // coverage is C6 coverage and C6 reviewed (ADR 0021, decision 13), at each
 // inventoried section's inventory file, by anchor ID: each operative
 // anchor of the section and its comments is cited by an active record or
 // na (K01); has an entry (K02) that is reviewed (K03). A missing file is
-// one K04 line, its anchors not cited each K01; a file the schema refuses
-// is judged as missing, its schema lines saying why, without K04. While
-// the section or its comments refuse, one K05 line each.
+// one K04 line, its anchors not cited each K01. While L0 refuses the
+// section or its comments, or its inventory file is there but can't be
+// used, nothing is judged: one K05 line under each rule.
 func coverage(s *Snapshot, c *corpusData) []Violation {
 	var cov, rev []Violation
 	in := cited(c)
 	for _, sc := range sections(s, c) {
-		if sc.refused {
+		if sc.refused != "" {
 			cov = append(cov, violation(kRefused, sc.file, "", ""))
 			rev = append(rev, violation(kRefusedRv, sc.file, "", ""))
 			continue
 		}
-		if !sc.present {
+		if sc.missing {
 			rev = append(rev, violation(kNoFile, sc.file, "", ""))
 		}
 		for _, id := range sc.ops {
@@ -112,8 +135,8 @@ func anchorsReport(s *Snapshot, c *corpusData) string {
 	var parts []string
 	total, nCited, nNA, neither, reviewed := 0, 0, 0, 0, 0
 	for _, sc := range sections(s, c) {
-		if sc.refused {
-			return "operative anchors: not computed (" + sc.name + " refuses: L0)"
+		if sc.refused != "" {
+			return "operative anchors: not computed (" + sc.name + " refuses: " + sc.refused + ")"
 		}
 		comments := 0
 		for _, id := range sc.ops {

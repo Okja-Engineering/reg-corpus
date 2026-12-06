@@ -91,8 +91,8 @@ var (
 	kNeither   = problem("K01", ruleCoverage, "neither cited by an active record nor na")
 	kNoEntry   = problem("K02", ruleReviewed, "no inventory entry")
 	kUnseen    = problem("K03", ruleReviewed, "not reviewed")
-	kNoFile    = problem("K04", ruleReviewed, "inventory file missing; a person runs regcorpus inventory --init")
-	kRefused   = problem("K05", ruleCoverage, "can't be checked while L0 refuses")
+	kNoFile    = problem("K04", ruleReviewed, "inventory file missing; a person runs regcorpus inventory --init, which plan step 14 builds")
+	kRefused   = problem("K05", ruleCoverage, "not judged while L0 or this inventory file refuses (another line says why)")
 	kRefusedRv = issue{kRefused.code, ruleReviewed, kRefused.text} // K05, printed under each rule
 
 	tNotBuilt = problem("T01", ruleTopics, "not checked: topics.yaml's schema and the topic rules arrive in plan step 20")

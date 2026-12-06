@@ -213,7 +213,11 @@ The architect's forks, each with its options, the ruled or recommended one first
     a slice: a comments slice with the role comes with its section), in
     `registry.InventoryPath` of it: an operative anchor that no cited field of an active
     registry record cites and no entry marks `na` fails `C6 coverage`; one with no entry, or an
-    entry without `reviewed`, fails `C6 reviewed`. The report gives the counts and the blind
+    entry without `reviewed`, fails `C6 reviewed`. An inventory file that is there but can't be
+    used (the schema refuses it, it isn't a regular file, it can't be read, or a directory on
+    its way isn't a real one) is not judged, as a refused section isn't: one K05 line under
+    each rule, no line per anchor, and the report's counts not computed; K04 ("missing") is
+    for nothing at its path. The report gives the counts and the blind
     re-derive disagreement rate: over the sample IDs whose first `blind_rederive` line says
     `agree` or `disagree`, those whose first one says `disagree`; sample IDs with no blind line
     yet, and those whose first blind line says `not_blind`, are counted apart; with no sample
@@ -360,8 +364,8 @@ text is filled in.
 | K01 | neither cited by an active record nor `na` | — | n/a |
 | K02 | no inventory entry | — | n/a |
 | K03 | not `reviewed` | — | n/a |
-| K04 | inventory file missing; a person runs `regcorpus inventory --init` | — | n/a |
-| K05 | can't be checked while L0 refuses | — | n/a |
+| K04 | inventory file missing; a person runs `regcorpus inventory --init`, which plan step 14 builds | — | n/a |
+| K05 | not judged while L0 or this inventory file refuses (another line says why) | — | n/a |
 | T01 | not checked: `topics.yaml`'s schema and the topic rules arrive in plan step 20 | — | n/a |
 | U01–U05 | reserved: `C6 extraction` (`units.yaml`), `--staging` only; plan step 16 fills them in (ADR 0023) | step 16 states it | step 16 states it |
 | M01–M05 | reserved: `C6 extraction` (the extraction manifest), `--staging` only; plan step 16 fills them in (ADR 0023) | step 16 states it | step 16 states it |
