@@ -140,10 +140,13 @@ func readFile(dir, p string) ([]byte, error) {
 }
 
 // readLists reads eligible.yaml: a mapping whose keys are the five types
-// in order, each a sequence of anchor IDs, and checks each list against k
+// in order, each a sequence of anchor IDs, and checks the lists against k
 // (ADR 0019, "Lists"): every ID operative, outside the fixed na scope and
 // listed once in its list; at least 6 a list; at least 3 of wrong date
-// anchor's C1-able. Every fault is named.
+// anchor's C1-able; and no two IDs related, in one list or two. That is
+// the condition under which no draw from them can skip or fail (the chief
+// of staff's Round 10, F-T5), so it is checked here, before any round.
+// Every fault is named.
 func readLists(k *corpus, dir string) ([][]string, error) {
 	b, err := readFile(dir, eligiblePath)
 	if err != nil {
@@ -169,6 +172,11 @@ func readLists(k *corpus, dir string) ([][]string, error) {
 		faults = append(faults, fmt.Sprintf("%s: ", eligiblePath)+fmt.Sprintf(format, a...))
 	}
 	lists := make([][]string, len(types))
+	type listed struct {
+		typ, id string
+		line    int
+	}
+	var all []listed
 	for i, typ := range types {
 		v := m.Content[2*i+1]
 		if v.Kind != yaml.SequenceNode {
@@ -183,6 +191,12 @@ func readLists(k *corpus, dir string) ([][]string, error) {
 				continue
 			}
 			id := n.Value
+			for _, o := range all {
+				if related(o.id, id) && !(o.typ == typ && o.id == id) {
+					fault("%s (%s, line %d) and %s (%s, line %d) are related: the paragraphs they cover (a comment's is the one it glosses) are the same, or one is under the other", o.id, o.typ, o.line, id, typ, n.Line)
+				}
+			}
+			all = append(all, listed{typ, id, n.Line})
 			switch {
 			case seen[id]:
 				fault("%s, line %d: %s listed twice", typ, n.Line, id)

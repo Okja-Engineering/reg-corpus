@@ -43,11 +43,23 @@ func (k *corpus) operative(id string) bool { _, ok := k.at[id]; return ok }
 // text is id's own text, verbatim.
 func (k *corpus) text(id string) string { return k.anchors[k.at[id]].Text }
 
-// related reports whether a and b are the same anchor, or one is under the
-// other: its ID starts with the other's and a "-" (ADR 0019, "Draw"). So a
-// paragraph's comments are under it, as are its children.
+// related reports whether a and b overlap: the paragraphs they cover are
+// the same, or one is under the other (the chief of staff's Round 15,
+// F41, the footprint rule; ADR 0019, "Lists" and "Draw"). A paragraph
+// covers itself; a comment, or a comment's sub-item, covers the paragraph
+// it glosses. So a paragraph is related to its children, to comments on
+// it, above it or under it, and comments on related paragraphs are
+// related to each other.
 func related(a, b string) bool {
-	return a == b || strings.HasPrefix(a, b+"-") || strings.HasPrefix(b, a+"-")
+	fa, fb := footprint(a), footprint(b)
+	return under(fa, fb) || under(fb, fa)
+}
+
+// footprint is the paragraph id covers: for a comment, the part of its ID
+// before "-interp-", the paragraph it glosses; else id itself.
+func footprint(id string) string {
+	p, _, _ := strings.Cut(id, "-"+interpSeg+"-")
+	return p
 }
 
 // under reports whether id is root or under it.
@@ -94,8 +106,11 @@ func fixedWhy(id string) string {
 	return ""
 }
 
+// interpSeg is the segment that starts a comment's part of an anchor ID.
+const interpSeg = "interp"
+
 // comment reports whether id is a 41() comment's or sub-item's.
-func comment(id string) bool { return slices.Contains(strings.Split(id, "-"), "interp") }
+func comment(id string) bool { return slices.Contains(strings.Split(id, "-"), interpSeg) }
 
 // cite is id's CFR cite (cfrcite.Format); every operative anchor has one.
 func cite(id string) string {
