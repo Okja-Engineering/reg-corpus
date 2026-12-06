@@ -10,8 +10,8 @@
     - the chief of staff's rulings (agent): on the architect's forks F1 to F17, 2026-12-05
       17:29 CST, taking the recommended option on F1 to F4, F6 to F15 and F17 and changing
       F5 and F16 after the design review; on the design review's findings; on the code
-      review's findings, round 1 (2026-12-05); and from the design of plan steps 14 and
-      15, on when `MarshalRecord` arrives;
+      review's findings, round 1 (2026-12-05), and round 2 (2026-12-05, 20:47 CST); and
+      from the design of plan steps 14 and 15, on when `MarshalRecord` arrives;
     - the architect's choices (agent), R1 to R5, made in the design's revision under the
       chief of staff's rulings on the design review;
     - the implementer's choices (agent), made in the build and in the code review's fixes.
@@ -116,6 +116,20 @@ Each fork and choice with its options, the recommended or taken one first.
 - **A5, encoding.** (A) UTF-8 with no byte order mark and no raw NEL, LS or PS; (B) any
   encoding the library reads.
 
+**The code review's findings, round 2 (the chief of staff ruled on each):**
+- **A person's name.** (A) one form for `verification.by`, `reviewed.by` and
+  `verify.log`'s `by`: letters, marks, ASCII digits, `.`, `'` and `-`, one space between
+  words, 1 to 80 characters; (B) the label rule, as built, which lets a comma or a
+  control through to a comma-separated log line.
+- **The spec-sync test's reach.** (A) every object the decoder reads, writing a block's
+  prose in flow form where needed; (B) narrow the claim to the six objects it read.
+- **The enums' closure.** (A) a distinct underlying type per enum, so Go refuses a
+  conversion; (B) keep the shared shape and claim only Validate's membership check.
+- **Blank-looking runes.** (A) default-ignorable runes are not visible, and U+2800 is
+  ruled one way or the other and tested; (B) the five categories alone, as built.
+- **A cite-set key.** (A) an exported key, equal for equal sets, with `SameAs` built on
+  it; (B) `SameAs` alone, leaving step 13 to re-derive set equality.
+
 ## Decision
 ### The chief of staff's rulings (agent)
 1. **(F1, F10; A4, A5)** Records and inventory files are parsed by `go.yaml.in/yaml/v3`
@@ -166,7 +180,9 @@ Each fork and choice with its options, the recommended or taken one first.
    record sha256. The rate is, per ID, the verdict of its first blind line: the IDs whose
    first blind line says `disagree` over the IDs with a blind line. Step 19 writes the
    line, step 13 reads it; the record has no verdict field. A line's `by` is a person's
-   name of item 9's form, so no field holds a comma.
+   name of item 9's form, so no field holds a comma. What happens to a rejected
+   proposal's staged file, and whether its ID can be proposed again, is defined by plan
+   step 19, whose design is in progress (round 2).
 8. **(F8)** A record ID matches `^RX-41-[A-Z][A-Z0-9]*(-[A-Z][A-Z0-9]*)*-[0-9]{2,}$`; a
    prompt version is `manual` or `extract-v` and a number from 1. An anchor ID is checked
    for form only (`^[0-9]+-[0-9]+(-[A-Za-z0-9]+)+$`); whether it names an anchor, case
@@ -199,7 +215,12 @@ Each fork and choice with its options, the recommended or taken one first.
     and `effect`, a cited field, a `substitution`, an inventory entry and its sign-off).
 11. **(F9, F11, F12, F15, F17; the design of plan steps 14 and 15)** For the next steps:
     enums are closed struct types whose zero value means absent (an absent optional one
-    is omitted from a record's JSON); `MarshalInventory` arrives with step 14 and
+    is omitted from a record's JSON). Since round 2 Go enforces the closure: each enum's
+    one unexported field is named for it, so each underlying type is its own, and no
+    enum converts to another or from another package's struct; another package can
+    build only the zero value or copy one of the set's, and reflect can't set the field.
+    Only package unsafe gets round that, and Validate still checks each enum against its
+    set. `MarshalInventory` arrives with step 14 and
     `MarshalRecord` with its first caller (step 15's `show`); the `verify.log` line type
     arrives with step 13, in `internal/registry`; registry reads the sha256 form through
     `meta.ParseSHA256`, exported here now that PR #17 has merged (F15 had planned it as a
@@ -212,6 +233,14 @@ Each fork and choice with its options, the recommended or taken one first.
     cited fields are the same (B4); `Inventory.Validate` holds an inventory built in Go
     to the schema a file is held to (B5); fixtures use day counts 1024.41 never sets
     (B6).
+13. **(The code review's rulings, round 2)** A person's name has one form (item 9); the
+    spec-sync test reads every object the decoder reads (item 10); Go enforces the
+    enums' closure (item 11); default-ignorable runes and U+2800 are blank (item 9);
+    `Cited.CiteKey` is the cite-set key (R5); a rejected proposal's staged file and ID
+    are step 19's (item 7). The tests hold what the docs claim: the linear-time test
+    compares two sizes, never a clock limit; a test with more than twelve tied problems
+    pins the stable sort; a problem at line 1, column 1 prints both; and no fixture
+    amount is a day count the stored rule text states.
 
 ### The architect's choices (agent)
 - **R2, the reporting rules.** Decode collects every problem it finds; only a record that
@@ -247,11 +276,25 @@ Each fork and choice with its options, the recommended or taken one first.
   "not a string key".
 - **Required objects are pointers** (`Record.Verification`, `Obligation.Action`,
   `AnchorRule.Effect`), so a missing one differs from `{}`.
-- **The names** `Record.Terms`, `Cited.SameAs` and `Inventory.Validate`; the one
+- **The names** `Record.Terms`, `Cited.SameAs`, `Cited.CiteKey` and `Inventory.Validate`; the one
   free-text rule (`freeText`) shared by the decoder and Validate; and each object's keys
   read from the fields the decoder reads it by, so no key list is kept twice.
 - **`go.mod`** gained `go.yaml.in/yaml/v3` in the green commit, not the red one: the stub
   imported nothing, so `go mod tidy` would have dropped it there.
+- **A rule that turns on an enum is judged only by an enum of its set:** with the status
+  or modality absent or outside its set, a non-empty `superseded_by` or
+  `release_conditions` isn't reported, and likewise what a term needs with its day
+  type, `when` with the combine, and a substitution's `to` with its `from`, so only the
+  enum's own problem is.
+- **Round 2's choices:** U+2800 counts as blank (the ruling left it open); a name that
+  is blank is "blank", and one that isn't but breaks the form is "not a name"; the
+  typographic apostrophe (U+2019) isn't among the name's characters, as ruled; a
+  `CiteKey` quotes each anchor as Go quotes a string, so it is exact for any strings,
+  and holds each anchor once, so a repeat is the same set; the enums' non-member rows
+  are a test inside the package, since reflect can't set an unexported field; and the
+  linear-time test compares n with 4n, under eight times, where the ruling's example
+  was 2n under three, since the measured ratios (2.8 to 4.9 linear, 13.5 to 17.6
+  pairwise) leave more room at 4n.
 
 ## Spec changes
 Every edit below keeps the lines the spec-sync test reads in the form it parses: the
@@ -270,7 +313,8 @@ Every edit below keeps the lines the spec-sync test reads in the form it parses:
   method` to `registry/verify.log` `` → the same, then ``; a blind re-derivation's line
   adds a seventh field, its verdict, `agree` or `disagree`, and is appended whether the
   proposal is accepted or rejected, a rejected one's line naming the staged ID and rev
-  with an empty record sha256 (decision 20)``.
+  with an empty record sha256; `by` is a person's name of the form decision 20 gives,
+  which holds no comma (decision 20)``.
 - `docs/03-spec.md` "L1 record" block:
   - ``prompt_version: extract-v1         # or `manual` `` → ``prompt_version: extract-v1         # or `manual`; extract-v<N> (decision 20)``
   - `trigger: { cite: <anchor>, text: "<verbatim>" }` → the same, then `   # optional (decision 20)`
@@ -317,8 +361,13 @@ Every edit below keeps the lines the spec-sync test reads in the form it parses:
 - `stages/03-verify/CONTRACT.md` "Outputs": after the `verify.log` line's fields, "A blind
   re-derivation's line adds a seventh field, the person's verdict, `agree` or
   `disagree`, and is appended whether the proposal is accepted or rejected; a rejected
-  proposal's line names its staged ID and rev, with an empty record sha256 (ADR 0020)."
-  And the rate's paragraph, from "The blind records are those logged with `method:
+  proposal's line names its staged ID and rev, with an empty record sha256 (ADR 0020).
+  `by` is the person's name, 1 to 80 characters of letters, marks, ASCII digits, `.`,
+  `'` and `-`, with one space between words and none at either end, so no field of the
+  line holds a comma; `verification.by` and `reviewed.by` follow the same rule (ADR
+  0020)." Then a new bullet: "What happens to a rejected proposal's staged file, and
+  whether its ID can be proposed again, is defined by plan step 19, whose design is in
+  progress (ADR 0020)." And the rate's paragraph, from "The blind records are those logged with `method:
   blind_rederive`; ... How `verify` records a disagreement is built in plan step 19;
   `check --complete` reports the rate." → "During `verify`, the person compares each
   blind re-derivation with the proposal, and `verify` (plan step 19) logs the verdict on

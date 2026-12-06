@@ -36,6 +36,9 @@ for a record into `registry/`. A person also signs off the inventory, by hand (R
   space between words and none at either end, so no field of the line
   holds a comma; `verification.by` and `reviewed.by` follow the same rule
   (ADR 0020).
+- What happens to a rejected proposal's staged file, and whether its ID can
+  be proposed again, is defined by plan step 19, whose design is in progress
+  (ADR 0020).
 - `reviewed: {by, on}` on every inventory entry, a person's sign-off that every
   duty in that anchor has a record or an `na` with a reason (R3).
 - The blind re-derive disagreement rate (R2/R3 acceptance). During `verify`,
