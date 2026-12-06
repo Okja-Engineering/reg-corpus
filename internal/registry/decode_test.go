@@ -441,7 +441,12 @@ func failRows() []failRow {
 		failRow{"validate problems on one line sorted by column, not path",
 			deadline(with(calTerm, "day_type: calendar", "day_type: qualitative", "cite: 9999-99-a-1, text", "cite: [9999-99-a-1, 9999-99-a-1], text")),
 			[]want{{"deadline.day_type_cite", "|day_type_cite", mCalendar}, {"deadline.cite[1]", "9999-99-a-1, |9999-99-a-1]", mTwiceCite}}, ""},
-		failRow{"a second document that isn't YAML", oblBase + "---\n\tbogus_key: [\n", []want{{"", "@11:0", mNotYAML}}, "bogus_key"},
+		// The library reads the first document cleanly and fails on the
+		// second: not valid YAML, not "a second document".
+		failRow{"a second document that isn't YAML", oblBase + "---\nbogus_key: [\n", []want{{"", "@11:0", mNotYAML}}, "bogus_key"},
+		failRow{"a tagged null root", "!!null\n", []want{{"", "@1:1", mNotMapping}}, ""},
+		failRow{"kind under a merge tag is no kind", with(oblBase, "kind: obligation", "!!merge kind: obligation"),
+			[]want{{"kind", "|id: RX", mRequired}, {"kind", "|!!merge", mMerge}}, ""},
 		failRow{`a root of ""`, "\"\"\n", []want{{"", "@1:1", mNotMapping}}, ""},
 		failRow{"a decode problem hides a would-be validate problem", with(without(oblBase, "title: Test record"), "rev: 1", "rev: 0"),
 			[]want{{"rev", "rev: |0", mInt}}, ""},

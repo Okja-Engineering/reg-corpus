@@ -153,6 +153,10 @@ func roundTrip(t *testing.T, name string, r, want *registry.Record) {
 	if strings.Contains(string(b), "null") {
 		t.Errorf("%s: null in %s", name, b)
 	}
+	// No field a record can hold is "" but an absent one, which is omitted.
+	if strings.Contains(string(b), `""`) {
+		t.Errorf(`%s: "" in %s`, name, b)
+	}
 	back, err := registry.ParseRecord(b)
 	if err != nil {
 		t.Errorf("%s: ParseRecord(json): %v\n%s", name, err, b)

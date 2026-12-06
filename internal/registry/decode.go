@@ -704,7 +704,6 @@ func (d *decoder) sourceHashes(path string, n *yaml.Node) map[AnchorID]meta.SHA2
 	}
 	var out map[AnchorID]meta.SHA256
 	d.pairs(path, n, byIndex(path), func(epath string, k, v *yaml.Node) {
-		d.keys[epath] = at(k)
 		a, ok := d.form(epath, k, anchorIDForm.MatchString, msgAnchorID)
 		h, ok2 := d.form(epath, v, func(s string) bool { return validSHA256(meta.SHA256(s)) }, msgSHA256)
 		if ok && ok2 {
