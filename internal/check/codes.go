@@ -68,7 +68,7 @@ var (
 	gUnlogged = problem("G06", ruleState, "no matching verify.log line")
 	gNoLog    = problem("G07", ruleState, "no matching verify.log line (registry/verify.log is missing)")
 	gMismatch = problem("G08", ruleState, "sha256 mismatch: file is <sha256>; verify.log has <sha256s> for <ID>")
-	gRecords  = problem("G09", ruleState, "registry/records/ holds only RX-*.yaml record files")
+	gRecords  = problem("G09", ruleState, "registry/records/ holds only record files, each a regular file named for its record ID and .yaml (e.g. RX-41-A-01.yaml)")
 	gLayout   = problem("G10", ruleState, "not in the registry layout: records/RX-*.yaml, verify.log, topics.yaml, inventory/*.yaml (names are case-sensitive)")
 	gASCII    = problem("G11", ruleState, "top-level name is not ASCII; a checkout could fold it into registry/, staging/ or sources/")
 	gKind     = problem("G12", ruleState, "is a <kind>; registry/ holds only regular files")
@@ -76,6 +76,7 @@ var (
 	gStaging  = problem("G14", ruleState, "staging is not a real directory; it is read only as one")
 	gRead     = problem("G15", ruleState, "cannot read (the error follows)")
 	gDecided  = problem("G16", ruleState, "a staged record whose ID and rev a verify.log line already names (decided; a re-proposal is refused in phase 1)")
+	gWant     = problem("G17", ruleState, "is a <kind>; the registry layout needs a <want> here")
 
 	xNoRecord   = problem("X01", ruleReferences, "applies_to names no record")
 	xAnchorRule = problem("X02", ruleReferences, "applies_to names an anchor rule")

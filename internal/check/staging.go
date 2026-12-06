@@ -6,16 +6,13 @@ import (
 
 // realDirs is, under --staging, the real-directory rule on registry/ and
 // registry/records/ (ADR 0021, decision 2), whose records the references
-// rule reads: each, when there, is a directory, never followed (G12).
+// rule reads: each, when there, is a directory, never followed, with the
+// code --corpus gives the same entry (kindLines: G15, G12 or G17).
 func realDirs(s *Snapshot, _ *corpusData) []Violation {
 	var out []Violation
 	for _, p := range []string{registryDir, recordsDir} {
-		switch e, ok := s.registry[p]; {
-		case !ok:
-		case e.err != nil:
-			out = append(out, violation(gRead, p, "", e.err.Error()))
-		case e.kind != directory:
-			out = append(out, violation(filled(gKind, "<kind>", e.kind.String()), p, "", ""))
+		if e, ok := s.registry[p]; ok {
+			out = append(out, kindLines(p, e, directory)...)
 		}
 	}
 	return out

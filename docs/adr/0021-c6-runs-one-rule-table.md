@@ -340,7 +340,7 @@ text is filled in.
 | G06 | no matching verify.log line | — | n/a |
 | G07 | no matching verify.log line (registry/verify.log is missing) | — | n/a |
 | G08 | sha256 mismatch: file is `<sha256>`; verify.log has `<sha256s>` for `<ID>` | — | n/a |
-| G09 | registry/records/ holds only RX-*.yaml record files | — | n/a |
+| G09 | registry/records/ holds only record files, each a regular file named for its record ID and .yaml (e.g. RX-41-A-01.yaml) | — | n/a |
 | G10 | not in the registry layout: records/RX-*.yaml, verify.log, topics.yaml, inventory/*.yaml (names are case-sensitive) | — | n/a |
 | G11 | top-level name is not ASCII; a checkout could fold it into registry/, staging/ or sources/ | — | n/a |
 | G12 | is a `<kind>`; registry/ holds only regular files | — | n/a |
@@ -348,6 +348,7 @@ text is filled in.
 | G14 | `staging` is not a real directory; it is read only as one | — | G14 |
 | G15 | cannot read (the error follows) | — | G15 |
 | G16 | a staged record whose ID and rev a `verify.log` line already names (decided; a re-proposal is refused in phase 1) | — | G16 |
+| G17 | is a `<kind>`; the registry layout needs a `<want>` here | — | n/a |
 | X01 | `applies_to` names no record | target kind: none | W03 |
 | X02 | `applies_to` names an anchor rule | target kind: anchor_rule | W03 |
 | X03 | `superseded_by` names no record | — | X03 |
@@ -375,7 +376,10 @@ text is filled in.
 | W04 | `C6 registry-state` | the level, or a verification field, doesn't fit a staged record | G04, E09, S39 | `verification` |
 
 G06, G08, G10 and G12 keep the bytes they had before this ADR (the gate tests expect them; G08
-and G12 fill their placeholders). A `verify.log` problem prints as `line N: ` and its `P` text.
+and G12 fill their placeholders). G12 is for a kind `registry/` never holds (a symlink, a
+gitlink, a special file), G17 for a directory where the layout needs a regular file or the
+reverse; each is the one code for its condition in every mode, the real-directory rule
+included. A `verify.log` problem prints as `line N: ` and its `P` text.
 Lines that print an anchor ID (K01 to K03) or a source's refusal (H04) name no record value. Two
 tests hold the staged column: every fine code maps to itself with "—" or to a W code whose
 members' conditions name at least two different enum values; and records that differ in one

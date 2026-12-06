@@ -8,46 +8,65 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/registry"
 )
 
-// inLayout reports whether p, of kind k, is a place the registry holds other
-// than a record (spec "L1 and indexes"), spelled exactly: the directories
-// registry/, records/ and inventory/; verify.log, topics.yaml and
-// inventory/*.yaml.
-func inLayout(p string, k kind) bool {
-	switch p {
-	case registryDir, recordsDir, inventoryDir:
-		return k == directory
-	case verifyLog, topicsFile:
-		return k == regular
+// layoutKind is the kind of entry the registry layout (spec "L1 and
+// indexes") holds at p, spelled exactly, and whether it holds one there
+// other than a record: a directory at registry/, records/ and inventory/;
+// a regular file at verify.log, topics.yaml and inventory/*.yaml.
+func layoutKind(p string) (kind, bool) {
+	switch {
+	case p == registryDir, p == recordsDir, p == inventoryDir:
+		return directory, true
+	case p == verifyLog, p == topicsFile, path.Dir(p) == inventoryDir && strings.HasSuffix(p, ".yaml"):
+		return regular, true
 	}
-	return k == regular && path.Dir(p) == inventoryDir && strings.HasSuffix(p, ".yaml")
+	return 0, false
+}
+
+// kindLines is what every mode says of registry entry p, e, where the
+// layout holds a want: G15 when it can't be read; G12 when it is a kind
+// registry/ never holds (a symlink, a gitlink, a special file); G17 when it
+// is the other of a directory and a regular file. One condition, one code,
+// in every mode (registryState, realDirs).
+func kindLines(p string, e entry, want kind) []Violation {
+	switch {
+	case e.err != nil:
+		return []Violation{violation(gRead, p, "", e.err.Error())}
+	case e.kind != regular && e.kind != directory:
+		return []Violation{violation(filled(gKind, "<kind>", e.kind.String()), p, "", "")}
+	case e.kind != want:
+		return []Violation{violation(filled(gWant, "<kind>", e.kind.String(), "<want>", want.String()), p, "", "")}
+	}
+	return nil
 }
 
 // registryState is C6 registry-state on registry/ (R2: it holds only
 // verified records): every entry at or under a registry (registry/ in any
-// ASCII case) is a readable (G15) regular file or directory (G12); every
-// entry in registry/records/ is a record file (registry.RecordFileID; G09)
-// with a matching verify.log line (G05 to G08); every other entry is in
-// the layout (G10), a fold variant of registry/ itself being the top-level
-// rule's. A record that parses is at text-verified or above (G01), with
-// every review field (G02), and a prompt_version (G03). Every problem
-// registry.ParseLog finds in verify.log is a line of its own.
+// ASCII case) is readable (G15) and a regular file or directory (G12);
+// every entry in registry/records/ is a record file (registry.RecordFileID;
+// G09) with a matching verify.log line (G05 to G08); every other entry is
+// in the layout (G10) and of the kind it holds there (G17), a fold variant
+// of registry/ itself being the top-level rule's. A record that parses is
+// at text-verified or above (G01), with every review field (G02), and a
+// prompt_version (G03). Every problem registry.ParseLog finds in
+// verify.log is a line of its own.
 func registryState(s *Snapshot, c *corpusData) []Violation {
 	var out []Violation
 	for _, p := range sortedKeys(s.registry) {
 		e := s.registry[p]
+		want, known := layoutKind(p)
 		switch {
-		case e.err != nil:
-			out = append(out, violation(gRead, p, "", e.err.Error()))
-		case e.kind != regular && e.kind != directory:
-			out = append(out, violation(filled(gKind, "<kind>", e.kind.String()), p, "", ""))
+		case e.err != nil || e.kind != regular && e.kind != directory:
+			out = append(out, kindLines(p, e, e.kind)...)
 		case !strings.Contains(p, "/") && p != registryDir:
 			// a fold variant of registry/: G13 (topLevel)
 		case path.Dir(p) == recordsDir:
 			if _, ok := registry.RecordFileID(path.Base(p)); e.kind != regular || !ok {
 				out = append(out, violation(gRecords, p, "", ""))
 			}
-		case !inLayout(p, e.kind):
+		case !known:
 			out = append(out, violation(gLayout, p, "", ""))
+		default:
+			out = append(out, kindLines(p, e, want)...)
 		}
 	}
 	for _, rec := range c.records {
