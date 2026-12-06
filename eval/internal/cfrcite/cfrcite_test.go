@@ -195,6 +195,44 @@ func TestFormatRefuses(t *testing.T) {
 	}
 }
 
+// TestSubItemsAreRomanNumeralsIToXXXIX (the chief of staff's Round 13, F4):
+// a sub-item's numeral is a valid lowercase roman numeral from i to xxxix,
+// written out here from the numbers; every other string of i, v, x and l up
+// to seven letters ("iiii", "vx", "lxl", "xl" among them) is refused by
+// Format and Parse alike.
+func TestSubItemsAreRomanNumeralsIToXXXIX(t *testing.T) {
+	valid := map[string]bool{}
+	for n := 1; n <= 39; n++ {
+		s := strings.Repeat("x", n/10)
+		s += []string{"", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"}[n%10]
+		valid[s] = true
+	}
+	if len(valid) != 39 || !valid["xxxix"] || !valid["xiv"] || valid["xl"] {
+		t.Fatalf("the numerals worked out here: %v", valid)
+	}
+	strs := []string{""}
+	for size := 1; size <= 7; size++ {
+		var next []string
+		for _, s := range strs {
+			for _, c := range "ivxl" {
+				next = append(next, s+string(c))
+			}
+		}
+		strs = next
+		for _, s := range strs {
+			id, cite := "1024-41-b-interp-1-"+s, "comment 41(b)-1."+s
+			got, ferr := cfrcite.Format(id)
+			back, perr := cfrcite.Parse(cite)
+			switch {
+			case valid[s] && (got != cite || ferr != nil || back != id || perr != nil):
+				t.Errorf("%q: Format %q, %v; Parse %q, %v; want %q both ways", s, got, ferr, back, perr, cite)
+			case !valid[s] && (ferr == nil || perr == nil):
+				t.Errorf("%q: Format %q, %v; Parse %q, %v; want both to refuse", s, got, ferr, back, perr)
+			}
+		}
+	}
+}
+
 // TestMarkers: every [cfr:<cite>] marker on a line, in order, each with its
 // cite, the anchor ID it parses to and its byte span; a marker whose cite
 // Parse refuses, or one never closed, is an error.

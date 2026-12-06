@@ -7,6 +7,8 @@
 package lookup_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -113,13 +115,39 @@ func TestOperativeRefusesWhatIsNoInventoriedSection(t *testing.T) {
 	}
 }
 
+// sameRefusal: Operative refuses as Anchor does, word for word and of its
+// kind (an *l0.Conflict, ErrNotRoot, or an error as is for a file that
+// can't be read), returning no anchors.
+func sameRefusal(t *testing.T, got []lookup.Anchor, oerr, aerr error) {
+	t.Helper()
+	if aerr == nil || got != nil || oerr == nil || oerr.Error() != aerr.Error() {
+		t.Fatalf("Operative: %v, %v; Anchor's error %v", ids(got), oerr, aerr)
+	}
+	var ac, oc *l0.Conflict
+	if errors.As(aerr, &ac) != errors.As(oerr, &oc) || errors.Is(aerr, lookup.ErrNotRoot) != errors.Is(oerr, lookup.ErrNotRoot) {
+		t.Errorf("Operative's error %v is not of Anchor's kind, %v", oerr, aerr)
+	}
+}
+
+// withSupp adds supplement-i/41's committed files to root, if root is a
+// corpus root (a root that is no corpus root stays one).
+func withSupp(t *testing.T, root string) {
+	t.Helper()
+	if fi, err := os.Stat(filepath.Join(root, filepath.FromSlash(sourcesDir))); err != nil || !fi.IsDir() {
+		return
+	}
+	for _, p := range []string{srcSupp.RawPath(committedSupp(t).SourceVersionDate), metaSupp, treeSupp, textSupp} {
+		put(t, root, p, committed(t, p))
+	}
+}
+
 // TestOperativeRefusesWhatAnchorRefuses (design §2.1's parity test): for
 // every row of TestTextRefuses that has a corpus root, each a stored-file
 // fault of 1024.41 or a root that is no corpus root, forgeries() among
 // them, Operative("1024.41") refuses with Anchor's error, word for word,
-// and of its kind. And with Supplement I's comments, every fault of
-// supplement-i/41 that a paragraph refuses on, and a stale 1024.41 that a
-// comment refuses on, Operative refuses too, an *l0.Conflict.
+// and of its kind: on the table without Supplement I's comments, and on
+// the table with them, which the eval's seed tool reads (the chief of
+// staff's Round 13, F5), supplement-i/41's files stored beside.
 func TestOperativeRefusesWhatAnchorRefuses(t *testing.T) {
 	n := 0
 	for _, tc := range refusals(t) {
@@ -131,41 +159,126 @@ func TestOperativeRefusesWhatAnchorRefuses(t *testing.T) {
 			c := corpus(tc.root(t))
 			_, aerr := c.Anchor(tc.args[len(tc.args)-1])
 			got, oerr := c.Operative("1024.41")
-			if aerr == nil || got != nil || oerr == nil || oerr.Error() != aerr.Error() {
-				t.Fatalf("Operative: %v, %v; Anchor's error %v", ids(got), oerr, aerr)
-			}
-			var ac, oc *l0.Conflict
-			if errors.As(aerr, &ac) != errors.As(oerr, &oc) || errors.Is(aerr, lookup.ErrNotRoot) != errors.Is(oerr, lookup.ErrNotRoot) {
-				t.Errorf("Operative's error %v is not of Anchor's kind, %v", oerr, aerr)
-			}
+			sameRefusal(t, got, oerr, aerr)
+		})
+		t.Run("with comments: "+tc.name, func(t *testing.T) {
+			root := tc.root(t)
+			withSupp(t, root)
+			c := withComments(root)
+			_, aerr := c.Anchor(tc.args[len(tc.args)-1])
+			got, oerr := c.Operative("1024.41")
+			sameRefusal(t, got, oerr, aerr)
 		})
 	}
 	if n < 30 {
 		t.Fatalf("%d stored-file faults; want every one TestTextRefuses runs", n)
 	}
+}
 
+// TestOperativeRefusesWhatAParagraphRefusesOnItsComments (Round 13, F5):
+// each stored-file fault of supplement-i/41, as TestTextRefuses breaks
+// 1024.41's, makes Anchor refuse a paragraph of 1024.41, which reads its
+// comments; Operative("1024.41"), with the comments, refuses with that
+// error, word for word and of its kind.
+func TestOperativeRefusesWhatAParagraphRefusesOnItsComments(t *testing.T) {
+	rawSupp := func(t *testing.T) string { return srcSupp.RawPath(committedSupp(t).SourceVersionDate) }
+	setMeta := func(edit func(m *meta.Meta)) func(t *testing.T, root string) {
+		return func(t *testing.T, root string) {
+			m := committedSupp(t)
+			edit(&m)
+			b, err := meta.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			put(t, root, metaSupp, b)
+		}
+	}
+	editRaw := func(fixSum bool) func(t *testing.T, root string) {
+		return func(t *testing.T, root string) {
+			b := committed(t, rawSupp(t))
+			if !bytes.Contains(b, []byte("Foreclosure sale not scheduled")) {
+				t.Fatal("supplement-i/41's raw XML holds no \"Foreclosure sale not scheduled\"")
+			}
+			b = bytes.Replace(b, []byte("Foreclosure sale not scheduled"), []byte("Foreclosure sale not yet scheduled"), 1)
+			put(t, root, rawSupp(t), b)
+			if fixSum {
+				setMeta(func(m *meta.Meta) { m.SHA256Raw = meta.SHA256(l0.SHA256Hex(b)) })(t, root)
+			}
+		}
+	}
 	for _, tc := range []struct {
 		name string
 		edit func(t *testing.T, root string)
 	}{
-		{"no supplement-i/41", func(t *testing.T, root string) { remove(t, root, metaSupp) }},
-		{"a stale tree.json of supplement-i/41", func(t *testing.T, root string) { put(t, root, treeSupp, []byte("{}\n")) }},
-		{"a stale text.md of supplement-i/41", func(t *testing.T, root string) { put(t, root, textSupp, []byte("x\n")) }},
-		{"a stale tree.json of 1024.41", func(t *testing.T, root string) { put(t, root, treePath, []byte("{}\n")) }},
-	} {
-		t.Run("comments: "+tc.name, func(t *testing.T) {
-			root := storedBoth(t)
-			tc.edit(t, root)
-			for _, id := range []string{"1024-41-b-2-i", "1024-41-b-2-i-interp-1"} {
-				if _, err := withComments(root).Anchor(id); err == nil {
-					t.Fatalf("Anchor(%s) resolves; the fault is no fault", id)
+		{"no meta.yaml", func(t *testing.T, root string) { remove(t, root, metaSupp) }},
+		{"a meta.yaml naming another source", setMeta(func(m *meta.Meta) { m.CFR = "12 CFR 1024.31" })},
+		{"a citation the raw XML's <CITA> doesn't cite", setMeta(func(m *meta.Meta) { m.VersionFRCitations = []meta.Citation{"1 FR 1"} })},
+		{"no sha256_text", setMeta(func(m *meta.Meta) { m.SHA256Text = "" })},
+		{"a sha256_text parse doesn't derive", setMeta(func(m *meta.Meta) { m.SHA256Text = meta.SHA256(strings.Repeat("0", 64)) })},
+		{"no raw XML", func(t *testing.T, root string) { remove(t, root, rawSupp(t)) }},
+		{"a second raw file", func(t *testing.T, root string) { put(t, root, dirSupp+"/raw/1999-01-01.xml", committed(t, rawSupp(t))) }},
+		{"the raw file a symlink", func(t *testing.T, root string) {
+			put(t, root, "elsewhere.xml", committed(t, rawSupp(t)))
+			remove(t, root, rawSupp(t))
+			if err := os.Symlink(filepath.Join(root, "elsewhere.xml"), filepath.Join(root, filepath.FromSlash(rawSupp(t)))); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"raw/ a file", func(t *testing.T, root string) {
+			if err := os.RemoveAll(filepath.Join(root, filepath.FromSlash(dirSupp+"/raw"))); err != nil {
+				t.Fatal(err)
+			}
+			put(t, root, dirSupp+"/raw", []byte("a file\n"))
+		}},
+		{"the raw XML edited, sha256_raw kept", editRaw(false)},
+		{"the raw XML edited, sha256_raw its sha256", editRaw(true)},
+		{"an overrides.yaml", func(t *testing.T, root string) { put(t, root, dirSupp+"/overrides.yaml", nil) }},
+		{"no tree.json", func(t *testing.T, root string) { remove(t, root, treeSupp) }},
+		{"no text.md", func(t *testing.T, root string) { remove(t, root, textSupp) }},
+		{"a stale tree.json", func(t *testing.T, root string) { put(t, root, treeSupp, []byte("{}\n")) }},
+		{"a stale text.md", func(t *testing.T, root string) { put(t, root, textSupp, []byte("x\n")) }},
+		{"a comment's own text forged in tree.json", func(t *testing.T, root string) {
+			tr := suppTree(t)
+			for _, n := range anchors.NewDocument(tr).Nodes() {
+				if anchors.ID(tr.AnchorSection(), n.Path) == "1024-41-b-2-i-interp-1" {
+					n.Text = strings.Replace(n.Text, "45 days", "46 days", 1)
 				}
 			}
-			got, err := withComments(root).Operative("1024.41")
-			var c *l0.Conflict
-			if got != nil || !errors.As(err, &c) {
-				t.Errorf("Operative: %v, %v; want a conflict", ids(got), err)
+			b, err := json.Marshal(tr)
+			if err != nil {
+				t.Fatal(err)
 			}
+			put(t, root, treeSupp, b)
+		}},
+		{"a case-variant TREE.JSON", func(t *testing.T, root string) {
+			d := filepath.Join(root, filepath.FromSlash(dirSupp))
+			if err := os.Rename(filepath.Join(d, "tree.json"), filepath.Join(d, "TREE.JSON")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"a tree.json that is a directory", func(t *testing.T, root string) {
+			remove(t, root, treeSupp)
+			if err := os.Mkdir(filepath.Join(root, filepath.FromSlash(treeSupp)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"an unreadable tree.json", func(t *testing.T, root string) {
+			if os.Geteuid() == 0 {
+				t.Skip("root reads a file with no permissions")
+			}
+			if err := os.Chmod(filepath.Join(root, filepath.FromSlash(treeSupp)), 0); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"a stale tree.json of 1024.41, which the comments resolve against", func(t *testing.T, root string) { put(t, root, treePath, []byte("{}\n")) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := storedBoth(t)
+			tc.edit(t, root)
+			c := withComments(root)
+			_, aerr := c.Anchor("1024-41-b-2-i")
+			got, oerr := c.Operative("1024.41")
+			sameRefusal(t, got, oerr, aerr)
 		})
 	}
 }

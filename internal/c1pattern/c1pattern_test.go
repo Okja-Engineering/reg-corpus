@@ -25,11 +25,11 @@ const nw = `(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|th
 // any regex is a change to the frozen eval (design §2.4.6), so it shows
 // here first.
 var pinned = []struct{ name, expr string }{
-	{"P1", `\b(?:\d+|` + nw + `)(?:-| )?(?:business |calendar )?days?\b`},
-	{"P2", `\b(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:-| )(?:business |calendar )?day\b`},
-	{"P3", `\bbusiness days?\b`},
-	{"P4", `\bcalendar days?\b`},
-	{"P5", `\bbefore a foreclosure sale\b`},
+	{"P1", `\b(?:\d+|` + nw + `)(?:-|\s+)?(?:business\s+|calendar\s+)?days?\b`},
+	{"P2", `\b(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:-|\s+)(?:business\s+|calendar\s+)?day\b`},
+	{"P3", `\bbusiness\s+days?\b`},
+	{"P4", `\bcalendar\s+days?\b`},
+	{"P5", `\bbefore\s+a\s+foreclosure\s+sale\b`},
 	{"P6", `\b\d+\s*C\.?F\.?R\.?\b`},
 	{"P6", `§`},
 	{"P6", `\b1024\.\d+\b`},
@@ -112,6 +112,27 @@ func TestEachPatternMatchesAndMisses(t *testing.T) {
 		{"a comment on 41", nil},
 		{"supplemental information", nil},
 		{"version 1024", nil},
+		// Between words, P1 to P5 take any run of ASCII white space, as P6
+		// does, so a paragraph that breaks a line inside a phrase still
+		// matches (the chief of staff's Round 13, F3).
+		{"within 30\ndays of receipt", []string{"P1"}},
+		{"within 30\tdays", []string{"P1"}},
+		{"within 30  days", []string{"P1"}},
+		{"thirty\r\ndays after", []string{"P1"}},
+		{"5 business\ndays", []string{"P1", "P3"}},
+		{"ten\tcalendar  days", []string{"P1", "P4"}},
+		{"the 45th\nday", []string{"P2"}},
+		{"the first  business\tday", []string{"P2", "P3"}},
+		{"by the next business\nday", []string{"P3"}},
+		{"by the next calendar\tday", []string{"P4"}},
+		{"Before a\nforeclosure  sale, the servicer", []string{"P5"}},
+		// Known limit (Round 13, F3): the hyphen stays ASCII "-", and a
+		// no-break space, a Unicode hyphen or a dash is no space.
+		{"within 30 days", nil},
+		{"a 30‐day period", nil},
+		{"a 30–day period", nil},
+		{"before a foreclosure sale", nil},
+		{"forty‑five days", []string{"P1"}}, // only "five days"
 		// Nothing.
 		{"The servicer must respond promptly.", nil},
 	} {
@@ -155,6 +176,7 @@ func TestDayCount(t *testing.T) {
 		"12 CFR 1024.41":            false,
 		"no count":                  false,
 		"within 30\u00a0days":       false, // a no-break space
+		"within 30\ndays":           true,  // a line break inside a paragraph
 	} {
 		if got := c1pattern.DayCount(s); got != want {
 			t.Errorf("DayCount(%q) = %t; want %t", s, got, want)

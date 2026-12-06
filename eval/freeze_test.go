@@ -154,48 +154,120 @@ func checkFrozen(root string) []string {
 	return faults
 }
 
+// freezeCheck is the freeze test on the tree at root: whether it is
+// frozen, and if so checks 1 to 3's faults.
+func freezeCheck(root string) (frozen bool, faults []string) {
+	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(manifestPath))); err != nil {
+		return false, nil
+	}
+	return true, checkFrozen(root)
+}
+
 // TestFreeze runs the checks on the committed tree once it is frozen.
 func TestFreeze(t *testing.T) {
-	if _, err := os.Stat(filepath.Join("..", filepath.FromSlash(manifestPath))); err != nil {
-		t.Skipf("not frozen yet: the freeze commit writes %s (ADR 0019)", manifestPath)
+	frozen, faults := freezeCheck("..")
+	if !frozen {
+		t.Skipf("not frozen yet: the freeze commit writes %s, %s and ADR 0019's hash line (ADR 0019)", manifestPath, hashPath)
 	}
-	for _, f := range checkFrozen("..") {
+	for _, f := range faults {
 		t.Error(f)
 	}
 }
 
-// TestFreezeChecksAScratchTree: on a tree made here, frozen as the freeze
-// commit freezes one, the checks pass; then each kind of drift fails its
-// check: a frozen file edited, a c1pattern file added, a hash line that
-// disagrees, a fourth fixture file and a second key.yaml.
-func TestFreezeChecksAScratchTree(t *testing.T) {
-	frozenTree := func(t *testing.T) string {
-		root := t.TempDir()
-		put := func(p, s string) {
-			full := filepath.Join(root, filepath.FromSlash(p))
-			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-				t.Fatal(err)
+// TestAMissingManifestFailsOnceFrozen (Round 13, F2): with any freeze
+// marker left, a tree with no manifest is frozen and fails check 1; with
+// none, as before the freeze commit (the ADR's placeholder line), it isn't
+// frozen and the test skips.
+func TestAMissingManifestFailsOnceFrozen(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		remove []string
+		adr    string
+		frozen bool
+	}{
+		{"fixture-hash and the ADR line left", []string{manifestPath}, "", true},
+		{"the ADR line left", []string{manifestPath, hashPath}, "", true},
+		{"fixture-hash left", []string{manifestPath}, "- **Fixture hash:** `<64 lowercase hex, written by the freeze commit>`\n", true},
+		{"none left", []string{manifestPath, hashPath}, "- **Fixture hash:** `<64 lowercase hex, written by the freeze commit>`\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := frozenTree(t)
+			for _, p := range tc.remove {
+				if err := os.Remove(filepath.Join(root, filepath.FromSlash(p))); err != nil {
+					t.Fatal(err)
+				}
 			}
-			if err := os.WriteFile(full, []byte(s), 0o644); err != nil {
-				t.Fatal(err)
+			if tc.adr != "" {
+				if err := os.WriteFile(filepath.Join(root, "docs", "adr", "0019-the-eval-freeze.md"), []byte(tc.adr), 0o644); err != nil {
+					t.Fatal(err)
+				}
 			}
-		}
-		for _, p := range frozen {
-			put(p, "content of "+p+"\n")
-		}
-		put(c1patternDir+"/c1pattern.go", "package c1pattern\n")
-		put(c1patternDir+"/c1pattern_test.go", "package c1pattern_test\n")
-		m, err := manifest(root)
-		if err != nil {
+			frozen, faults := freezeCheck(root)
+			if frozen != tc.frozen || frozen && !strings.Contains(strings.Join(faults, "\n"), "check 1: "+manifestPath) {
+				t.Errorf("frozen %t, faults %q; want frozen %t and, if frozen, check 1 naming %s", frozen, faults, tc.frozen, manifestPath)
+			}
+		})
+	}
+}
+
+// frozenTree is a tree made here, frozen as the freeze commit freezes
+// one: the frozen set, a c1pattern file and its test, the manifest, the
+// fixture hash and ADR 0019's line.
+func frozenTree(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	put := func(p, s string) {
+		full := filepath.Join(root, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		put(manifestPath, string(m))
-		sum := sha256.Sum256(m)
-		h := hex.EncodeToString(sum[:])
-		put(hashPath, h+"\n")
-		put("docs/adr/0019-the-eval-freeze.md", "# 0019\n\n- **Fixture hash:** `"+h+"`\n")
-		return root
+		if err := os.WriteFile(full, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
+	for _, p := range frozen {
+		put(p, "content of "+p+"\n")
+	}
+	put(c1patternDir+"/c1pattern.go", "package c1pattern\n")
+	put(c1patternDir+"/c1pattern_test.go", "package c1pattern_test\n")
+	m, err := manifest(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(manifestPath, string(m))
+	sum := sha256.Sum256(m)
+	h := hex.EncodeToString(sum[:])
+	put(hashPath, h+"\n")
+	put("docs/adr/0019-the-eval-freeze.md", "# 0019\n\n- **Fixture hash:** `"+h+"`\n")
+	return root
+}
+
+// putIn writes an empty file at slash path p under root.
+func putIn(root, p string) error {
+	full := filepath.Join(root, filepath.FromSlash(p))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(full, nil, 0o644)
+}
+
+// editManifest rewrites the manifest under root, its lines edited by f.
+func editManifest(root string, f func([]string) []string) error {
+	p := filepath.Join(root, filepath.FromSlash(manifestPath))
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return err
+	}
+	ls := f(strings.Split(strings.TrimSuffix(string(b), "\n"), "\n"))
+	return os.WriteFile(p, []byte(strings.Join(ls, "\n")+"\n"), 0o644)
+}
+
+// TestFreezeChecksAScratchTree: on a tree made here, frozen as the freeze
+// commit freezes one, the checks pass; then each kind of drift fails its
+// check: a frozen file edited, a c1pattern file added, a manifest whose
+// bytes differ in any way, a hash line that disagrees, a fourth fixture
+// file and any other key file.
+func TestFreezeChecksAScratchTree(t *testing.T) {
 	if f := checkFrozen(frozenTree(t)); f != nil {
 		t.Fatalf("a frozen tree: %v", f)
 	}
@@ -231,6 +303,34 @@ func TestFreezeChecksAScratchTree(t *testing.T) {
 			}
 			return os.WriteFile(filepath.Join(r, "eval", "fixture", "key.yaml"), nil, 0o644)
 		}, "check 3: eval/fixture/key.yaml"},
+		// Round 13, F6: any key.* file but the fixture's, in any case.
+		{"a KEY.YAML", func(r string) error { return putIn(r, "eval/runs/KEY.YAML") }, "check 3: eval/runs/KEY.YAML"},
+		{"a key.yml", func(r string) error { return putIn(r, "eval/key.yml") }, "check 3: eval/key.yml"},
+		{"a key.yaml.bak", func(r string) error { return putIn(r, "eval/fixture-src-old/key.yaml.bak") }, "check 3: eval/fixture-src-old/key.yaml.bak"},
+		{"a Key.json beside the fixture", func(r string) error { return putIn(r, "eval/seed/Key.json") }, "check 3: eval/seed/Key.json"},
+		{"keys.yaml is no key file", func(r string) error { return putIn(r, "eval/seed/keys.yaml") }, ""},
+		{"monkey.yaml is no key file", func(r string) error { return putIn(r, "eval/monkey.yaml") }, ""},
+		// Round 13, F1: the manifest's bytes, not just its lines.
+		{"the manifest's lines reordered", func(r string) error {
+			return editManifest(r, func(ls []string) []string { ls[0], ls[1] = ls[1], ls[0]; return ls })
+		}, "check 1: eval/freeze.sha256 is not the frozen set's manifest, byte for byte"},
+		{"a line twice", func(r string) error {
+			return editManifest(r, func(ls []string) []string { return append(ls, ls[0]) })
+		}, "check 1: eval/freeze.sha256 is not the frozen set's manifest, byte for byte"},
+		{"a comment line", func(r string) error {
+			return editManifest(r, func(ls []string) []string { return append([]string{"# frozen"}, ls...) })
+		}, "check 1: eval/freeze.sha256 is not the frozen set's manifest, byte for byte"},
+		{"a trailing blank line", func(r string) error {
+			return editManifest(r, func(ls []string) []string { return append(ls, "") })
+		}, "check 1: eval/freeze.sha256 is not the frozen set's manifest, byte for byte"},
+		{"a stale second hash", func(r string) error {
+			return editManifest(r, func(ls []string) []string {
+				return append(ls, strings.Repeat("0", 64)+ls[0][64:])
+			})
+		}, "check 1: eval/freeze.sha256 is not the frozen set's manifest, byte for byte"},
+		{"no manifest", func(r string) error {
+			return os.Remove(filepath.Join(r, filepath.FromSlash(manifestPath)))
+		}, "check 1: eval/freeze.sha256"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := frozenTree(t)
