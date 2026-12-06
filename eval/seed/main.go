@@ -8,11 +8,17 @@
 //	                                eval/seed/selection.yaml once
 //	go run ./eval/seed draw -check  check the seed files with no git history and recompute
 //	                                the draw; it must equal selection.yaml
+//	go run ./eval/seed draw -fetch  read round.txt's round from api.drand.sh and
+//	                                drand.cloudflare.com, which must agree, and write
+//	                                api.drand.sh's bytes to eval/seed/beacon.json once
+//	go run ./eval/seed draw -dry -round R0
+//	                                draw from the lists with past round R0, in memory;
+//	                                print only "draw ok" and each type's counts
 //	go run ./eval/seed lint         check eval/fixture-src/ before the freeze, once
 //
 // It reads L0 through internal/ecfr's source table and lookup.Corpus.Operative,
 // checking every stored file it reads, and writes nothing but
-// selection.yaml. Who may run what (ADR 0019, "Who reads what"): builders
+// selection.yaml and, with -fetch, beacon.json. Who may run what (ADR 0019, "Who reads what"): builders
 // of C1, C5, render and grading never run draw or read its output.
 //
 // Exit codes: 0 done; 1 a fault of the seed files or the fixture, or a
@@ -31,7 +37,7 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/ecfr"
 )
 
-const usage = `usage: go run ./eval/seed operative | draw [-check] | lint
+const usage = `usage: go run ./eval/seed operative | draw [-check | -fetch | -dry -round R0] | lint
 Run from the repo root. ADR 0019 says what each checks.
 `
 
@@ -71,11 +77,33 @@ func runIn(args []string, k *corpus, dir string, stdout, stderr io.Writer) int {
 		fl := flag.NewFlagSet("draw", flag.ContinueOnError)
 		fl.SetOutput(io.Discard)
 		check := fl.Bool("check", false, "")
+		fetch := fl.Bool("fetch", false, "")
+		dry := fl.Bool("dry", false, "")
+		round := fl.Uint64("round", 0, "")
 		if err := fl.Parse(args[1:]); err != nil || fl.NArg() != 0 {
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
-		out, err := drawCmd(k, dir, *check)
+		modes := 0
+		for _, m := range []bool{*check, *fetch, *dry} {
+			if m {
+				modes++
+			}
+		}
+		if modes > 1 || *dry != (*round != 0) {
+			fmt.Fprint(stderr, usage)
+			return 2
+		}
+		var out string
+		var err error
+		switch {
+		case *fetch:
+			out, err = fetchCmd(dir)
+		case *dry:
+			out, err = dryCmd(k, dir, *round)
+		default:
+			out, err = drawCmd(k, dir, *check)
+		}
 		if err != nil {
 			return fail(err)
 		}
