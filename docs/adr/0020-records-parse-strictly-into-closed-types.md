@@ -193,7 +193,10 @@ Each fork and choice with its options, the recommended or taken one first.
 10. **(F16, changed in the design review)** The verification levels are ordered as
     decision 2 lists them: `fetched`, `text-verified`, `second-reviewed`. A test holds
     each Go enum set equal, as a set, to the spec's list, and, since the code review
-    (C5), each object's keys equal to the keys the spec's blocks show.
+    (C5), each object's keys equal to the keys the spec's blocks show: since round 2,
+    every object the decoder reads (a record's envelope, an obligation's and an anchor
+    rule's own keys, `verification`, a simple and a compound deadline, a part, `action`
+    and `effect`, a cited field, a `substitution`, an inventory entry and its sign-off).
 11. **(F9, F11, F12, F15, F17; the design of plan steps 14 and 15)** For the next steps:
     enums are closed struct types whose zero value means absent (an absent optional one
     is omitted from a record's JSON); `MarshalInventory` arrives with step 14 and
@@ -276,6 +279,10 @@ Every edit below keeps the lines the spec-sync test reads in the form it parses:
   - `#   deadline: { combine: earliest_of | by_condition, parts: [<deadline>, …] }` →
     `#   deadline: { combine: earliest_of | by_condition, parts: [<deadline>, …], cite: <anchor>, text: "<verbatim>" }`,
     then a new line `#   parts: two or more simple deadlines, never compound (decision 20)`
+  - ``#   each by_condition part adds `when: { cite, text }` `` →
+    ``#   each by_condition part adds `when: { cite: <anchor>, text: "<verbatim>" }` ``, a
+    flow mapping, so the spec-sync test reads a part's `when` as it reads every other
+    object's keys (round 2)
   - `verification:` → `verification:                      # at fetched: level only (decision 20)`
   - `source_hashes: { <anchor>: <node sha256> }   # every anchor the record cites` →
     `source_hashes: { <anchor>: <node sha256> }   # every anchor the record cites, day_type_cite included (decision 20)`

@@ -247,7 +247,7 @@ deadline:                          # optional: omit when the text sets no time
 # compound form, used instead of the above:
 #   deadline: { combine: earliest_of | by_condition, parts: [<deadline>, …], cite: <anchor>, text: "<verbatim>" }
 #   parts: two or more simple deadlines, never compound (decision 20)
-#   each by_condition part adds `when: { cite, text }`
+#   each by_condition part adds `when: { cite: <anchor>, text: "<verbatim>" }`
 contents: []                       # required contents of a notice; each { cite, text }
 conditions: []
 exceptions: []
