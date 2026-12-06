@@ -26,12 +26,14 @@ type Index struct {
 // entry is one source of the index: a section of the table, or its
 // comments, as its check left it.
 type entry struct {
-	s       Source
-	l       *loaded // nil when refused
-	err     error   // the refusal: the check's, else bound's
-	doc     *anchors.Document
-	byID    map[string]*parse.Node      // its anchors
-	parents map[*parse.Node]*parse.Node // each node's parent; nil for a top-level node
+	s         Source
+	l         *loaded // nil when its check refused
+	err       error   // the refusal: the check's, bound's, else an anchor addLoaded can't judge
+	doc       *anchors.Document
+	byID      map[string]*parse.Node      // its anchors
+	parents   map[*parse.Node]*parse.Node // each node's parent; nil for a top-level node
+	leadIn    map[*parse.Node]bool        // its anchors that are conditional lead-ins
+	operative []string                    // its operative anchors' IDs, in document order
 }
 
 // Refusal is one source the index's load refused: its name in the table,
@@ -86,18 +88,23 @@ func (ix *Index) add(s Source, on *loaded) *entry {
 	return ix.addLoaded(s, l, err)
 }
 
-// addLoaded indexes s as its load left it: refused with err, else l.
+// addLoaded indexes s as its load left it: refused with err, else l's
+// tree: each anchor by ID, each node's parent, and, judged once here, which
+// anchors are conditional lead-ins and which are operative. An anchor
+// either predicate can't judge refuses the source with anchors's error, as
+// a fault in a stored file does, so Resolve and Operative return only
+// their own errors and the refusal is reported (Refused) like any other.
 func (ix *Index) addLoaded(s Source, l *loaded, err error) *entry {
-	e := &entry{s: s, err: err}
+	e := &entry{s: s, l: l, err: err}
 	ix.entries = append(ix.entries, e)
 	if err != nil {
 		return e
 	}
-	e.l = l
 	t := l.d.Tree
 	e.doc = anchors.NewDocument(t)
 	e.byID = map[string]*parse.Node{}
 	e.parents = map[*parse.Node]*parse.Node{}
+	e.leadIn = map[*parse.Node]bool{}
 	var walk func(parent *parse.Node, ns []*parse.Node)
 	walk = func(parent *parse.Node, ns []*parse.Node) {
 		for _, n := range ns {
@@ -109,6 +116,22 @@ func (ix *Index) addLoaded(s Source, l *loaded, err error) *entry {
 		}
 	}
 	walk(nil, t.Children)
+	for _, n := range e.doc.Nodes() {
+		if !n.Kind.Anchor() {
+			continue
+		}
+		op, err := anchors.Operative(n)
+		if err == nil {
+			e.leadIn[n], err = anchors.ConditionalLeadIn(n)
+		}
+		if err != nil {
+			e.err = err
+			return e
+		}
+		if op {
+			e.operative = append(e.operative, anchors.ID(t.AnchorSection(), n.Path))
+		}
+	}
 	return e
 }
 
@@ -144,8 +167,10 @@ func refused(s string, err error) error {
 // that names no source is ErrNoSource, a section's own ID, an ID its
 // source's tree doesn't hold, and a comment's ID under a section with no
 // comments ErrNoAnchor, each with Anchor's message; an anchor of a source
-// the index refused is ErrRefused, wrapping that source's refusal. A
-// paragraph resolves whatever its section's comments' check says.
+// the index refused is ErrRefused, wrapping that source's refusal. It
+// returns no other error, so a caller that skips an anchor only on
+// ErrRefused skips it only for a refusal Refused reports. A paragraph
+// resolves whatever its section's comments' check says.
 func (ix *Index) Resolve(id string) (Resolved, error) {
 	if ix.root != nil {
 		return Resolved{}, refused("every source", ix.root)
@@ -175,11 +200,7 @@ func (ix *Index) Resolve(id string) (Resolved, error) {
 	}
 	r := Resolved{ID: id, Node: n, Doc: e.doc, Source: from.Name}
 	for p := e.parents[n]; p != nil; p = e.parents[p] {
-		ok, err := anchors.ConditionalLeadIn(p)
-		if err != nil {
-			return Resolved{}, err
-		}
-		if ok {
+		if e.leadIn[p] {
 			r.LeadIns = append(r.LeadIns, anchors.ID(e.l.d.Tree.AnchorSection(), p.Path))
 		}
 	}
@@ -214,19 +235,7 @@ func (ix *Index) Operative(name string) ([]string, error) {
 		if e.err != nil {
 			return nil, refused(src.Name, e.err)
 		}
-		t := e.l.d.Tree
-		for _, n := range e.doc.Nodes() {
-			if !n.Kind.Anchor() {
-				continue
-			}
-			ok, err := anchors.Operative(n)
-			if err != nil {
-				return nil, err
-			}
-			if ok {
-				out = append(out, anchors.ID(t.AnchorSection(), n.Path))
-			}
-		}
+		out = append(out, e.operative...)
 	}
 	return out, nil
 }
