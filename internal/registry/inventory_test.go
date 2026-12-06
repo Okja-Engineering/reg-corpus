@@ -71,6 +71,7 @@ func inventoryRows() []failRow {
 		{"a duplicate anchor", signed + "9999-99-a-1: {}\n", []want{{"[1]", "|9999-99-a-1: {}", mTwice}}, ""},
 		{"a bad anchor ID", signed + "9999.99(a): {}\n", []want{{"[1]", "|9999.99(a)", mAnchorID}}, "9999.99(a)"},
 		{"a null entry", signed + "9999-99-a-2-i:\n", []want{{"[1]", "9999-99-a-2-i:|", "null; write {} for an empty entry"}}, ""},
+		{"a tagged null entry", signed + "9999-99-a-2-i: !!null\n", []want{{"[1]", "9999-99-a-2-i: |!!null", mTag}}, ""},
 		{"an entry not a mapping", signed + "9999-99-a-2-i: [a]\n", []want{{"[1]", "9999-99-a-2-i: |[a]", mNotMapping}}, ""},
 		{"a sequence root", "- 9999-99-a-1\n", []want{{"", "@1:1", mNotMapping}}, ""},
 		{"a zero-byte file", "", []want{{"", "@0:0", mEmpty}}, ""},

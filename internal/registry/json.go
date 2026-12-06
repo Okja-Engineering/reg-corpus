@@ -25,7 +25,9 @@ type head struct {
 // omitted, never null, cite always an array, inclusive
 // written when set, false included: the form `show --json` prints (R8; plan
 // step 15). A record Validate refuses has none. JSON is YAML flow syntax,
-// so ParseRecord reads the output back as r.
+// so ParseRecord reads the output of any record Validate accepts back as
+// r, but for an empty, non-nil list or map, which is written as nil is (not
+// at all) and so reads back nil: absent, as Validate takes it.
 func (r Record) MarshalJSON() ([]byte, error) {
 	if err := Validate(&r); err != nil {
 		return nil, err

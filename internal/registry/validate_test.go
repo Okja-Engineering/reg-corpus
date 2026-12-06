@@ -158,6 +158,12 @@ func TestValidateGoBuiltRecords(t *testing.T) {
 		{"a label of a mark, a symbol, a number or punctuation is visible", func(r *registry.Record) {
 			r.Title, oblig(r).DutyHolder, oblig(r).Action.Summary = "\u0301", "€ 5", "."
 		}, nil},
+		{"superseded_by with no status: only the status is reported", func(r *registry.Record) {
+			r.Status, r.SupersededBy = registry.Status{}, []registry.ID{"RX-41-TEST-02"}
+		}, []registry.Problem{p("status", mRequired)}},
+		{"release_conditions with no modality: only the modality is reported", func(r *registry.Record) {
+			oblig(r).Modality, oblig(r).ReleaseConditions = registry.Modality{}, []registry.Cited{cited("alpha", a1)}
+		}, []registry.Problem{p("modality", mRequired)}},
 		{"an empty superseded_by is absent", func(r *registry.Record) { r.SupersededBy = []registry.ID{} }, nil},
 		{"an empty source_hashes is absent at fetched", func(r *registry.Record) {
 			r.Verification.SourceHashes = map[registry.AnchorID]meta.SHA256{}
@@ -191,20 +197,19 @@ func TestValidateNilRecord(t *testing.T) {
 	}
 }
 
-// TestOutsideCanBuildOnlyTheZeroEnum: from outside the package an enum's
-// only constructible value is its zero, which means absent (F9); Validate
-// refuses it where the field is required.
+// TestOutsideCanBuildOnlyTheZeroEnum: each enum is a struct of one
+// unexported field, so from outside the package its only constructible
+// value is the zero one, which means absent (F9); the named values are
+// copies of the package's own.
 func TestOutsideCanBuildOnlyTheZeroEnum(t *testing.T) {
-	var lv registry.Level
-	if lv.String() != "" || lv == registry.LevelFetched {
-		t.Errorf("zero Level = %q", lv)
-	}
-	r := valid()
-	if err := registry.Validate(r); err != nil {
-		t.Fatalf("Validate(valid) = %v", err)
-	}
-	r.Verification.Level = lv
-	if err := registry.Validate(r); err == nil {
-		t.Error("Validate accepted a zero level")
+	for _, ty := range []reflect.Type{
+		reflect.TypeFor[registry.Kind](), reflect.TypeFor[registry.Status](), reflect.TypeFor[registry.Modality](),
+		reflect.TypeFor[registry.DayType](), reflect.TypeFor[registry.Event](), reflect.TypeFor[registry.Direction](),
+		reflect.TypeFor[registry.Bound](), reflect.TypeFor[registry.Combine](), reflect.TypeFor[registry.Level](),
+		reflect.TypeFor[registry.Method](),
+	} {
+		if ty.Kind() != reflect.Struct || ty.NumField() != 1 || ty.Field(0).IsExported() {
+			t.Errorf("%v is not a struct of one unexported field", ty)
+		}
 	}
 }

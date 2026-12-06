@@ -232,7 +232,7 @@ func failRows() []failRow {
 			[]want{{"verification.on", "on: |" + v, mDate}}, strings.Trim(v, `"[]`)})
 	}
 	for name, v := range map[string]string{
-		"upper-case": strings.ToUpper(h64), "63 digits": h64[1:], "non-hex": "g" + h64[1:], "a list": "[" + h64 + "]",
+		"upper-case": strings.ToUpper(h64), "63 digits": h64[1:], "65 digits": h64 + "0", "non-hex": "g" + h64[1:], "a list": "[" + h64 + "]",
 	} {
 		rows = append(rows, failRow{"sha256 " + name, withVerification(with(verified, h64, v)),
 			[]want{{"verification.source_hashes[0]", ": |" + v, mSHA}}, strings.Trim(v, "[]")})
@@ -438,10 +438,78 @@ func failRows() []failRow {
 		failRow{"validate problems sorted by line",
 			with(oblBase, "title: Test record", `title: " "`, "duty_holder: test party", `duty_holder: " "`),
 			[]want{{"title", "|title", mBlank}, {"duty_holder", "|duty_holder", mBlank}}, ""},
+		failRow{"validate problems on one line sorted by column, not path",
+			deadline(with(calTerm, "day_type: calendar", "day_type: qualitative", "cite: 9999-99-a-1, text", "cite: [9999-99-a-1, 9999-99-a-1], text")),
+			[]want{{"deadline.day_type_cite", "|day_type_cite", mCalendar}, {"deadline.cite[1]", "9999-99-a-1, |9999-99-a-1]", mTwiceCite}}, ""},
+		failRow{"a second document that isn't YAML", oblBase + "---\n\tbogus_key: [\n", []want{{"", "@11:0", mNotYAML}}, "bogus_key"},
+		failRow{`a root of ""`, "\"\"\n", []want{{"", "@1:1", mNotMapping}}, ""},
 		failRow{"a decode problem hides a would-be validate problem", with(without(oblBase, "title: Test record"), "rev: 1", "rev: 0"),
 			[]want{{"rev", "rev: |0", mInt}}, ""},
 	)
-	return rows
+	return append(rows, formRows()...)
+}
+
+// formRows: an anchor, an alias, an explicit tag and null are refused at
+// every kind of place the decoder reads a value or a key (C2), each where it
+// stands. The alias rows anchor the record's id, refused too, so the alias
+// has something to name.
+func formRows() []failRow {
+	type place struct{ name, src, before, value, path, tag string }
+	places := []place{
+		{"a word", oblBase, "status: ", "active", "status", "!!str"},
+		{"a form", withVerification(verified), "on: ", "2026-12-01", "verification.on", "!!str"},
+		{"a quote", oblBase, "text: ", "alpha bravo charlie delta", "action.text", "!!str"},
+		{"a label", oblBase, "title: ", "Test record", "title", "!!str"},
+		{"an integer", oblBase, "rev: ", "1", "rev", "!!int"},
+		{"a boolean", deadline(calTerm), "inclusive: ", "true", "deadline.inclusive", "!!bool"},
+		{"a cite", oblBase, "cite: ", "9999-99-a-1", "action.cite", "!!str"},
+		{"a cite's item", with(oblBase, "cite: 9999-99-a-1", "cite: [9999-99-a-1]"), "cite: [", "9999-99-a-1", "action.cite[0]", "!!str"},
+		{"a list", ruleBase, "applies_to: ", "[RX-41-TEST-01]", "applies_to", "!!seq"},
+		{"a list's item", ruleBase, "applies_to: [", "RX-41-TEST-01", "applies_to[0]", "!!str"},
+		{"a list of cited fields", oblBase + "contents: [{cite: 9999-99-a-2-i, text: echo foxtrot}]\n",
+			"contents: ", "[{cite: 9999-99-a-2-i, text: echo foxtrot}]", "contents", "!!seq"},
+		{"a mapping", oblBase, "action: ", "{summary: test action, cite: 9999-99-a-1, text: alpha bravo charlie delta}", "action", "!!map"},
+		{"a map's value", withVerification(verified), "9999-99-a-1: ", h64, "verification.source_hashes[0]", "!!str"},
+	}
+	anchored := func(src string) string { return with(src, "id: RX-41-TEST-0", "id: &a RX-41-TEST-0") }
+	var rows []failRow
+	for _, p := range places {
+		at := func(s string) string { return p.before + "|" + s }
+		rows = append(rows,
+			failRow{"an anchor at " + p.name, with(p.src, p.before+p.value, p.before+"&x "+p.value),
+				[]want{{p.path, at("&x"), mAnchor}}, ""},
+			failRow{"an alias at " + p.name, with(anchored(p.src), p.before+p.value, p.before+"*a"),
+				[]want{{"id", "id: |&a", mAnchor}, {p.path, at("*a"), mAlias}}, ""},
+			failRow{"a tag at " + p.name, with(p.src, p.before+p.value, p.before+p.tag+" "+p.value),
+				[]want{{p.path, at(p.tag), mTag}}, ""},
+			failRow{"null at " + p.name, with(p.src, p.before+p.value, p.before+"~"),
+				[]want{{p.path, at("~"), mNull}}, ""},
+		)
+	}
+	// Keys: a key YAML reads as null is judged by its text, as any key is.
+	return append(rows,
+		failRow{"an anchor at a key", with(oblBase, "title:", "&x title:"), []want{{"title", "|&x title", mAnchor}}, ""},
+		failRow{"an anchor at a nested key", with(oblBase, "{summary:", "{&x summary:"), []want{{"action.summary", "{|&x", mAnchor}}, ""},
+		failRow{"an alias at a key", anchored(oblBase) + "*a : 1\n", []want{{"id", "id: |&a", mAnchor}, {"", "|*a :", mAlias}}, ""},
+		failRow{"an alias at a nested key", with(anchored(oblBase), "{summary:", "{*a : x, summary:"),
+			[]want{{"id", "id: |&a", mAnchor}, {"action", "{|*a :", mAlias}}, ""},
+		failRow{"a tag at a nested key", with(oblBase, "{summary:", "{!!str summary:"), []want{{"action.summary", "{|!!str", mTag}}, ""},
+		failRow{"null at a key", oblBase + "~: 1\n", []want{{"<key 10>", "|~: 1", mUnknown}}, ""},
+	)
+}
+
+// TestTheNonSpecificTagIsDropped pins what go.yaml.in/yaml/v3 does with the
+// non-specific tag "!": it drops it before the walker sees the node, so the
+// value is read as if plain (A4; ADR 0020 item 1). A library that kept it
+// would fail here, and the carve-out could go.
+func TestTheNonSpecificTagIsDropped(t *testing.T) {
+	r, err := registry.ParseRecord([]byte(with(oblBase, "title: Test record", "title: ! Test record", "rev: 1", "rev: ! 1")))
+	if err != nil {
+		t.Fatalf("ParseRecord: %v", err)
+	}
+	if r.Title != "Test record" || r.Rev != 1 {
+		t.Errorf("title %q, rev %d", r.Title, r.Rev)
+	}
 }
 
 // TestParseRecordRefuses: each row's document is refused with exactly its
@@ -589,6 +657,7 @@ func TestSchemaErrorText(t *testing.T) {
 		{[]registry.Problem{{Line: 3, Msg: mNotYAML}}, "registry: line 3: " + mNotYAML},
 		{[]registry.Problem{{Msg: mEmpty}}, "registry: " + mEmpty},
 		{[]registry.Problem{{Path: "kind", Msg: mRequired}, {Path: "a"}, {Path: "b"}}, "registry: kind: required (and 2 more)"},
+		{nil, "registry: schema error"},
 	} {
 		if got := (&registry.SchemaError{Problems: tc.ps}).Error(); got != tc.want {
 			t.Errorf("Error() = %q, want %q", got, tc.want)

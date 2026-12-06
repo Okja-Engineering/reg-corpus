@@ -5,6 +5,8 @@ package registry_test
 
 import (
 	"encoding"
+	"encoding/json"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -118,21 +120,74 @@ func TestLevelAtLeast(t *testing.T) {
 	}
 }
 
-// TestReassignedVarsDontChangeParsing: the named values are vars (Go has no
-// constant structs; hunt L1), but parsing reads the package's own table, so
-// reassigning one from outside changes nothing ParseRecord accepts.
-func TestReassignedVarsDontChangeParsing(t *testing.T) {
-	saved := registry.LevelFetched
-	registry.LevelFetched = registry.Level{}
-	defer func() { registry.LevelFetched = saved }()
-	r, err := registry.ParseRecord([]byte(oblBase))
-	if err != nil {
-		t.Fatal(err)
+// namedVars is a pointer to every named enum value the package exports.
+func namedVars() []any {
+	return []any{
+		&registry.KindObligation, &registry.KindAnchorRule,
+		&registry.StatusActive, &registry.StatusSuperseded, &registry.StatusWithdrawn,
+		&registry.ModalityObligation, &registry.ModalityProhibition, &registry.ModalityPermission,
+		&registry.DayCalendar, &registry.DayExcludingWeekendsHolidays, &registry.DayEntityBusinessDay, &registry.DayQualitative,
+		&registry.EventApplicationReceived, &registry.EventApplicationComplete, &registry.EventApplicationFaciallyComplete,
+		&registry.EventAcknowledgmentNoticeProvided, &registry.EventDeterminationNoticeProvided, &registry.EventOfferProvided,
+		&registry.EventAppealMade, &registry.EventForeclosureSaleDate, &registry.EventFirstNoticeOrFiling,
+		&registry.EventDelinquencyStart, &registry.EventServicingTransferDate,
+		&registry.DirectionAfter, &registry.DirectionBefore,
+		&registry.BoundCeiling, &registry.BoundFloor,
+		&registry.CombineEarliestOf, &registry.CombineByCondition,
+		&registry.LevelFetched, &registry.LevelTextVerified, &registry.LevelSecondReviewed,
+		&registry.MethodProposalReview, &registry.MethodBlindRederive,
 	}
-	if r.Verification.Level != saved {
-		t.Errorf("level = %q, want %q", r.Verification.Level, saved)
+}
+
+// TestReassignedVarsChangeNoRule: the named values are vars (Go has no
+// constant structs; hunt L1), but every rule reads the package's own
+// values, so with every named var set to its zero from outside, each golden
+// still parses to the same record, Validate accepts it, its JSON is the
+// same, and each refused row is refused with the same problems (C4 L1).
+func TestReassignedVarsChangeNoRule(t *testing.T) {
+	gs := goldens()
+	var before [][]byte
+	for _, g := range gs {
+		b, err := json.Marshal(g.want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before = append(before, b)
 	}
-	if registry.LevelValues()[0] != saved {
+	rows := failRows()
+	var refused [][]registry.Problem
+	for _, row := range rows {
+		_, err := registry.ParseRecord([]byte(row.src))
+		refused = append(refused, schemaProblems(t, err))
+	}
+	for _, p := range namedVars() {
+		v := reflect.ValueOf(p).Elem()
+		saved := reflect.ValueOf(v.Interface())
+		v.SetZero()
+		defer v.Set(saved)
+	}
+	if registry.LevelFetched != (registry.Level{}) {
+		t.Fatal("the vars were not zeroed")
+	}
+	for i, g := range gs {
+		got, err := registry.ParseRecord(fixture(t, "records/"+g.file))
+		if err != nil || !reflect.DeepEqual(got, g.want) {
+			t.Errorf("%s: ParseRecord = %v", g.file, err)
+		}
+		if err := registry.Validate(g.want); err != nil {
+			t.Errorf("%s: Validate = %v", g.file, err)
+		}
+		if b, err := json.Marshal(g.want); err != nil || string(b) != string(before[i]) {
+			t.Errorf("%s: JSON = %s, %v", g.file, b, err)
+		}
+	}
+	for i, row := range rows {
+		_, err := registry.ParseRecord([]byte(row.src))
+		if got := schemaProblems(t, err); !reflect.DeepEqual(got, refused[i]) {
+			t.Errorf("%s:%s\nwant:%s", row.name, showProblems(got), showProblems(refused[i]))
+		}
+	}
+	if registry.LevelValues()[0].String() != "fetched" {
 		t.Errorf("LevelValues()[0] = %q", registry.LevelValues()[0])
 	}
 }

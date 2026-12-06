@@ -11,7 +11,7 @@ import (
 )
 
 func TestParseID(t *testing.T) {
-	for _, s := range []string{"RX-41-ACK-01", "RX-41-FACIAL-01", "RX-41-TEST-01", "RX-41-A1-B2-001", "RX-41-X-99"} {
+	for _, s := range []string{"RX-41-ACK-01", "RX-41-FACIAL-01", "RX-41-TEST-01", "RX-41-A1-B2-001", "RX-41-X-99", "RX-41-ACK-0001"} {
 		if id, err := registry.ParseID(s); err != nil || string(id) != s {
 			t.Errorf("ParseID(%q) = %q, %v", s, id, err)
 		}
@@ -62,7 +62,7 @@ func TestParseAnchorID(t *testing.T) {
 	}
 	for _, s := range []string{
 		"", "9999.99(a)", "9999-99", "9999-99-a--1", " 9999-99-a", "9999-99-a ", "9999-99-é", "9999-99-a_1",
-		"9999-99-", "-9999-99-a", "a-99-b", "9999-99-a.1", "9999-99-a\n", "９９９９-99-a",
+		"9999-99-", "-9999-99-a", "a-99-b", "9999-99-a.1", "9999-99-a\n", "９９９９-99-a", "9999-9a-b", "9a-99-b",
 	} {
 		if a, err := registry.ParseAnchorID(s); err == nil {
 			t.Errorf("ParseAnchorID(%q) = %q, want an error", s, a)
@@ -71,7 +71,7 @@ func TestParseAnchorID(t *testing.T) {
 }
 
 func TestParsePromptVersion(t *testing.T) {
-	for _, s := range []string{"manual", "extract-v1", "extract-v2", "extract-v10"} {
+	for _, s := range []string{"manual", "extract-v1", "extract-v2", "extract-v10", "extract-v100"} {
 		if v, err := registry.ParsePromptVersion(s); err != nil || string(v) != s {
 			t.Errorf("ParsePromptVersion(%q) = %q, %v", s, v, err)
 		}

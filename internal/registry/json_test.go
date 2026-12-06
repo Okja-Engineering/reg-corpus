@@ -6,10 +6,12 @@ package registry_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/okja-engineering/reg-corpus/internal/meta"
 	"github.com/okja-engineering/reg-corpus/internal/registry"
 )
 
@@ -137,5 +139,107 @@ func TestJSONRefusesAnInvalidRecord(t *testing.T) {
 	}
 	if _, err := json.Marshal(valid()); err != nil {
 		t.Errorf("valid: %v", err)
+	}
+}
+
+// roundTrip: r's JSON has no null and reads back as want.
+func roundTrip(t *testing.T, name string, r, want *registry.Record) {
+	t.Helper()
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Errorf("%s: json.Marshal: %v", name, err)
+		return
+	}
+	if strings.Contains(string(b), "null") {
+		t.Errorf("%s: null in %s", name, b)
+	}
+	back, err := registry.ParseRecord(b)
+	if err != nil {
+		t.Errorf("%s: ParseRecord(json): %v\n%s", name, err, b)
+		return
+	}
+	if !reflect.DeepEqual(back, want) {
+		t.Errorf("%s: round trip =\n%#v\nwant\n%#v", name, back, want)
+	}
+}
+
+// TestJSONRoundTripsEveryC6State: each state the spec's C6 list names, a
+// cited field without cite or text among them, is a record ParseRecord
+// accepts, so its JSON has no null and reads back as it (C3).
+func TestJSONRoundTripsEveryC6State(t *testing.T) {
+	for _, s := range c6States() {
+		r, err := registry.ParseRecord([]byte(s.src))
+		if err != nil {
+			t.Fatalf("%s: %v", s.name, err)
+		}
+		roundTrip(t, s.name, r, r)
+	}
+}
+
+// TestJSONOfEmptyCollections: an empty but non-nil list or map, which
+// Validate accepts, writes as nil does, so it reads back nil (A5): the
+// round trip holds for records Validate accepts, empty collections read
+// back as absent.
+func TestJSONOfEmptyCollections(t *testing.T) {
+	empty := func(r *registry.Record) {
+		o := r.Body.(*registry.Obligation)
+		r.SupersededBy = []registry.ID{}
+		o.Action.Cite = []registry.AnchorID{}
+		o.Trigger = &registry.Cited{Cite: []registry.AnchorID{}}
+		o.Contents, o.Conditions = []registry.Cited{}, []registry.Cited{}
+		o.Exceptions, o.ReleaseConditions = []registry.Cited{}, []registry.Cited{}
+		r.Verification.SourceHashes = map[registry.AnchorID]meta.SHA256{}
+	}
+	none := func(r *registry.Record) {
+		o := r.Body.(*registry.Obligation)
+		o.Action.Cite = nil
+		o.Trigger = &registry.Cited{}
+	}
+	r, want := valid(), valid()
+	empty(r)
+	none(want)
+	if err := registry.Validate(r); err != nil {
+		t.Fatalf("Validate = %v", err)
+	}
+	a, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(a) != string(b) {
+		t.Errorf("empty collections write\n%s\nnil ones\n%s", a, b)
+	}
+	roundTrip(t, "empty collections", r, want)
+}
+
+// TestYAMLSafeBoundaries: in a quote, each character at the edge of what
+// a YAML reader takes back as itself is escaped exactly when it must be
+// (DEL, the C1 controls, U+FFFE, U+FFFF), written raw otherwise, and reads
+// back as itself (C4 L4).
+func TestYAMLSafeBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		r       rune
+		escaped bool
+	}{
+		{0x7e, false}, {0x7f, true}, {0x80, true}, {0x85, true}, {0x9f, true}, {0xa0, false},
+		{0xfffd, false}, {0xfffe, true}, {0xffff, true}, {0x10000, false},
+	} {
+		r := valid()
+		r.Body.(*registry.Obligation).Action.Text = "alpha" + string(tc.r) + "bravo"
+		b, err := json.Marshal(r)
+		if err != nil {
+			t.Fatalf("U+%04X: %v", tc.r, err)
+		}
+		esc := fmt.Sprintf(`alpha\u%04x`, tc.r)
+		if got := strings.Contains(string(b), esc); got != tc.escaped {
+			t.Errorf("U+%04X: escaped %v, want %v: %s", tc.r, got, tc.escaped, b)
+		}
+		if !tc.escaped && !strings.Contains(string(b), "alpha"+string(tc.r)+"bravo") {
+			t.Errorf("U+%04X: not written raw: %s", tc.r, b)
+		}
+		roundTrip(t, fmt.Sprintf("U+%04X", tc.r), r, r)
 	}
 }

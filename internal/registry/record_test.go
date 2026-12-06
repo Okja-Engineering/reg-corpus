@@ -281,9 +281,9 @@ func TestKind(t *testing.T) {
 }
 
 // TestCitedFieldsAndAnchors: for each golden, CitedFields yields exactly the
-// cited fields, in schema order, each pointing into the record; Anchors is
-// every anchor cited, sorted and distinct, a calendar term's day_type_cite
-// included (F7).
+// cited fields, in schema order (walk_test.go checks each is the record's
+// own); Anchors is every anchor cited, sorted and distinct, a calendar
+// term's day_type_cite included (F7).
 func TestCitedFieldsAndAnchors(t *testing.T) {
 	for _, g := range goldens() {
 		t.Run(g.file, func(t *testing.T) {
@@ -302,66 +302,6 @@ func TestCitedFieldsAndAnchors(t *testing.T) {
 				t.Errorf("Anchors() = %q, want %q", got, g.anchors)
 			}
 		})
-	}
-}
-
-// TestCitedFieldsPointIntoTheRecord: the yielded *Cited is the record's own
-// field, a compound part's its term's (design 3.4).
-func TestCitedFieldsPointIntoTheRecord(t *testing.T) {
-	var by golden
-	for _, g := range goldens() {
-		if g.file == "by-condition.yaml" {
-			by = g
-		}
-	}
-	o := by.want.Body.(*registry.Obligation)
-	c := o.Deadline.(*registry.Compound)
-	wantPtrs := map[string]*registry.Cited{
-		"action":                 &o.Action.Cited,
-		"deadline":               &c.Cited,
-		"deadline.parts[0]":      &c.Parts[0].Term.Cited,
-		"deadline.parts[0].when": c.Parts[0].When,
-		"deadline.parts[1]":      &c.Parts[1].Term.Cited,
-		"deadline.parts[1].when": c.Parts[1].When,
-	}
-	n := 0
-	for p, got := range by.want.CitedFields() {
-		n++
-		if got != wantPtrs[p] {
-			t.Errorf("%s: yields %p, want %p", p, got, wantPtrs[p])
-		}
-	}
-	if n != len(wantPtrs) {
-		t.Errorf("yields %d fields, want %d", n, len(wantPtrs))
-	}
-}
-
-// TestCitedFieldsStops: the iterator honors a break.
-func TestCitedFieldsStops(t *testing.T) {
-	r := goldens()[0].want
-	n := 0
-	for range r.CitedFields() {
-		n++
-		if n == 2 {
-			break
-		}
-	}
-	if n != 2 {
-		t.Errorf("ran %d times", n)
-	}
-}
-
-// TestCitedFieldsOfNoBody: a record with no body, or a typed-nil one, has no
-// cited fields and no anchors, and neither call panics.
-func TestCitedFieldsOfNoBody(t *testing.T) {
-	for _, b := range []registry.Body{nil, (*registry.Obligation)(nil), (*registry.AnchorRule)(nil)} {
-		r := &registry.Record{Body: b}
-		for p := range r.CitedFields() {
-			t.Errorf("%T: yields %s", b, p)
-		}
-		if a := r.Anchors(); len(a) != 0 {
-			t.Errorf("%T: Anchors() = %q", b, a)
-		}
 	}
 }
 
@@ -397,17 +337,18 @@ const calTerm = "{amount: 11, day_type: calendar, day_type_cite: 9999-99-day, an
 const verified = "verification: {level: text-verified, by: Test Person, on: 2026-12-01, method: proposal_review, " +
 	"source_hashes: {9999-99-a-1: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}}"
 
-// TestTheC6StatesParse: each state the spec's C6 list names (design section
-// 5) parses, and the value holds it, so step 13 reports it under its own
-// rule.
-func TestTheC6StatesParse(t *testing.T) {
+// c6State is a state the spec's C6 list names (design section 5): a
+// document holding it, and how its value shows it.
+type c6State struct {
+	name string
+	src  string
+	ok   func(r *registry.Record) bool
+}
+
+func c6States() []c6State {
 	oblig := func(r *registry.Record) *registry.Obligation { return r.Body.(*registry.Obligation) }
 	term := func(r *registry.Record) *registry.Term { return oblig(r).Deadline.(*registry.Term) }
-	for _, tc := range []struct {
-		name string
-		src  string
-		ok   func(r *registry.Record) bool
-	}{
+	return []c6State{
 		{"quotes: a cited field with no cite", oblBase + "trigger: {text: echo foxtrot golf hotel}\n",
 			func(r *registry.Record) bool { return oblig(r).Trigger.Cite == nil && oblig(r).Trigger.Text != "" }},
 		{"quotes: a cited field with no text", oblBase + "trigger: {cite: 9999-99-a-1}\n",
@@ -462,7 +403,13 @@ func TestTheC6StatesParse(t *testing.T) {
 			func(r *registry.Record) bool { return r.Verification.SourceHashes == nil }},
 		{"registry state: a registry-level record below text-verified is representable", oblBase,
 			func(r *registry.Record) bool { return r.Verification.Level == registry.LevelFetched }},
-	} {
+	}
+}
+
+// TestTheC6StatesParse: each state the spec's C6 list names parses, and the
+// value holds it, so step 13 reports it under its own rule.
+func TestTheC6StatesParse(t *testing.T) {
+	for _, tc := range c6States() {
 		t.Run(tc.name, func(t *testing.T) {
 			r, err := registry.ParseRecord([]byte(tc.src))
 			if err != nil {

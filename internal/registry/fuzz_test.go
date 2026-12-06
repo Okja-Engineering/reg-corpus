@@ -60,9 +60,13 @@ func FuzzParseRecord(f *testing.F) {
 }
 
 // FuzzParseInventory: ParseInventory never panics, and returns an inventory
-// or a *SchemaError, never both.
+// or a *SchemaError, never both; an inventory it returns is one Validate
+// accepts, and Entry finds each of its entries as written.
 func FuzzParseInventory(f *testing.F) {
 	seed(f, "testdata/inventory/*.yaml")
+	for _, row := range inventoryRows() {
+		f.Add([]byte(row.src))
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		inv, err := registry.ParseInventory(data)
 		if (inv == nil) == (err == nil) {
@@ -74,9 +78,12 @@ func FuzzParseInventory(f *testing.F) {
 			}
 			return
 		}
+		if err := inv.Validate(); err != nil {
+			t.Fatalf("Validate refuses what ParseInventory returned: %v", err)
+		}
 		for _, e := range inv.Entries {
-			if _, ok := inv.Entry(e.Anchor); !ok {
-				t.Fatalf("no entry for %s", e.Anchor)
+			if got, ok := inv.Entry(e.Anchor); !ok || !reflect.DeepEqual(got, e) {
+				t.Fatalf("Entry(%s) = %+v, %v; want %+v", e.Anchor, got, ok, e)
 			}
 		}
 	})
