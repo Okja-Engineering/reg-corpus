@@ -7,6 +7,7 @@ package check
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -136,14 +137,6 @@ func TestRegistryStateRules(t *testing.T) {
 				logP + "line 1: " + notLine, logP + "line 2: " + notLine, logP + "line 3: " + notLine,
 				logP + "line 4: " + notLine, logP + "line 5: " + notLine, logP + "line 6: " + notLine,
 				logP + "line 7: " + notLine},
-		},
-		{
-			name: "a line whose rev or verification disagrees with the record's",
-			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yaml": gate,
-				"registry/verify.log":                 "RX-41-TEST-01, 1, " + sum(gate) + ", someone else, 2026-11-21, proposal_review\n",
-			},
-			code: 1, lines: []string{p1 + "the verify.log line for this file disagrees with the record's rev or verification"},
 		},
 		{
 			name:  "non-RX file fails",
@@ -290,25 +283,60 @@ func TestRegistryStateRules(t *testing.T) {
 	}
 }
 
+const disagrees = p1 + "the verify.log line for this file disagrees with the record's rev or verification"
+
+// A record's matching verify.log line agrees with it on rev, by, on and
+// method (G05): the line is the gate fixture's, and the record differs in
+// each in turn.
+func TestLogLineAgreesWithTheRecord(t *testing.T) {
+	for _, tc := range []struct{ field, from, to string }{
+		{"rev", "rev: 1\n", "rev: 2\n"},
+		{"by", "  by: tester\n", "  by: someone else\n"},
+		{"on", "  on: 2026-11-21\n", "  on: 2026-11-22\n"},
+		{"method", "  method: proposal_review\n", "  method: blind_rederive\n"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			body := strings.Replace(gate, tc.from, tc.to, 1)
+			if body == gate {
+				t.Fatalf("%q is not in the gate fixture", tc.from)
+			}
+			root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": body, "registry/verify.log": logLine(id1, sum(body))})
+			check(t, root, corpusFlags, 1, disagrees)
+		})
+	}
+}
+
 // A record that parses is verified (G01, alone below text-verified), with
 // every review field (G02) and a prompt_version (G03).
 func TestRegistryRecordsAreVerified(t *testing.T) {
 	fetched := strings.Replace(gate, "verification:\n  level: text-verified\n  by: tester\n  on: 2026-11-21\n  method: proposal_review\n",
 		"verification:\n  level: fetched\n", 1)
 	fetched = fetched[:strings.Index(fetched, "  source_hashes:")]
-	noBy := strings.Replace(gate, "  by: tester\n", "", 1)
 	noPrompt := strings.Replace(gate, "prompt_version: manual\n", "", 1)
-	for _, tc := range []struct {
+	type tcase struct {
 		name, body string
 		lines      []string
-	}{
+	}
+	cases := []tcase{
 		{"below text-verified: G01, not G02 for review fields its level can't hold", fetched, []string{
-			p1 + "the verify.log line for this file disagrees with the record's rev or verification",
-			p1 + "below text-verified; registry/ holds only verified records"}},
-		{"a review field missing", noBy, []string{p1 + "the verify.log line for this file disagrees with the record's rev or verification",
-			p1 + "verification.by: missing (incomplete verification)"}},
+			disagrees, p1 + "below text-verified; registry/ holds only verified records"}},
 		{"no prompt_version", noPrompt, []string{p1 + "prompt_version: no prompt_version"}},
-	} {
+	}
+	// Each review field missing: G02 at it, and G05 for the three the
+	// verify.log line also holds.
+	for _, k := range []string{"by", "on", "method", "source_hashes"} {
+		body := regexp.MustCompile(`(?m)^  `+k+`:.*\n(    .*\n)*`).ReplaceAllString(gate, "")
+		if body == gate {
+			t.Fatalf("the gate fixture has no %s", k)
+		}
+		missing := p1 + "verification." + k + ": missing (incomplete verification)"
+		if k == "source_hashes" {
+			cases = append(cases, tcase{"no " + k, body, []string{missing}})
+		} else {
+			cases = append(cases, tcase{"no " + k, body, []string{disagrees, missing}})
+		}
+	}
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := corpus(t, map[string]string{
 				"registry/records/RX-41-TEST-01.yaml": tc.body,

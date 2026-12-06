@@ -12,7 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/okja-engineering/reg-corpus/internal/anchors"
+	"github.com/okja-engineering/reg-corpus/internal/l0"
 	"github.com/okja-engineering/reg-corpus/internal/lookup"
+	"github.com/okja-engineering/reg-corpus/internal/meta"
 	"github.com/okja-engineering/reg-corpus/internal/registry"
 )
 
@@ -186,6 +189,13 @@ func TestValues(t *testing.T) {
 		{"an amount read in the quote", goodTerm, ""},
 		{"an amount not in the quote", strings.Replace(goodTerm, "amount: 5", "amount: 6", 1),
 			"amount is not a number read in the term's quote"},
+		// V01 holds for every day type with an amount, not one.
+		{"an amount not in the quote, calendar", strings.Replace(goodTerm, "amount: 5, day_type: excluding_weekends_holidays", "amount: 6, day_type: calendar, day_type_cite: 1024-31-day", 1),
+			"amount is not a number read in the term's quote"},
+		{"an amount not in the quote, entity_business_day", strings.Replace(goodTerm, "amount: 5, day_type: excluding_weekends_holidays", "amount: 6, day_type: entity_business_day", 1),
+			"amount is not a number read in the term's quote"},
+		{"an amount in the quote, calendar", strings.Replace(goodTerm, "day_type: excluding_weekends_holidays", "day_type: calendar, day_type_cite: 1024-31-day", 1), ""},
+		{"an amount in the quote, entity_business_day", strings.Replace(goodTerm, "day_type: excluding_weekends_holidays", "day_type: entity_business_day", 1), ""},
 		{"excluding_weekends_holidays without Saturdays", strings.Replace(goodTerm, quoteB2iB, "Notify the borrower in writing within 5 days", 1),
 			`excluding_weekends_holidays, but the quote lacks the word "Saturdays"`},
 		{"calendar with another day_type_cite", strings.Replace(goodTerm, "day_type: excluding_weekends_holidays", "day_type: calendar, day_type_cite: 1024-30-d", 1),
@@ -202,8 +212,8 @@ func TestValues(t *testing.T) {
 				check(t, root, stagingFlags, 1, sp("C6 values", id1)+"deadline: W02")
 			}
 			anchors := []string{"1024-41-b-2-i-B", "1024-41-b-2-i"}
-			if strings.Contains(tc.term, "day_type_cite") {
-				anchors = append(anchors, "1024-30-d")
+			if m := regexp.MustCompile(`day_type_cite: ([^,]+),`).FindStringSubmatch(tc.term); m != nil {
+				anchors = append(anchors, m[1])
 			}
 			root = corpus(t, registered(verified(t, body, anchors...)))
 			if tc.text == "" {
@@ -258,6 +268,49 @@ func TestLeadIns(t *testing.T) {
 		check(t, corpus(t, registered(verified(t, without, "1024-41-b-2-i-B"))), corpusFlags, 1,
 			rp("C6 lead-ins", id1)+"action.cite[0]: cites an anchor under a conditional lead-in the record doesn't cite")
 	})
+	// No committed anchor is under two conditional lead-ins, so this L0 is
+	// the committed one with invented text: (c)(3)(i)(D) made conditional
+	// ("if applicable"), over (D)(1), whose other conditional ancestor is
+	// (c)(3)(i). Citing (D)(1) alone is one L01 line, not one per lead-in.
+	t.Run("an anchor under two uncited conditional lead-ins is one line", func(t *testing.T) {
+		const d1 = "1024-41-c-3-i-D-1"
+		root := corpus(t, stagedFiles(proposal(obligation(id1,
+			"action:\n  summary: test action\n  cite: "+d1+"\n  text: \"the servicer has not made the first notice or filing\"\n"))))
+		rewriteRaw(t, root, src41, "and, as applicable, either:", "and, if applicable, either:")
+		if r, err := table(root).Index().Resolve(d1); err != nil || len(r.LeadIns) != 2 {
+			t.Fatalf("Resolve(%s) = %v, %v; want two lead-ins", d1, r.LeadIns, err)
+		}
+		check(t, root, stagingFlags, 1, sp("C6 lead-ins", id1)+"action.cite[0]: L01")
+	})
+}
+
+// rewriteRaw replaces from with to in source s's raw XML under root, as
+// invented text, and derives its stored files again (regcorpus parse's
+// anchors.Write), so the source passes its stored check.
+func rewriteRaw(t *testing.T, root string, s l0.Source, from, to string) {
+	t.Helper()
+	m, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(s.MetaPath())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	date := regexp.MustCompile(`(?m)^source_version_date: "([0-9-]+)"$`).FindSubmatch(m)
+	if date == nil {
+		t.Fatal("no source_version_date")
+	}
+	p := filepath.Join(root, filepath.FromSlash(s.RawPath(meta.Date(date[1]))))
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(raw), from, to, 1)
+	if edited == string(raw) {
+		t.Fatalf("%q is not in %s", from, p)
+	}
+	m = regexp.MustCompile(`(?m)^sha256_raw: "[0-9a-f]{64}"$`).ReplaceAll(m, []byte(`sha256_raw: "`+l0.SHA256Hex([]byte(edited))+`"`))
+	write(t, root, map[string]string{s.RawPath(meta.Date(date[1])): edited, s.MetaPath(): string(m)})
+	if _, err := anchors.Write(root, s); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestHashesOnRecords(t *testing.T) {
@@ -274,6 +327,8 @@ func TestHashesOnRecords(t *testing.T) {
 		{"a stale entry", stale, []string{rp("C6 hashes", id1) + "action.cite[0]: its source_hashes entry is not the anchor's sha256 (its text changed since verification)"}},
 		{"a missing entry", missing, []string{rp("C6 hashes", id1) + "action.cite[0]: no verification.source_hashes entry for this anchor"}},
 		{"an entry for an anchor not cited", extra, []string{rp("C6 hashes", id1) + "verification.source_hashes: source_hashes holds an entry for an anchor the record doesn't cite"}},
+		{"two entries for anchors not cited are one line", verified(t, body, "1024-30-d", "1024-41-b-2-i", "1024-41-a", "1024-41-d"),
+			[]string{rp("C6 hashes", id1) + "verification.source_hashes: source_hashes holds an entry for an anchor the record doesn't cite"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code := 1
@@ -324,6 +379,23 @@ func TestL0Refusals(t *testing.T) {
 		write(t, root, map[string]string{"sources/ecfr/title-12/1024.30/text.md": "edited\n"})
 		check(t, root, []string{"--corpus", "--tree", "HEAD"}, 0)
 	})
+	// l0 reads a source's raw/ unfiltered: an entry there that isn't a
+	// regular file, of any such kind a tree holds, refuses the source,
+	// copied as a dangling symlink and never followed.
+	for _, tc := range []struct{ kind, mode string }{{"symlink", "120000"}, {"gitlink", "160000"}} {
+		t.Run("a "+tc.kind+" in a tree's raw/ refuses its source", func(t *testing.T) {
+			root := repo(t, nil)
+			oid := gitT(t, root, "hash-object", "-w", "go.mod")
+			if tc.kind == "gitlink" {
+				oid = gitT(t, root, "rev-parse", "HEAD")
+			}
+			gitT(t, root, "update-index", "--add", "--cacheinfo", tc.mode+","+oid+","+srcDir+"/1024.30/raw/extra")
+			code, got := lines(t, "--corpus", "--root", root, "--tree", gitT(t, root, "write-tree"))
+			if code != 1 || len(got) != 1 || !strings.HasPrefix(got[0], "C6 hashes: "+srcDir+"/1024.30: an L0 source refuses") {
+				t.Fatalf("exit %d, lines %q; want one H04 line for 1024.30", code, got)
+			}
+		})
+	}
 	t.Run("a tree's sources/ entry the copy refuses is H05", func(t *testing.T) {
 		root := repo(t, nil)
 		blob := gitT(t, root, "hash-object", "-w", "go.mod")
@@ -367,10 +439,31 @@ func TestTreeCopyRefusesAFoldedName(t *testing.T) {
 func TestTopLevelNames(t *testing.T) {
 	root := corpus(t, map[string]string{"Staging/x": "x", "SOURCES.md": "x", "café/x": "x", "notes.txt": "x"})
 	for _, flags := range [][]string{corpusFlags, stagingFlags} {
-		check(t, root, flags, 1,
+		checkReaders(t, root, flags, 1,
 			"C6 registry-state: Staging: "+folds,
 			"C6 registry-state: café: "+nonASCII,
 		)
+	}
+	// Each name the readers read, in another ASCII case and under full case
+	// folding (ſ, long s, folds to s), committed beside the real sources/
+	// (a case-folding filesystem can't hold both): G13, in every mode. A
+	// Registry/ is also walked as a registry under --corpus.
+	for _, n := range []string{"registry", "staging", "sources"} {
+		for _, v := range []string{strings.ToUpper(n[:1]) + n[1:], strings.Replace(n, "s", "ſ", 1)} {
+			t.Run(v, func(t *testing.T) {
+				root := repo(t, nil)
+				blob := gitT(t, root, "hash-object", "-w", "go.mod")
+				gitT(t, root, "update-index", "--add", "--cacheinfo", "100644,"+blob+","+v+"/x")
+				tree := gitT(t, root, "write-tree")
+				g13 := "C6 registry-state: " + v + ": " + folds
+				if isRegistry(v) {
+					check(t, root, []string{"--corpus", "--tree", tree}, 1, g13, "C6 registry-state: "+v+"/x: "+layout)
+				} else {
+					check(t, root, []string{"--corpus", "--tree", tree}, 1, g13)
+				}
+				check(t, root, []string{"--staging", "--tree", tree}, 1, g13)
+			})
+		}
 	}
 }
 
@@ -382,7 +475,6 @@ func TestStagingStructure(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		files map[string]string
-		dirs  []string
 		lines []string
 	}{
 		{name: "a proposal at fetched", files: stagedFiles(good)},
@@ -393,9 +485,9 @@ func TestStagingStructure(t *testing.T) {
 			lines: []string{"C6 registry-state: staging: <entry 1>: Z01"}},
 		{name: "a lowercase id or .yml", files: map[string]string{"staging/rx-41-test-01.yaml": good, "staging/RX-41-TEST-01.yml": good},
 			lines: []string{"C6 registry-state: staging: RX-41-TEST-01.yml: Z01", "C6 registry-state: staging: rx-41-test-01.yaml: Z01"}},
-		{name: "a directory", dirs: []string{"staging/RX-41-TEST-03.yaml"},
+		{name: "a directory", files: map[string]string{"staging/RX-41-TEST-03.yaml/x": "x"},
 			lines: []string{"C6 registry-state: staging: RX-41-TEST-03.yaml: Z01"}},
-		{name: "a .gitkeep directory", dirs: []string{"staging/.gitkeep"},
+		{name: "a .gitkeep directory", files: map[string]string{"staging/.gitkeep/x": "x"},
 			lines: []string{"C6 registry-state: staging: .gitkeep: Z02"}},
 		{name: "staging as a file", files: map[string]string{"staging": "x"},
 			lines: []string{"C6 registry-state: staging: <document>: G14"}},
@@ -407,8 +499,14 @@ func TestStagingStructure(t *testing.T) {
 			lines: []string{sp("C6 registry-state", id1) + "verification: W04"}},
 		{name: "an id that isn't the file's name", files: map[string]string{"staging/RX-41-TEST-02.yaml": good},
 			lines: []string{sp("C6 references", id2) + "id: X05"}},
-		{name: "a proposal a verify.log line has decided",
+		{name: "a proposal a rejected verify.log line has decided",
 			files: merge(stagedFiles(good), map[string]string{"registry/verify.log": logLine(id1, "")}),
+			lines: []string{sp("C6 registry-state", id1) + "<document>: G16"}},
+		{name: "a proposal an accepted verify.log line has decided",
+			files: merge(stagedFiles(good), map[string]string{"registry/verify.log": logLine(id1, sum("accepted"))}),
+			lines: []string{sp("C6 registry-state", id1) + "<document>: G16"}},
+		{name: "a proposal two verify.log lines have decided is one line",
+			files: merge(stagedFiles(good), map[string]string{"registry/verify.log": logLine(id1, "") + logLine(id1, sum("accepted"))}),
 			lines: []string{sp("C6 registry-state", id1) + "<document>: G16"}},
 		{name: "a proposal's next rev isn't decided",
 			files: merge(stagedFiles(strings.Replace(good, "rev: 1", "rev: 2", 1)), map[string]string{"registry/verify.log": logLine(id1, "")})},
@@ -417,17 +515,12 @@ func TestStagingStructure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := corpus(t, tc.files)
-			for _, d := range tc.dirs {
-				if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(d)), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
 			code := 1
 			if tc.lines == nil {
 				code = 0
 			}
 			for _, flags := range [][]string{corpusFlags, stagingFlags} {
-				check(t, root, flags, code, tc.lines...)
+				checkReaders(t, root, flags, code, tc.lines...)
 			}
 		})
 	}
@@ -439,7 +532,7 @@ func TestStagingSymlinkIsNotFollowed(t *testing.T) {
 	root := corpus(t, nil)
 	mklink(t, elsewhere, filepath.Join(root, "staging"))
 	for _, flags := range [][]string{corpusFlags, stagingFlags} {
-		check(t, root, flags, 1, "C6 registry-state: staging: <document>: G14")
+		checkReaders(t, root, flags, 1, "C6 registry-state: staging: <document>: G14")
 	}
 }
 
@@ -516,6 +609,17 @@ func TestReferences(t *testing.T) {
 			files := map[string]string{"registry/records/RX-41-TEST-02.yaml": body, "registry/verify.log": logLine(id2, sum(body))}
 			check(t, corpus(t, files), corpusFlags, 1, rp("C6 references", id2)+"id: id is not the file's name")
 		})
+		// A registry record names registry records only: each reference to a
+		// record only staging/ holds names none.
+		for _, tc := range []struct{ name, body, line string }{
+			{"applies_to", anchorRule(id9, id2), rp("C6 references", id9) + "applies_to[0]: applies_to names no record"},
+			{"superseded_by", superseded(id9, id2), rp("C6 references", id9) + "superseded_by[0]: superseded_by names no record"},
+		} {
+			t.Run(tc.name+" names a record only staging/ holds", func(t *testing.T) {
+				files := merge(registered(v(tc.body)), stagedFiles(proposal(obl(id2))))
+				check(t, corpus(t, files), corpusFlags, 1, tc.line)
+			})
+		}
 	})
 	t.Run("staged", func(t *testing.T) {
 		for _, tc := range []struct {
@@ -569,12 +673,32 @@ func TestDuplicates(t *testing.T) {
 	b := proposal(obligation(id2, strings.Replace(action30, "test action", "another summary", 1)))
 	spaced := proposal(obligation(id2, strings.Replace(action30, "confirmed successor", "confirmed  successor", 1)))
 	other := proposal(obligation(id2, "action:\n  summary: test action\n  cite: 1024-30-d\n  text: \"successor in interest shall be considered a borrower\"\n"))
-	check(t, corpus(t, stagedFiles(a, b)), stagingFlags, 1,
-		sp("C6 duplicates", id1)+"action: D01", sp("C6 duplicates", id2)+"action: D01")
-	check(t, corpus(t, stagedFiles(a, spaced)), stagingFlags, 1,
-		sp("C6 duplicates", id1)+"action: D01", sp("C6 duplicates", id2)+"action: D01")
-	check(t, corpus(t, stagedFiles(a, other)), stagingFlags, 0)
-	check(t, corpus(t, stagedFiles(a, b)), corpusFlags, 0)
+	// The same quote under another cite set: a group is cite and quote both.
+	const quoteC1 = "if a servicer receives a complete loss mitigation application"
+	onC1 := func(id, cite string) string {
+		return proposal(obligation(id, "action:\n  summary: test action\n  cite: "+cite+"\n  text: \""+quoteC1+"\"\n"))
+	}
+	pair := []string{sp("C6 duplicates", id1) + "action: D01", sp("C6 duplicates", id2) + "action: D01"}
+	for _, tc := range []struct {
+		name   string
+		bodies []string
+		lines  []string
+	}{
+		{"the same cite and quote", []string{a, b}, pair},
+		{"the same cite and a quote that normalizes the same", []string{a, spaced}, pair},
+		{"the same cite and another quote", []string{a, other}, nil},
+		{"the same quote and another cite", []string{onC1(id1, "1024-41-c-1"), onC1(id2, "[1024-41-c-1, 1024-41-c-1-i]")}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code := 1
+			if tc.lines == nil {
+				code = 0
+			}
+			root := corpus(t, stagedFiles(tc.bodies...))
+			checkReaders(t, root, stagingFlags, code, tc.lines...)
+			check(t, root, corpusFlags, 0) // --corpus doesn't judge duplicates
+		})
+	}
 }
 
 // A proposal's schema problems print as staged codes, which name no

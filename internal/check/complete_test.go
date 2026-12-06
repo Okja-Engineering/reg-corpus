@@ -128,11 +128,18 @@ func TestCoverageAndReviewed(t *testing.T) {
 		t.Errorf("report %q", r)
 	}
 
-	// Cited only by a withdrawn record, or only as a day_type_cite: not cited.
-	withdrawn := verified(t, strings.Replace(obligation(id1, action+trigger41), "status: active", "status: withdrawn", 1), cited, "1024-41-b-2-i")
-	_, vs, _ = complete(t, corpus(t, merge(registered(withdrawn), map[string]string{invPath: inv.String()})))
-	if !slices.Contains(vs, k01(cited)) {
-		t.Errorf("a withdrawn record's cite counts: %q", vs)
+	// Cited only by a record of each status but active: not cited. The
+	// superseded one parses (its successor is active and cites nothing
+	// inventoried).
+	successor := verified(t, obligation(id2, action30), "1024-30-d")
+	for _, status := range []string{"withdrawn", "superseded\nsuperseded_by: [" + id2 + "]"} {
+		body := verified(t, strings.Replace(obligation(id1, action+trigger41), "status: active", "status: "+status, 1), cited, "1024-41-b-2-i")
+		_, vs, _ = complete(t, corpus(t, merge(registered(body, successor), map[string]string{invPath: inv.String()})))
+		if !slices.Contains(vs, k01(cited)) || slices.ContainsFunc(vs, func(l string) bool {
+			return !strings.HasPrefix(l, "C6 coverage: ") && !strings.HasPrefix(l, "C6 reviewed: ") && l != topicsT01
+		}) {
+			t.Errorf("a %s record: %q; want its cite not to count, and no other rule's line", status, vs)
+		}
 	}
 }
 

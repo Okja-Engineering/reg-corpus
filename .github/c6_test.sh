@@ -66,6 +66,9 @@ printf '.github/\n.githooks/\n' >>"$R/.git/info/exclude"
 g checkout -q -b good "$main"
 printf 'notes\n' >"$R/notes.txt"
 good=$(commit "a good change") || die "commit"
+g checkout -q -b stray "$main"
+mkdir -p "$R/staging" && printf 'notes\n' >"$R/staging/notes.txt"
+stray=$(commit "a stray file in staging/") || die "commit"
 g checkout -q -b weak "$main"
 cp "$tmp/evil.go" "$R/internal/check/check.go" && rec
 weak=$(commit "a weakened checker and an unlogged record") || die "commit"
@@ -139,6 +142,8 @@ run 0 "origin/main without a checker: the base's checker passes a good change" "
 origin_main "$main"
 run 0 "a base with a checker passes a good change" "$main" "$good" "C6 checker built from origin/main"
 run 1 "a base with a checker rejects a weakened checker's commit" "$main" "$weak" "$C6"
+run 1 "origin/main's checker rejects a commit with a stray file in staging/" "$main" "$stray" \
+  "C6 registry-state: staging: notes.txt: Z01"
 run 1 "on push: origin/main's checker rejects a weakened checker's commit" refs/remotes/origin/main "$weak" "$C6"
 run 1 "a non-main base with its own weakened checker: origin/main's checker rejects" \
   "$weakbase" "$onweak" "$C6"

@@ -146,6 +146,20 @@ func check(t *testing.T, root string, flags []string, code int, wantLines ...str
 	want(t, c, got, code, wantLines...)
 }
 
+// checkReaders holds both readers to code and lines under flags: the
+// working tree at root (LoadDir), then root committed as a git tree
+// (LoadTree), since `check --tree T` is `check` on a clean checkout of T.
+// root's every file is committed, so it must hold none git can't add.
+func checkReaders(t *testing.T, root string, flags []string, code int, wantLines ...string) {
+	t.Helper()
+	check(t, root, flags, code, wantLines...)
+	if _, err := os.Lstat(filepath.Join(root, ".git")); err != nil {
+		gitT(t, root, "init", "-q")
+	}
+	gitT(t, root, "add", "-A")
+	check(t, root, append(append([]string{}, flags...), "--tree", gitT(t, root, "write-tree")), code, wantLines...)
+}
+
 var (
 	corpusFlags  = []string{"--corpus"}
 	stagingFlags = []string{"--staging"}
