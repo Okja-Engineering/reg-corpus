@@ -40,7 +40,7 @@ func TestOperativeListsEveryOperativeAnchor(t *testing.T) {
 // with no selection.yaml to read exits 2, not 1.
 func TestUsage(t *testing.T) {
 	k := testCorpus(t)
-	for _, args := range [][]string{nil, {"x"}, {"operative", "x"}, {"draw", "x"}, {"draw", "-y"}, {"lint", "x"}, {"lint"}} {
+	for _, args := range [][]string{nil, {"x"}, {"operative", "x"}, {"draw", "x"}, {"draw", "-y"}, {"draw", "-check", "-fetch"}, {"draw", "-dry"}, {"draw", "-round", "5"}, {"draw", "-check", "-dry", "-round", "5"}, {"draw", "-dry", "-round", "0"}, {"draw", "-dry", "-round", "x"}, {"lint", "x"}, {"lint"}} {
 		var out, errw strings.Builder
 		if code := runIn(args, k, t.TempDir(), &out, &errw); code != 2 || errw.Len() == 0 {
 			t.Errorf("%v: exit %d, stderr %q; want 2", args, code, errw.String())
