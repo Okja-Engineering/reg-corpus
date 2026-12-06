@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
@@ -31,6 +32,9 @@ const (
 	msgCite      = "not an anchor ID or a list of them"
 	msgCompound  = "not a key of a compound deadline"
 	msgNest      = "not a key of a part; parts don't nest"
+	msgNotUTF8   = "not UTF-8; write UTF-8 without a byte order mark"
+	msgBOM       = "a byte order mark; write UTF-8 without one"
+	msgBreak     = `a raw NEL, LS or PS line break; write it escaped (\N, \L or \P) in a double-quoted string`
 )
 
 // ParseRecord reads one record file's bytes (spec "L1 record", "Anchor
@@ -67,6 +71,9 @@ func ParseRecord(data []byte) (*Record, error) {
 // from the YAML library, whose text is never passed on, since it can repeat
 // the file's (design 3.7, rule 3).
 func document(data []byte) (*yaml.Node, []Problem) {
+	if p, ok := encoding(data); !ok {
+		return nil, []Problem{p}
+	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var doc yaml.Node
 	if err := dec.Decode(&doc); err != nil {
@@ -94,6 +101,35 @@ func document(data []byte) (*yaml.Node, []Problem) {
 		return nil, []Problem{{Line: root.Line, Column: root.Column, Msg: msgNotMapping}}
 	}
 	return root, nil
+}
+
+// encoding checks that data is UTF-8 with no byte order mark, so a file has
+// one byte form and its sha256 (verify.log's) one meaning, and that it
+// holds no raw NEL, LS or PS, which the YAML library reads as a line break
+// or folds into a space, so a quote would not read back as written (ADR
+// 0020). It returns the first problem, where it is.
+func encoding(data []byte) (Problem, bool) {
+	if bytes.HasPrefix(data, []byte("\uFEFF")) {
+		return Problem{Line: 1, Column: 1, Msg: msgBOM}, false
+	}
+	p := Problem{Line: 1, Column: 1}
+	for i := 0; i < len(data); {
+		r, n := utf8.DecodeRune(data[i:])
+		switch {
+		case r == utf8.RuneError && n == 1:
+			p.Msg = msgNotUTF8
+			return p, false
+		case r == '\u0085' || r == '\u2028' || r == '\u2029':
+			p.Msg = msgBreak
+			return p, false
+		case r == '\n' || (r == '\r' && (i+1 == len(data) || data[i+1] != '\n')):
+			p.Line, p.Column = p.Line+1, 1
+		case r != '\r':
+			p.Column++
+		}
+		i += n
+	}
+	return Problem{}, true
 }
 
 var libraryLine = regexp.MustCompile(`\bline ([0-9]+)\b`)
