@@ -107,6 +107,9 @@ func Operative(n *parse.Node) (bool, error) {
 	return rest != "", nil
 }
 
+// ConditionalLeadIn is a stub for the red commit.
+func ConditionalLeadIn(n *parse.Node) (bool, error) { return false, nil }
+
 // lead is the start of n's own text, verbatim, that the operative test
 // takes away before the separator: its label ("(b)", or a Supplement I
 // comment's "1." or sub-item's "i.": parse.Kind.Label) and, if n has a
