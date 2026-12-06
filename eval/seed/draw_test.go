@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -77,16 +78,48 @@ func eligibleYAML(lists [][]string) string {
 	return b.String()
 }
 
-// setUp writes lists, round 1000 and its beacon made from tag into a new
-// directory, and returns it and the seed string.
-func setUp(t *testing.T, lists [][]string, tag string) (dir, seed string) {
+// Drand quicknet's genesis and period, worked out here from the chain's
+// /info (ADR 0019, "Seed string"): round r is published at genesis +
+// (r-1)×period, so round 1000 at round1000.
+const (
+	quicknetGenesisTest = 1692803367
+	quicknetPeriodTest  = 3
+	round1000           = quicknetGenesisTest + 999*quicknetPeriodTest
+)
+
+// commitAt commits everything in dir with committer (and author) time
+// unix.
+func commitAt(t *testing.T, dir, msg string, unix int64) {
+	t.Helper()
+	gitIn(t, dir, "add", "-A")
+	cmd := exec.Command("git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", msg)
+	cmd.Dir = dir
+	date := fmt.Sprintf("@%d +0000", unix)
+	cmd.Env = append(os.Environ(), "GIT_COMMITTER_DATE="+date, "GIT_AUTHOR_DATE="+date)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v\n%s", err, out)
+	}
+}
+
+// seedRepo writes lists, round 1000 and its beacon made from tag into a
+// new git repo, committed at unix, and returns it and the seed string.
+func seedRepo(t *testing.T, lists [][]string, tag string, unix int64) (dir, seed string) {
 	t.Helper()
 	dir = t.TempDir()
+	gitIn(t, dir, "init", "-q")
 	write(t, dir, eligiblePath, eligibleYAML(lists))
 	write(t, dir, roundPath, "1000\n")
 	js, seed := beacon(1000, tag)
 	write(t, dir, beaconPath, js)
+	commitAt(t, dir, "seed files", unix)
 	return dir, seed
+}
+
+// setUp is seedRepo with round.txt committed a minute before round 1000's
+// time, as A3 fixes a round in the future.
+func setUp(t *testing.T, lists [][]string, tag string) (dir, seed string) {
+	t.Helper()
+	return seedRepo(t, lists, tag, round1000-60)
 }
 
 // pool is n operative anchors outside the fixed na scope, pairwise
@@ -428,5 +461,64 @@ func TestDrawValidates(t *testing.T) {
 	}
 	if code, _, stderr := drawIn(t, k, dir, "-check"); code != 1 || !bytes.Contains([]byte(stderr), []byte(beaconPath)) {
 		t.Errorf("no beacon, -check: exit %d, %s", code, stderr)
+	}
+}
+
+// TestDrawRefusesARoundFixedLate (the chief of staff's Round 8 ruling on
+// D7): draw, and draw -check, refuse unless round R's published time is
+// later than the committer time of the commit that adds round.txt, so the
+// round was in the future when it was fixed; a round.txt no commit adds is
+// refused too. Exit 1, nothing written.
+func TestDrawRefusesARoundFixedLate(t *testing.T) {
+	k := testCorpus(t)
+	lists := standardLists(t, k)
+	for _, tc := range []struct {
+		name   string
+		commit int64
+		ok     bool
+	}{
+		{"a second before the round's time", round1000 - 1, true},
+		{"at the round's time", round1000, false},
+		{"an hour after it", round1000 + 3600, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := seedRepo(t, lists, "a", tc.commit)
+			code, stdout, stderr := drawIn(t, k, dir)
+			_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(selectionPath)))
+			switch {
+			case tc.ok && (code != 0 || err != nil):
+				t.Errorf("exit %d, %s; want 0 and a selection", code, stderr)
+			case !tc.ok && (code != 1 || stdout != "" || !strings.Contains(stderr, "round 1000's time") || !strings.Contains(stderr, "is not later than") || !os.IsNotExist(err)):
+				t.Errorf("exit %d, stdout %q, stderr %q; want 1, nothing written, and the round's time named", code, stdout, stderr)
+			}
+		})
+	}
+
+	early, _ := seedRepo(t, lists, "a", round1000-1)
+	if code, _, stderr := drawIn(t, k, early); code != 0 {
+		t.Fatalf("draw: %s", stderr)
+	}
+	late, _ := seedRepo(t, lists, "a", round1000)
+	write(t, late, selectionPath, read(t, early, selectionPath))
+	if code, stdout, stderr := drawIn(t, k, late, "-check"); code != 1 || stdout != "" || !strings.Contains(stderr, "is not later than") {
+		t.Errorf("-check, the round fixed late: exit %d, stdout %q, stderr %q; want 1", code, stdout, stderr)
+	}
+	if code, _, stderr := drawIn(t, k, early, "-check"); code != 0 {
+		t.Errorf("-check, the round fixed in time: exit %d, %s", code, stderr)
+	}
+
+	for name, dir := range map[string]string{
+		"no repo":   t.TempDir(),
+		"untracked": func() string { d := t.TempDir(); gitIn(t, d, "init", "-q"); return d }(),
+	} {
+		write(t, dir, eligiblePath, eligibleYAML(lists))
+		write(t, dir, roundPath, "1000\n")
+		js, _ := beacon(1000, "a")
+		write(t, dir, beaconPath, js)
+		for _, args := range [][]string{nil, {"-check"}} {
+			if code, _, stderr := drawIn(t, k, dir, args...); code != 1 || !strings.Contains(stderr, "no commit adds "+roundPath) {
+				t.Errorf("%s, draw %v: exit %d, %s; want 1 and no commit adding %s", name, args, code, stderr, roundPath)
+			}
+		}
 	}
 }

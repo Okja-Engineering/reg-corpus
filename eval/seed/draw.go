@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -253,6 +255,54 @@ func readSeed(dir string) (uint64, string, error) {
 	return r, bc.Randomness, nil
 }
 
+// Drand quicknet's genesis (Unix seconds) and period (ADR 0019, "Seed
+// string"): round r is published at quicknetGenesis + (r-1)×quicknetPeriod.
+const (
+	quicknetGenesis = 1692803367
+	quicknetPeriod  = 3
+)
+
+// roundTime is round r's published time on drand quicknet.
+func roundTime(r uint64) time.Time {
+	return time.Unix(quicknetGenesis+int64(r-1)*quicknetPeriod, 0).UTC()
+}
+
+// gitOut runs git with args in dir and returns its stdout.
+func gitOut(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %v", strings.Join(args, " "), err)
+	}
+	return string(out), nil
+}
+
+// fixedInTime checks that round r was in the future when it was fixed
+// (the chief of staff's Round 8 ruling on D7): its published time is later
+// than the committer time of the commit under dir that adds round.txt.
+// A round.txt no commit adds, or more than one, is refused too.
+func fixedInTime(dir string, r uint64) error {
+	out, err := gitOut(dir, "log", "--diff-filter=A", "--format=%H %ct", "--", roundPath)
+	if err != nil {
+		return drawFault("no commit adds %s, so its round can't be shown to be fixed before its time: %v", roundPath, err)
+	}
+	lines := strings.Fields(out)
+	if len(lines) != 2 {
+		return drawFault("no commit adds %s once (%d commits add it), so its round can't be shown to be fixed before its time", roundPath, len(lines)/2)
+	}
+	ct, err := strconv.ParseInt(lines[1], 10, 64)
+	if err != nil {
+		return drawFault("%s's commit %s: committer time %q: %v", roundPath, lines[0][:12], lines[1], err)
+	}
+	at, fixed := roundTime(r), time.Unix(ct, 0).UTC()
+	if !at.After(fixed) {
+		return drawFault("round %d's time, %s (quicknet: %d + (R-1)×%d s), is not later than %s, the committer time of %s, the commit that adds %s: a round is fixed while it is still in the future (ADR 0019)",
+			r, at.Format(time.RFC3339), quicknetGenesis, quicknetPeriod, fixed.Format(time.RFC3339), lines[0][:12], roundPath)
+	}
+	return nil
+}
+
 // drawSeeds draws two seeds a type (ADR 0019, "Draw"): types in order, each
 // list's entries in ascending h; an entry equal to, above or under an
 // anchor already drawn is skipped. The first pick is the lowest surviving
@@ -325,6 +375,9 @@ func draw(k *corpus, dir string) (*selection, []byte, error) {
 	}
 	r, s, err := readSeed(dir)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := fixedInTime(dir, r); err != nil {
 		return nil, nil, err
 	}
 	td, picks, err := drawSeeds(s, lists, k.c1able)

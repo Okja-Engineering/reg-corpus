@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -663,15 +662,7 @@ func heading(blocks []*block, line int) string {
 // commit touches eligible.yaml or round.txt; and eligible.yaml was
 // committed before it.
 func roundCheck(dir string) []string {
-	git := func(args ...string) (string, error) {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		out, err := cmd.Output()
-		if err != nil {
-			return "", fmt.Errorf("git %s: %v", strings.Join(args, " "), err)
-		}
-		return string(out), nil
-	}
+	git := func(args ...string) (string, error) { return gitOut(dir, args...) }
 	out, err := git("log", "--format=%H", "--", roundPath)
 	if err != nil {
 		return []string{err.Error()}
