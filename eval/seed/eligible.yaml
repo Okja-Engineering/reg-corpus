@@ -3,75 +3,74 @@
 # spec's seed types in the spec's order. Each ID is taken from
 # `go run ./eval/seed operative`; none is in the fixed na scope ((a), (c)(2)(v) and its
 # subtree, (j), or a comment on them). Each criterion, written above its list, applies to
-# the anchor's own text. An anchor is in at most one list, and no listed anchor is above
-# or below an anchor in another list, so the draw skips as few entries as it can.
+# the anchor's own text, and each entry's comment quotes, verbatim, at most 12 words of
+# its own text that meet it ("borderline:" marks one kept for the count).
+# Interim criterion: a step the servicer may not take, or a right that holds, while a
+# named thing is pending (an application, appeal, document, offer or period).
+# No two IDs, in one list or two, are related: the paragraphs they cover (a comment's is
+# the paragraph it glosses) are never the same, and neither is under the other. So the
+# draw skips nothing and can't fail (`draw` refuses lists that break it).
+# Assignment: an anchor whose own text meets two criteria is listed once, under the type
+# whose planting rule has text in it to act on.
+# Tie-break: when both have text to act on, the type whose words state the duty itself
+# (its deadline, exception, protection or coverage) goes before the type whose words are
+# only a condition the duty runs on (a trigger, or a day count inside that condition).
 # The owner approves these lists on the PR before a drand round is fixed (A3).
 
 # Trigger: the own text states a duty together with the event that sets it off
 # ("if a servicer receives ...", "if a transferee servicer acquires ...").
 missing_trigger:
-  - 1024-41-c-4-i
-  - 1024-41-c-4-ii-B
-  - 1024-41-c-4-ii-C
-  - 1024-41-d
-  - 1024-41-h-1
-  - 1024-41-k-2-i
-  - 1024-41-k-3
-  - 1024-41-c-3-i-interp-3
+  - 1024-41-c-4-i # "If a servicer requires documents or information not in the borrower's control"
+  - 1024-41-c-4-ii-B # "If a servicer is unable to make a determination"
+  - 1024-41-d # "If a borrower's complete loss mitigation application is denied"
+  - 1024-41-b-2-i-A # "Promptly upon receipt of a loss mitigation application, review"
+  - 1024-41-b-2-i-B-interp-1 # "is required, the servicer must promptly request the additional information"
+  - 1024-41-c-3-i-interp-3 # "provide a written notice every time a loss mitigation application becomes complete"
+  - 1024-41-k-3-interp-1 # "Once the transferee servicer receives the information or corrections necessary"
 
 # Period: the own text states a number of days measured from a named event (receipt of
 # an application, an offer or notice, an appeal, a transfer date or a foreclosure sale).
-# Nine are leaves whose own text has a day count (c1pattern.DayCount), so C1-able:
-# all but 1024-41-b-2-i-B, which has a comment under it.
+# All seven are leaves whose own text has a day count (c1pattern.DayCount), so C1-able.
 wrong_date_anchor:
-  - 1024-41-b-2-i-B
-  - 1024-41-c-3-i-C
-  - 1024-41-e-1
-  - 1024-41-e-2-iii
-  - 1024-41-h-2
-  - 1024-41-h-4
-  - 1024-41-k-4-i
-  - 1024-41-b-2-ii-interp-2-iii
-  - 1024-41-b-2-ii-interp-3
-  - 1024-41-k-2-ii-interp-3
+  - 1024-41-e-1 # "no earlier than 14 days after the servicer provides the offer"
+  - 1024-41-e-2-iii # "extended until 14 days after the servicer provides the notice"
+  - 1024-41-h-2 # "within 14 days after the servicer provides the offer"
+  - 1024-41-h-4 # "Within 30 days of a borrower making an appeal"
+  - 1024-41-k-2-i # "the transferee servicer must provide the notice within 10 days"
+  - 1024-41-k-4-i # "within 30 days of the transfer date"
+  - 1024-41-b-2-ii-interp-3 # "less than seven days from the date on which the servicer provides"
 
 # Exception: the own text takes a case out of a duty or a prohibition ("notwithstanding",
 # "is not required", "unless", "nothing in ... prohibits"), permits in a stated case what
 # another paragraph forbids, or is one of the listed cases in which a prohibition does
 # not apply.
 missing_exception:
-  - 1024-41-c-2-ii
-  - 1024-41-c-2-iii
-  - 1024-41-c-3-ii
-  - 1024-41-c-4-ii-A-2
-  - 1024-41-f-1-ii
-  - 1024-41-f-1-iii
-  - 1024-41-i
-  - 1024-41-c-2-i-interp-1
-  - 1024-41-k-1-i-interp-3
+  - 1024-41-c-2-ii # "a servicer may, in its discretion, evaluate an incomplete loss mitigation application"
+  - 1024-41-c-3-ii # "A servicer is not required to provide a notice"
+  - 1024-41-c-4-ii-A-2 # "the servicer may deny the application"
+  - 1024-41-f-1-i # "A borrower's mortgage loan obligation is more than 120 days delinquent"
+  - 1024-41-f-1-ii # "The foreclosure is based on a borrower's violation of a due-on-sale clause"
+  - 1024-41-f-1-iii # "joining the foreclosure action of a superior or subordinate lienholder"
+  - 1024-41-c-2-i-interp-1 # "Nothing in § 1024.41(c)(2)(i) prohibits a servicer from offering loss mitigation options"
 
-# Interim protection: the own text protects the borrower while an application, an
-# appeal, missing documents or an offer is pending (a step the servicer may not take
-# until then, or a right that continues meanwhile).
+# Interim protection: the own text names a step the servicer may not take, or a right
+# that holds, while a named thing is pending (an application, appeal, document, offer or
+# period).
 missing_interim_protection:
-  - 1024-41-c-2-iv
-  - 1024-41-c-4-ii-A-1
-  - 1024-41-e-2-ii
-  - 1024-41-f-2
-  - 1024-41-g
-  - 1024-41-k-2-ii-A
-  - 1024-41-k-2-ii-B
-  - 1024-41-k-5
-  - 1024-41-b-3-interp-2
+  - 1024-41-c-2-iv # "until the borrower is given a reasonable opportunity to complete the application"
+  - 1024-41-c-4-ii-C # "until the servicer receives the required documents or information"
+  - 1024-41-f-2 # "a servicer shall not make the first notice or filing"
+  - 1024-41-g # "a servicer shall not move for foreclosure judgment or order of sale"
+  - 1024-41-k-1-i # "All rights and protections under paragraphs (c) through (h) of this section"
+  - 1024-41-k-2-ii-A # "until a date that is after the reasonable date disclosed"
+  - 1024-41-k-5 # "to accept or reject the offer during the unexpired balance"
 
 # Scope: the own text says whom or what a duty covers (which options, persons,
 # applications, documents or reviewers).
 too_narrow_scope:
-  - 1024-41-c-1-i
-  - 1024-41-h-3
-  - 1024-41-b-interp-1-i
-  - 1024-41-b-1-interp-3
-  - 1024-41-b-1-interp-5
-  - 1024-41-c-1-interp-2
-  - 1024-41-f-interp-1
-  - 1024-41-k-interp-1
+  - 1024-41-c-1-i # "Evaluate the borrower for all loss mitigation options available to the borrower"
+  - 1024-41-h-3 # "An appeal shall be reviewed by different personnel than those responsible"
+  - 1024-41-k-4-ii # "all loss mitigation options available to the borrower from the transferee servicer"
+  - 1024-41-b-1-interp-5 # "complete when a borrower provides all information required from the borrower"
+  - 1024-41-c-2-iii-interp-1 # "payments due over periods of no more than six months"
+  - 1024-41-i-interp-2 # "a transferee servicer is required to comply with the applicable requirements"
