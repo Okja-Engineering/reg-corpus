@@ -1,0 +1,314 @@
+package registry
+
+import (
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// Validate checks a record against the schema's rules (spec "L1 record",
+// "Anchor rules"; ADR 0020): its required fields, the rules between
+// fields, and the form of every ID, anchor ID, date, hash and prompt
+// version a Go string type can hold. It returns nil, a *SchemaError, or for
+// a nil record an error of its own. ParseRecord calls it; a record built in
+// Go needs it before it is trusted.
+//
+// The states the spec's C6 list names pass, so C6 reports each under its
+// own rule: a cited field without cite or text, a qualitative term with an
+// amount, a calendar term without day_type_cite, a superseded record with
+// no superseded_by, no prompt_version, and a registry record's incomplete
+// verification. A missing verification level, and a missing action, effect
+// or by_condition when, are refused here, deliberately (ADR 0020, item 2).
+func Validate(r *Record) error {
+	if r == nil {
+		return errors.New("registry: nil record")
+	}
+	return schemaError(validate(r))
+}
+
+// The rules' messages. None repeats a value (design 3.7).
+const (
+	msgTwiceCite  = "given twice in this cite"
+	msgSelf       = "the record's own ID"
+	msgSuperseded = "only on a superseded record"
+	msgProhib     = "only on a prohibition"
+	msgSameEvent  = "the same event as from"
+	msgFetched    = "not at level fetched"
+	msgBlindOnly  = "only with method blind_rederive"
+	msgCalendar   = "only on a calendar deadline"
+	msgWhenOnly   = "only in a by_condition part"
+	msgParts      = "two or more parts"
+	msgNilDL      = "a nil deadline (leave Deadline nil for none)"
+)
+
+// checker collects a record's problems, each with its path and no
+// position; ParseRecord places them.
+type checker struct {
+	ps []Problem
+	id ID // the record's own, for the rules that refuse it
+}
+
+func (c *checker) add(path, msg string) { c.ps = append(c.ps, Problem{Path: path, Msg: msg}) }
+
+func validate(r *Record) []Problem {
+	c := &checker{id: r.ID}
+	c.form("id", string(r.ID), idForm.MatchString, msgID, true)
+	switch {
+	case r.Rev == 0:
+		c.add("rev", msgRequired)
+	case r.Rev < 0:
+		c.add("rev", msgInt)
+	}
+	c.form("prompt_version", string(r.PromptVersion), promptForm.MatchString, msgPrompt, false)
+	required(c, statuses, "status", r.Status)
+	if len(r.SupersededBy) > 0 && r.Status != (Status{}) && r.Status != statusSuperseded {
+		c.add("superseded_by", msgSuperseded)
+	}
+	c.ids("superseded_by", r.SupersededBy)
+	c.label("title", r.Title, true)
+	c.verification(r.Verification)
+	switch b := r.Body.(type) {
+	case *Obligation:
+		if b == nil {
+			c.add("kind", msgRequired)
+			break
+		}
+		c.obligation(b)
+	case *AnchorRule:
+		if b == nil {
+			c.add("kind", msgRequired)
+			break
+		}
+		c.anchorRule(b)
+	default:
+		c.add("kind", msgRequired)
+	}
+	return c.ps
+}
+
+// required checks that e is a value of t's set; the zero value is absent.
+func required[E enum](c *checker, t table[E], path string, e E) {
+	if e == (E{}) {
+		c.add(path, msgRequired)
+	} else if !t.has(e) {
+		c.add(path, t.msg())
+	}
+}
+
+// optional checks that e, when present, is a value of t's set.
+func optional[E enum](c *checker, t table[E], path string, e E) {
+	if e != (E{}) && !t.has(e) {
+		c.add(path, t.msg())
+	}
+}
+
+// form checks s against valid; "" is absent, refused when needed.
+func (c *checker) form(path, s string, valid func(string) bool, msg string, needed bool) {
+	switch {
+	case s == "" && needed:
+		c.add(path, msgRequired)
+	case s != "" && !valid(s):
+		c.add(path, msg)
+	}
+}
+
+// label checks a label (free text): "" is absent, refused when needed, and
+// a present one is not blank.
+func (c *checker) label(path, s string, needed bool) {
+	switch {
+	case s == "":
+		if needed {
+			c.add(path, msgRequired)
+		}
+	case isBlank(s):
+		c.add(path, msgBlank)
+	}
+}
+
+// isBlank reports whether s holds nothing but white space.
+func isBlank(s string) bool { return strings.TrimSpace(s) == "" }
+
+// ids checks a list of record IDs: each an ID, given once, not the record's
+// own.
+func (c *checker) ids(path string, ids []ID) {
+	for i, id := range ids {
+		p := index(path, i)
+		switch {
+		case !idForm.MatchString(string(id)):
+			c.add(p, msgID)
+		case id == c.id:
+			c.add(p, msgSelf)
+		case slices.Contains(ids[:i], id):
+			c.add(p, msgTwice)
+		}
+	}
+}
+
+func (c *checker) verification(v Verification) {
+	const p = "verification"
+	required(c, levels, p+".level", v.Level)
+	if v.On != "" && !validDate(v.On) {
+		c.add(p+".on", msgDate)
+	}
+	optional(c, methods, p+".method", v.Method)
+	for _, a := range slices.Sorted(maps.Keys(v.SourceHashes)) {
+		if !validSHA256(v.SourceHashes[a]) {
+			c.add(p+".source_hashes", msgSHA256)
+		}
+		if !anchorIDForm.MatchString(string(a)) {
+			c.add(p+".source_hashes", msgAnchorID)
+		}
+	}
+	if v.Level == levelFetched {
+		// fetched is staging only, no review: a field that records a
+		// person's review can't exist yet (decision 2; F6).
+		for _, f := range []struct {
+			key     string
+			present bool
+		}{
+			{"by", v.By != ""}, {"on", v.On != ""}, {"method", v.Method != (Method{})},
+			{"source_hashes", len(v.SourceHashes) > 0}, {"disagreed", v.Disagreed != nil},
+		} {
+			if f.present {
+				c.add(p+"."+f.key, msgFetched)
+			}
+		}
+	} else if v.Disagreed != nil && v.Method != methodBlindRederive {
+		c.add(p+".disagreed", msgBlindOnly)
+	}
+}
+
+// cited checks a cited field's cite: each an anchor ID, given once. Either
+// part missing is C6 quotes', not the schema's.
+func (c *checker) cited(path string, x Cited) {
+	for i, a := range x.Cite {
+		p := index(path+".cite", i)
+		switch {
+		case !anchorIDForm.MatchString(string(a)):
+			c.add(p, msgAnchorID)
+		case slices.Contains(x.Cite[:i], a):
+			c.add(p, msgTwiceCite)
+		}
+	}
+}
+
+func (c *checker) labeled(path string, l Labeled) {
+	c.label(path+".summary", l.Summary, true)
+	c.cited(path, l.Cited)
+}
+
+func (c *checker) citedList(path string, xs []Cited) {
+	for i, x := range xs {
+		c.cited(index(path, i), x)
+	}
+}
+
+func (c *checker) obligation(o *Obligation) {
+	required(c, modalities, "modality", o.Modality)
+	c.label("duty_holder", o.DutyHolder, true)
+	c.labeled("action", o.Action)
+	if o.Trigger != nil {
+		c.cited("trigger", *o.Trigger)
+	}
+	switch d := o.Deadline.(type) {
+	case nil:
+	case *Term:
+		if d == nil {
+			c.add("deadline", msgNilDL)
+			break
+		}
+		c.term("deadline", d)
+	case *Compound:
+		if d == nil {
+			c.add("deadline", msgNilDL)
+			break
+		}
+		c.compound(d)
+	}
+	c.citedList("contents", o.Contents)
+	c.citedList("conditions", o.Conditions)
+	c.citedList("exceptions", o.Exceptions)
+	c.citedList("release_conditions", o.ReleaseConditions)
+	if len(o.ReleaseConditions) > 0 && o.Modality != (Modality{}) && o.Modality != modalityProhibition {
+		c.add("release_conditions", msgProhib)
+	}
+}
+
+// term checks a simple deadline. Its day type decides what else it needs,
+// so with none, only that is reported.
+func (c *checker) term(path string, t *Term) {
+	required(c, dayTypes, path+".day_type", t.DayType)
+	required(c, events, path+".anchor_event", t.AnchorEvent)
+	if t.Amount < 0 {
+		c.add(path+".amount", msgInt)
+	}
+	optional(c, directions, path+".direction", t.Direction)
+	optional(c, bounds, path+".bound", t.Bound)
+	c.form(path+".day_type_cite", string(t.DayTypeCite), anchorIDForm.MatchString, msgAnchorID, false)
+	c.cited(path, t.Cited)
+	if t.DayType == (DayType{}) {
+		return
+	}
+	if t.DayTypeCite != "" && t.DayType != dayCalendar {
+		c.add(path+".day_type_cite", msgCalendar)
+	}
+	if t.DayType == dayQualitative {
+		return // amount, direction, bound and inclusive are optional (F5, D)
+	}
+	if t.Amount == 0 {
+		c.add(path+".amount", msgRequired)
+	}
+	if t.Direction == (Direction{}) {
+		c.add(path+".direction", msgRequired)
+	}
+	if t.Bound == (Bound{}) {
+		c.add(path+".bound", msgRequired)
+	}
+	if t.Inclusive == nil {
+		c.add(path+".inclusive", msgRequired)
+	}
+}
+
+func (c *checker) compound(x *Compound) {
+	const path = "deadline"
+	required(c, combines, path+".combine", x.Combine)
+	switch len(x.Parts) {
+	case 0:
+		c.add(path+".parts", msgRequired)
+	case 1:
+		c.add(path+".parts", msgParts)
+	}
+	for i := range x.Parts {
+		p := index(path+".parts", i)
+		part := &x.Parts[i]
+		c.term(p, &part.Term)
+		switch {
+		case x.Combine == (Combine{}):
+		case x.Combine == combineByCondition && part.When == nil:
+			c.add(p+".when", msgRequired)
+		case x.Combine != combineByCondition && part.When != nil:
+			c.add(p+".when", msgWhenOnly)
+		}
+		if part.When != nil {
+			c.cited(p+".when", *part.When)
+		}
+	}
+	c.cited(path, x.Cited)
+}
+
+func (c *checker) anchorRule(a *AnchorRule) {
+	c.labeled("effect", a.Effect)
+	if s := a.Substitution; s != nil {
+		required(c, events, "substitution.from", s.From)
+		required(c, events, "substitution.to", s.To)
+		if s.From != (Event{}) && s.From == s.To {
+			c.add("substitution.to", msgSameEvent)
+		}
+	}
+	if len(a.AppliesTo) == 0 {
+		c.add("applies_to", msgRequired)
+	}
+	c.ids("applies_to", a.AppliesTo)
+	c.citedList("conditions", a.Conditions)
+}

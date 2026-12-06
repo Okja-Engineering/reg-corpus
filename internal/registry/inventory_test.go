@@ -75,7 +75,7 @@ func TestParseInventoryRefuses(t *testing.T) {
 		{"a comment-only file", "# nothing\n", []want{{"", "@0:0", mEmpty}}, ""},
 		{"a second document", signed + "---\n9999-99-a-2-i: {}\n", []want{{"", "@2:1", mSecond}}, ""},
 		{"an alias", "9999-99-a-1: &e {}\n9999-99-a-2-i: *e\n", []want{{"[0]", "9999-99-a-1: |&e", mAnchor}, {"[1]", "9999-99-a-2-i: |*e", mAlias}}, ""},
-		{"not valid YAML", "9999-99-a-1: {\n", []want{{"", "@2:0", mNotYAML}}, ""},
+		{"not valid YAML", "9999-99-a-1: {\n", []want{{"", "@1:0", mNotYAML}}, ""},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			inv, err := registry.ParseInventory([]byte(row.src))
