@@ -248,7 +248,7 @@ func readRound(dir string) (uint64, error) {
 
 // readSeed reads round.txt and beacon.json, which must be that round's
 // beacon (parseBeacon). It returns the round and the seed string, the
-// beacon's randomness (ADR 0019, "Seed string").
+// beacon's randomness (ADR 0019, "Seed string, provenance and beacon").
 func readSeed(dir string) (uint64, string, error) {
 	r, err := readRound(dir)
 	if err != nil {
@@ -310,7 +310,8 @@ func parseBeacon(b []byte) (beaconFields, error) {
 }
 
 // Drand quicknet's genesis (Unix seconds) and period (ADR 0019, "Seed
-// string"): round r is published at quicknetGenesis + (r-1)×quicknetPeriod.
+// string, provenance and beacon"): round r is published at
+// quicknetGenesis + (r-1)×quicknetPeriod.
 const (
 	quicknetGenesis = 1692803367
 	quicknetPeriod  = 3

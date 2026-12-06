@@ -1,4 +1,4 @@
-// Tests for C1's pattern set (spec "Check rules", C1; ADR 0019 Decision 6;
+// Tests for C1's pattern set (spec "Check rules", C1; ADR 0019 Decision 5;
 // design §2.1): the regexes are exactly the pinned ones; each pattern has
 // a phrase it matches and one it doesn't; matching is case-insensitive and
 // returns every match; and every day count in the four stored text.md
@@ -21,7 +21,7 @@ import (
 // nw is the number-word alternation ADR 0019 pins inside P1.
 const nw = `(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)(?:-(?:one|two|three|four|five|six|seven|eight|nine))?`
 
-// pinned is ADR 0019 Decision 6's set, as the ADR writes it: a change to
+// pinned is ADR 0019 Decision 5's set, as the ADR writes it: a change to
 // any regex is a change to the frozen eval (design §2.4.6), so it shows
 // here first.
 var pinned = []struct{ name, expr string }{

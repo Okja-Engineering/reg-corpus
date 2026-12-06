@@ -1,6 +1,6 @@
-// The eval's freeze test (plan step 10; ADR 0019, "Freeze and hash"; design
-// §2.5): once the freeze commit writes eval/freeze.sha256, it keeps the
-// frozen files as frozen. Checks, by number (its messages name a check and
+// The eval's freeze test (plan step 10; ADR 0019, "Freeze, hash and
+// checks"; design §2.5): once the freeze commit writes eval/freeze.sha256,
+// it keeps the frozen files as frozen. Checks, by number (its messages name a check and
 // a path, never key.yaml's content):
 //
 //  1. The freeze commit F's eval/freeze.sha256, and the tree's, are the

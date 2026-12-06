@@ -1,11 +1,11 @@
 // Package c1pattern is C1's pattern set (spec "Check rules", C1), pinned by
-// ADR 0019 Decision 6 before the eval is frozen (plan step 10; design
+// ADR 0019 Decision 5 before the eval is frozen (plan step 10; design
 // §2.1). C1 (plan step 22) calls Find and no other pattern code to decide
 // whether a paragraph needs a citation; the eval's seed draw calls
 // DayCount and its fixture lint (eval/seed) Find. Its non-test files are in
 // the eval's freeze manifest (eval/freeze.sha256): any change to it after
-// the freeze caps the eval's outcome at revise (ADR 0019, "The cap"), so
-// its regexes change only with that ADR.
+// the freeze caps the eval's outcome at revise (ADR 0019 Decision 10,
+// "Caps"), so its regexes change only with that ADR.
 //
 // Matching is case-insensitive, on the text as given, with Go's RE2
 // (\b is an ASCII word boundary, and \s ASCII white space: space, tab,

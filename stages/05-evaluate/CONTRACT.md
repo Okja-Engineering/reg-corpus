@@ -33,8 +33,8 @@ After the person approves `eval/seed/eligible.yaml` on PR A, in this order:
    A3). R's time must be later than the comment's `created_at` plus 30 minutes.
 3. After R's time, A4: `go run ./eval/seed draw -fetch` writes `beacon.json`
    (api.drand.sh's bytes, verbatim; it refuses unless drand.cloudflare.com
-   agrees on `round`, `randomness` and `signature`, and on a mismatch both
-   relays are retried for up to 24 hours), and an agent writes
+   agrees on `round`, `randomness` and `signature`; on a mismatch the person
+   re-runs `-fetch`, for up to 24 hours after R's time), and an agent writes
    `eval/seed/provenance.yaml` from `gh api` output: `round`, `a3_commit`,
    `a3_committer_time`, `comment_url`, `comment_created_at` (RFC 3339, UTC).
    Both raw relay responses go on the PR. Nobody writes either by hand.

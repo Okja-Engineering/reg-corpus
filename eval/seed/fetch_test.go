@@ -1,5 +1,6 @@
 // Tests for `seed draw -fetch` and `draw -dry` (plan step 10; ADR 0019,
-// "Seed string"; design §2.2; the chief of staff's Rounds 12, 14 and 15):
+// "Seed string, provenance and beacon"; design §2.2; the chief of staff's
+// Rounds 12, 14 and 15):
 // the round is read from two relays, here fakes, which must agree field
 // by field; -fetch writes api.drand.sh's bytes verbatim, and -dry prints
 // only the draw's shape. No test reaches a real relay.
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // relay is a fake drand relay: path to status and body; every request's
@@ -161,6 +163,27 @@ func TestDrawFetchRefuses(t *testing.T) {
 	}
 	if code, _, stderr := drawIn(t, k, t.TempDir(), "-fetch"); code != 1 || !strings.Contains(stderr, roundPath) {
 		t.Errorf("no round.txt: exit %d, %s", code, stderr)
+	}
+}
+
+// TestDrawFetchMismatchNamesTheRule (ADR 0019, "Seed string, provenance
+// and beacon"): -fetch doesn't retry a relay mismatch itself; its refusal
+// tells the person to re-run it within 24 hours of R's time, after which
+// the round is abandoned. -dry, on a past round, names no such rule.
+func TestDrawFetchMismatchNamesTheRule(t *testing.T) {
+	k := testCorpus(t)
+	differ := [2]func(string) string{nil, func(string) string { js, _ := beacon(1000, "b"); return js }}
+	fakeRelays(t, 1000, "a", ok200, differ)
+	dir := t.TempDir()
+	write(t, dir, roundPath, "1000\n")
+	code, _, stderr := drawIn(t, k, dir, "-fetch")
+	rule := "re-run draw -fetch within 24 hours of round 1000's time (" + roundTime(1000).Format(time.RFC3339) + "); after that, the round is abandoned (see stage 05)"
+	if code != 1 || !strings.Contains(stderr, "differ") || !strings.Contains(stderr, rule) {
+		t.Errorf("exit %d, %q; want 1 and the mismatch with %q", code, stderr, rule)
+	}
+	write(t, dir, eligiblePath, eligibleYAML(standardLists(t, k)))
+	if code, _, stderr := drawIn(t, k, dir, "-dry", "-round", "1000"); code != 1 || !strings.Contains(stderr, "differ") || strings.Contains(stderr, "abandoned") {
+		t.Errorf("-dry on a mismatch: exit %d, %q; want 1, the mismatch and no abandonment rule", code, stderr)
 	}
 }
 

@@ -12,7 +12,8 @@ import (
 	"time"
 )
 
-// quicknetChain is drand quicknet's chain hash (ADR 0019, "Seed string").
+// quicknetChain is drand quicknet's chain hash (ADR 0019, "Seed string,
+// provenance and beacon").
 const quicknetChain = "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971"
 
 // relays is the two drand relays a round is read from (the chief of
@@ -39,10 +40,11 @@ type relayResponse struct {
 // is a 425), every response parses as a beacon (parseBeacon: exactly
 // round, randomness and signature) naming round r, and every field is
 // equal across the relays. Agreement is by parsed fields, not bytes: the
-// relays order the fields differently (Round 15, F42). A relay that can't
-// be reached is an error (exit 2); a response that fails is a fault
-// (exit 1).
-func fetchRound(r uint64) ([]relayResponse, beaconFields, error) {
+// relays order the fields differently (Round 15, F42). It never retries;
+// a mismatch's refusal ends with differ, the caller's rule for what to do
+// next, if any. A relay that can't be reached is an error (exit 2); a
+// response that fails is a fault (exit 1).
+func fetchRound(r uint64, differ string) ([]relayResponse, beaconFields, error) {
 	var out []relayResponse
 	var first beaconFields
 	for i, base := range relays {
@@ -69,7 +71,7 @@ func fetchRound(r uint64) ([]relayResponse, beaconFields, error) {
 		if i == 0 {
 			first = bc
 		} else if bc != first {
-			return nil, first, drawFault("the relays differ on round %d: %s says %+v, %s says %+v", r, out[0].url, first, u, bc)
+			return nil, first, drawFault("the relays differ on round %d: %s says %+v, %s says %+v%s", r, out[0].url, first, u, bc, differ)
 		}
 		out = append(out, relayResponse{u, body})
 	}
@@ -79,7 +81,10 @@ func fetchRound(r uint64) ([]relayResponse, beaconFields, error) {
 // fetchCmd is draw -fetch (A4): it reads round.txt's round from the relays
 // and writes the first relay's (api.drand.sh's) bytes verbatim to
 // beacon.json, never over one already there; its output is both raw
-// responses, which go on the PR. No beacon.json is written by hand.
+// responses, which go on the PR. No beacon.json is written by hand. On a
+// relay mismatch it refuses like any other fault; the retry is the person
+// re-running it within 24 hours of R's time, after which the round is
+// abandoned (ADR 0019, "Seed string, provenance and beacon"; stage 05).
 func fetchCmd(dir string) (string, error) {
 	r, err := readRound(dir)
 	if err != nil {
@@ -89,7 +94,8 @@ func fetchCmd(dir string) (string, error) {
 	if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
 		return "", drawFault("%s already exists: it is fetched once (ADR 0019)", beaconPath)
 	}
-	resps, _, err := fetchRound(r)
+	rule := fmt.Sprintf("; re-run draw -fetch within 24 hours of round %d's time (%s); after that, the round is abandoned (see stage 05)", r, roundTime(r).Format(time.RFC3339))
+	resps, _, err := fetchRound(r, rule)
 	if err != nil {
 		return "", err
 	}
@@ -121,7 +127,7 @@ func dryCmd(k *corpus, dir string, r0 uint64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, bc, err := fetchRound(r0)
+	_, bc, err := fetchRound(r0, "")
 	if err != nil {
 		return "", err
 	}

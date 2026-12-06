@@ -1,7 +1,7 @@
 // Tests for `seed draw [-check]` (plan step 10; ADR 0019, "Lists", "Seed
-// string" and "Draw"; design §2.2): the pick rule, checked against the rule
-// worked out here from the hashes; skips of overlapping anchors; the only
-// failures; the validation of the lists, the round and the beacon; and
+// string, provenance and beacon" and "Draw"; design §2.2): the pick rule,
+// checked against the rule worked out here from the hashes; skips of
+// overlapping anchors; the only failures; the validation of the lists, the round and the beacon; and
 // that -check recomputes the committed selection byte for byte. Lists are
 // drawn from the committed corpus, read in place; eval files go in
 // t.TempDir().
@@ -81,8 +81,8 @@ func eligibleYAML(lists [][]string) string {
 }
 
 // Drand quicknet's genesis and period, worked out here from the chain's
-// /info (ADR 0019, "Seed string"): round r is published at genesis +
-// (r-1)×period, so round 1000 at round1000.
+// /info (ADR 0019, "Seed string, provenance and beacon"): round r is
+// published at genesis + (r-1)×period, so round 1000 at round1000.
 const (
 	quicknetGenesisTest = 1692803367
 	quicknetPeriodTest  = 3
@@ -424,7 +424,7 @@ func TestDrawSeedsSkipsOverlaps(t *testing.T) {
 	}
 }
 
-// TestDrawSeedsFails: drawSeeds' only failures (ADR 0019, "Failure"), a
+// TestDrawSeedsFails: drawSeeds' only failures (ADR 0019, "Draw"), a
 // seatbelt readLists' no-fail condition keeps from firing, tested on
 // drawSeeds directly (Round 14): a type with fewer than 2 surviving
 // entries, and wrong date anchor with no surviving C1-able entry.

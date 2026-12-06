@@ -39,6 +39,7 @@ internal/lookup/                  # show, text, topics; the anchor resolver (ADR
 internal/registry/                # record, anchor-rule, inventory types; schema validation
 internal/verify/                  # interactive verification; verify.log
 internal/check/                   # C1–C5 (consumer), C6 per-commit and --complete (corpus)
+internal/c1pattern/               # C1's pinned patterns, frozen with the fixture (ADR 0019)
 internal/release/                 # VERSION, CHANGES.json, embedded snapshot
 sources/ecfr/title-12/1024.41/    # raw/<date>.xml, tree.json, text.md, meta.yaml, overrides.yaml (if needed)
 sources/ecfr/title-12/supplement-i/41/   # whole raw appendix; 41() slice tree/text/meta
@@ -48,7 +49,10 @@ registry/verify.log               # append-only; written only by `regcorpus veri
 registry/inventory/1024.41.yaml   # every operative anchor: `na` and `reviewed`; mappings derived
 registry/topics.yaml              # hand-built term → IDs index
 eval/seed/                        # eligibility lists, seed string, selection output
+eval/internal/cfrcite/            # CFR-cite form and [cfr:] markers (ADR 0019)
 eval/fixture-src/                 # CFR-cite fixture + key.yaml (frozen before extraction)
+eval/freeze.sha256                # freeze manifest, written by the freeze commit (ADR 0019)
+eval/fixture-hash                 # the manifest's sha256
 eval/render/                      # fixture-src → fixture mapper
 eval/fixture/                     # ID form; lock pinned to a corpus commit
 eval/judge-v1.md                  # committed judge prompt

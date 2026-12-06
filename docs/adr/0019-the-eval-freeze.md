@@ -113,8 +113,8 @@ from `drand.cloudflare.com`.
   `randomness` and `signature`, and every value must be equal across the two. They are compared
   by field, because the relays order their keys differently.
 - **Refusals.** It refuses on any relay error, a round other than `round.txt`'s, or an existing
-  `beacon.json`. On a mismatch it retries both relays for up to 24 hours; if they still
-  disagree, the round is abandoned. There is no BLS check.
+  `beacon.json`. On a mismatch it refuses too, and the person re-runs it for up to 24 hours
+  after R's time; after that, the round is abandoned. There is no BLS check.
 - **Output.** It writes api.drand.sh's bytes verbatim to `eval/seed/beacon.json`, with no
   canonical rewrite and no added newline. Both raw responses go on the PR.
 
