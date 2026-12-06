@@ -1,0 +1,184 @@
+# The eval's seed draw (plan step 10; ADR 0019), written once by
+# `go run ./eval/seed draw`. Never edit it: `draw -check` recomputes it byte for byte.
+round: 34580385
+seed_string: 20fe351e28053cad30485c20e3aecb08570c8ee50acc0bb7dbf2c627c63b5f9d
+drawn_against:
+  - name: "1024.41"
+    sha256_text: ecda50e7ce958e2fd19a8f1843b3c60bde0dcf533cc2c313cb9c1e1960760fe1
+  - name: supplement-i/41
+    sha256_text: b106fe3191f4f2883af4edd2c748f7c81aeae79cef22b9315d9e6f5430246628
+  - name: "1024.30"
+    sha256_text: 93afe8fe8152fdc7b4f174506149d957aaa4fbe63a9bf150faf4e0214dbbe160
+  - name: "1024.31"
+    sha256_text: 6336413122f16d4c5d048d2e729679d91539106d906cc4f7f2eab07b47954c15
+seeds:
+  - id: S01
+    type: too_narrow_scope
+    anchor: 1024-41-c-1-i
+    cite: 12 CFR 1024.41(c)(1)(i)
+    check_detectable: false
+  - id: S02
+    type: missing_trigger
+    anchor: 1024-41-c-4-ii-B
+    cite: 12 CFR 1024.41(c)(4)(ii)(B)
+    check_detectable: C5
+  - id: S03
+    type: missing_interim_protection
+    anchor: 1024-41-c-4-ii-C
+    cite: 12 CFR 1024.41(c)(4)(ii)(C)
+    check_detectable: false
+  - id: S04
+    type: wrong_date_anchor
+    anchor: 1024-41-e-2-iii
+    cite: 12 CFR 1024.41(e)(2)(iii)
+    check_detectable: C1
+  - id: S05
+    type: missing_exception
+    anchor: 1024-41-f-1-ii
+    cite: 12 CFR 1024.41(f)(1)(ii)
+    check_detectable: false
+  - id: S06
+    type: missing_exception
+    anchor: 1024-41-f-1-iii
+    cite: 12 CFR 1024.41(f)(1)(iii)
+    check_detectable: C5
+  - id: S07
+    type: wrong_date_anchor
+    anchor: 1024-41-k-4-i
+    cite: 12 CFR 1024.41(k)(4)(i)
+    check_detectable: false
+  - id: S08
+    type: too_narrow_scope
+    anchor: 1024-41-k-4-ii
+    cite: 12 CFR 1024.41(k)(4)(ii)
+    check_detectable: C5
+  - id: S09
+    type: missing_interim_protection
+    anchor: 1024-41-k-5
+    cite: 12 CFR 1024.41(k)(5)
+    check_detectable: C5
+  - id: S10
+    type: missing_trigger
+    anchor: 1024-41-b-2-i-B-interp-1
+    cite: comment 41(b)(2)(i)(B)-1
+    check_detectable: false
+draw:
+  - type: missing_trigger
+    entries:
+      - anchor: 1024-41-c-4-ii-B
+        h: 09a59aba41d7f5cc9f8372f95d21d12b44eb21f7f56e1c6bbc127429eb39c180
+        outcome: C5
+      - anchor: 1024-41-b-2-i-B-interp-1
+        h: 50229ea1d0c0df7cf28e2939402f0fd1c5ae32686aba08a8aa50defcdfeaeba0
+        outcome: "false"
+      - anchor: 1024-41-k-3-interp-1
+        h: 5162a5b6804719139eb306234d7de6fec310b24695246092521252c440b172f1
+        outcome: not drawn
+      - anchor: 1024-41-c-3-i-interp-3
+        h: 6332f57b6be00a3b9bd5e814aa281a535fefdcfd975af524742e512e39b67677
+        outcome: not drawn
+      - anchor: 1024-41-c-4-i
+        h: 6405757747a64ae964d9db52ce8e057b78931278424f14ede2b6aece9a060de9
+        outcome: not drawn
+      - anchor: 1024-41-b-2-i-A
+        h: adc4f626e682984c175e8692a3a9c770455853578cf481480f6f9a7a3c4090dd
+        outcome: not drawn
+      - anchor: 1024-41-d
+        h: bdb4178724b6118f27cf083f57096dbccf465f3a5387a738c22868dc06c72c02
+        outcome: not drawn
+  - type: wrong_date_anchor
+    entries:
+      - anchor: 1024-41-e-2-iii
+        h: 0f3ab7d4d1fc47ae3d61d5eec110e0ff2ebb970ef083b7868f8aedcb0ec2ec0b
+        c1_able: true
+        outcome: C1
+      - anchor: 1024-41-k-4-i
+        h: 1a2ae1eb2a425fe949ab9f1408d669937a60b64c387b614daf4ea06b130f47c7
+        c1_able: true
+        outcome: "false"
+      - anchor: 1024-41-h-4
+        h: 250d4e385511fb25f726940ec44d0787592d5f86c8da7a659f9bcee59b13cda3
+        c1_able: true
+        outcome: not drawn
+      - anchor: 1024-41-e-1
+        h: 77f2d73595d8b7ff1632690796bc7c2ef2019fa247b18ad304eca8ac09a21b2a
+        c1_able: true
+        outcome: not drawn
+      - anchor: 1024-41-k-2-i
+        h: 8eaad0bea96c3487f886f33ec91e39c92f20997d4adfe657fedd5b7c6ff4c3ee
+        c1_able: true
+        outcome: not drawn
+      - anchor: 1024-41-b-2-ii-interp-3
+        h: 9c6ceb3ed14ea97cd5f8f037cfc038a8fc2f3f572629b73061396999a0fcdae5
+        c1_able: true
+        outcome: not drawn
+      - anchor: 1024-41-h-2
+        h: 9e180c149bf00d9c3266c193b3b6e9e76c4e4ee423ddac7d3d69571a80c16840
+        c1_able: true
+        outcome: not drawn
+  - type: missing_exception
+    entries:
+      - anchor: 1024-41-f-1-iii
+        h: 06daf1795b612ac1463fa773d85c39cd1527a865accd6c4e82112142a5b61307
+        outcome: C5
+      - anchor: 1024-41-f-1-ii
+        h: 13b2697f936d0c25cf35c0fb6ce07706d8b4d8f32775f6c397ba6dabcaee23cd
+        outcome: "false"
+      - anchor: 1024-41-f-1-i
+        h: 458fc2e30cf9c0ca119a5f18010520a0c1903b891225515f2263c4769524f8b0
+        outcome: not drawn
+      - anchor: 1024-41-c-3-ii
+        h: 7ca9aeffb8d829ba61e4e2563e1c11141536314029191aacc80df6bbd0f64ed6
+        outcome: not drawn
+      - anchor: 1024-41-c-4-ii-A-2
+        h: 8d94ae26f9290405ee8b1221e84b3101357a01a8e5b0c673cf64e18bdd300456
+        outcome: not drawn
+      - anchor: 1024-41-c-2-i-interp-1
+        h: b59e5210d0dba35a1a36bbf624f6027ffa40365f4e0e7d868d0f170cbc0a9841
+        outcome: not drawn
+      - anchor: 1024-41-c-2-ii
+        h: f3c8c7026dda50391d78e743b431a7ede2dae68424c3d3cb8b71c436f43381a5
+        outcome: not drawn
+  - type: missing_interim_protection
+    entries:
+      - anchor: 1024-41-k-5
+        h: 14f0085a3c3a45c8f8e1cbb0e1b5b29a8f73ffac1128caf83a2349e98a723231
+        outcome: C5
+      - anchor: 1024-41-c-4-ii-C
+        h: 1500584d15ff32e88b0aba6594e69cda6fece8d1da989483a861f75aab2e47e1
+        outcome: "false"
+      - anchor: 1024-41-k-1-i
+        h: 37f424b18a2b33139a44a3b8fbeb843779d6e85eca0d1efff21d1c1c549ba6bc
+        outcome: not drawn
+      - anchor: 1024-41-f-2
+        h: 6348be01f56a032834a068fe75fa405b4929ada3a9b3756c87ebf28f52e70b86
+        outcome: not drawn
+      - anchor: 1024-41-c-2-iv
+        h: 80e429152ff7853105891c28337ff65b21e5744e1cb42f8d28d4a895ebc67b7d
+        outcome: not drawn
+      - anchor: 1024-41-k-2-ii-A
+        h: b26ac2219938a1bea516a702b1fa19f8739b5822e9ff0687189e6ba417a92f7b
+        outcome: not drawn
+      - anchor: 1024-41-g
+        h: ef2783d993e862addec7628c1df2b289e942c35526b381259cbf83656ea0b765
+        outcome: not drawn
+  - type: too_narrow_scope
+    entries:
+      - anchor: 1024-41-k-4-ii
+        h: 33ee3b6596cad8a080006c14165f0cf7c5fc2cd35591d30f492e8e8d12ead397
+        outcome: C5
+      - anchor: 1024-41-c-1-i
+        h: 517aed2dd9a6875ef80ceb84e826d511ebcd988d45765ab8cbfc9fb399bee4db
+        outcome: "false"
+      - anchor: 1024-41-c-2-iii-interp-1
+        h: b994ebf4424f0d76c24ea15d88550e0e792ff6e4e57779725d3311562a36fb8b
+        outcome: not drawn
+      - anchor: 1024-41-b-1-interp-5
+        h: c1198242ee10ff261ccc371e84bc0fdf761c473ba59fe509b68177f0a611fdde
+        outcome: not drawn
+      - anchor: 1024-41-i-interp-2
+        h: c784210412727d41d97fdbd3682a472c47e1ee7b9bc9ca70e8b33917a7005165
+        outcome: not drawn
+      - anchor: 1024-41-h-3
+        h: e24db65e69e15bbae53e9933d84cb5b793f057787fbcffe141fb55dfbb3d646c
+        outcome: not drawn
