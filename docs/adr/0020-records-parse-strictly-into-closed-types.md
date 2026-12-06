@@ -345,4 +345,4 @@ the R2/R3 acceptance's rate.
 
 ## Links
 - This ADR's PR, https://github.com/Okja-Engineering/reg-corpus/pull/18, with the comment recording the chief of staff's rulings on the forks and the options each chose: https://github.com/Okja-Engineering/reg-corpus/pull/18#issuecomment-7448235722, and the code review's round-1 fixes, each finding with its commit, in a later comment on the same PR.
-- The commits, rebased onto main at 85e8e3d: the record (this ADR and the documents), 553993b; red (goldens and failure tests against stubs), e4a9237; green (the package, and `go.mod`), 996d9ee; the package docs, 9222e09; this ADR's first Links, 749b6a4; the code review's round 1, 196c6f7 (red) to fe2c92a, and the commit that rewrites this ADR, after it.
+- The commits, rebased onto main at 85e8e3d: the record (this ADR and the documents), 553993b; red (goldens and failure tests against stubs), e4a9237; green (the package, and `go.mod`), 996d9ee; the package docs, 9222e09; this ADR's first Links, 749b6a4; the code review's round 1, 196c6f7 (red) to cd1d0b1, with this ADR's rewrite, 4047ee7, among them; and these Links, the commit after cd1d0b1.
