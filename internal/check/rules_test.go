@@ -599,6 +599,37 @@ func TestStagedSchemaLines(t *testing.T) {
 	}
 }
 
-// lookupIndexRefuses is a compile-time check that the test table is the
-// shape check.Main takes.
+// table is the shape check.Main takes.
 var _ func(string) lookup.Corpus = table
+
+// A compound deadline's parts are each a term: values judges each at its
+// path.
+func TestValuesInACompoundPart(t *testing.T) {
+	compound := func(second string) string {
+		return proposal(deadline41(id1, "{combine: earliest_of, cite: 1024-41-b-2-i-B, text: \""+quoteB2iB+"\", parts: ["+goodTerm+", "+second+"]}"))
+	}
+	check(t, corpus(t, stagedFiles(compound(goodTerm))), stagingFlags, 0)
+	check(t, corpus(t, stagedFiles(compound(strings.Replace(goodTerm, "amount: 5", "amount: 6", 1)))), stagingFlags, 1,
+		sp("C6 values", id1)+"deadline.parts[1]: W02")
+}
+
+// A calendar term's day_type_cite is cited for hashes: it needs its entry,
+// at its own path.
+func TestHashesOnADayTypeCite(t *testing.T) {
+	term := strings.Replace(goodTerm, "day_type: excluding_weekends_holidays", "day_type: calendar, day_type_cite: 1024-31-day", 1)
+	body := deadline41(id1, term)
+	check(t, corpus(t, registered(verified(t, body, "1024-41-b-2-i-B", "1024-41-b-2-i", "1024-31-day"))), corpusFlags, 0)
+	check(t, corpus(t, registered(verified(t, body, "1024-41-b-2-i-B", "1024-41-b-2-i"))), corpusFlags, 1,
+		rp("C6 hashes", id1)+"deadline.day_type_cite: no verification.source_hashes entry for this anchor")
+}
+
+// Duplicates group by the action's cite set, in any order written: a group
+// of three is three lines.
+func TestDuplicatesByCiteSet(t *testing.T) {
+	act := func(id, cite string) string {
+		return proposal(obligation(id, "action:\n  summary: test action\n  cite: "+cite+"\n  text: \"a servicer shall: (i) Evaluate the borrower\"\n"))
+	}
+	files := stagedFiles(act(id1, "[1024-41-c-1, 1024-41-c-1-i]"), act(id2, "[1024-41-c-1-i, 1024-41-c-1]"), act("RX-41-TEST-03", "[1024-41-c-1, 1024-41-c-1-i]"))
+	check(t, corpus(t, files), stagingFlags, 1,
+		sp("C6 duplicates", id1)+"action: D01", sp("C6 duplicates", id2)+"action: D01", sp("C6 duplicates", "RX-41-TEST-03")+"action: D01")
+}
