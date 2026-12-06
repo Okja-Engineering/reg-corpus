@@ -15,9 +15,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/okja-engineering/reg-corpus/internal/ecfr"
 	"github.com/okja-engineering/reg-corpus/internal/lookup"
@@ -101,25 +103,85 @@ func commitAt(t *testing.T, dir, msg string, unix int64) {
 	}
 }
 
-// seedRepo writes lists, round 1000 and its beacon made from tag into a
-// new git repo, committed at unix, and returns it and the seed string.
-func seedRepo(t *testing.T, lists [][]string, tag string, unix int64) (dir, seed string) {
+// The times a seed history is made at, in the procedure's order (design
+// §2.2): A3 an hour before round 1000's time, the provenance comment five
+// minutes after A3, so round 1000 is 55 minutes after it.
+const (
+	a3At      = round1000 - 3600
+	commentAt = a3At + 300
+)
+
+// utc is unix as RFC 3339 in UTC, as provenance.yaml writes a time.
+func utc(unix int64) string { return time.Unix(unix, 0).UTC().Format(time.RFC3339) }
+
+// provenanceYAML is provenance.yaml for round r: A3's SHA and committer
+// time, and the comment's URL and time.
+func provenanceYAML(r uint64, a3 string, a3Unix, commentUnix int64) string {
+	return fmt.Sprintf("round: %d\na3_commit: %s\na3_committer_time: %s\ncomment_url: https://github.com/Okja-Engineering/reg-corpus/pull/19#issuecomment-1\ncomment_created_at: %s\n", r, a3, utc(a3Unix), utc(commentUnix))
+}
+
+// metaPaths is the slash path of each stored source's meta.yaml, in the
+// source table's order, comments after their section.
+func metaPaths() []string {
+	var out []string
+	for _, s := range ecfr.Corpus(repoRoot).Sources {
+		out = append(out, s.Stored.MetaPath())
+		if s.Comments != nil {
+			out = append(out, s.Comments.Stored.MetaPath())
+		}
+	}
+	return out
+}
+
+// head is the SHA of dir's HEAD.
+func head(t *testing.T, dir string) string {
+	t.Helper()
+	return strings.TrimSpace(gitIn(t, dir, "rev-parse", "HEAD"))
+}
+
+// seedHistory makes a git repo holding a seed history in the procedure's
+// order (design §2.2): A2, the lists, with the four sources' meta.yaml as
+// the committed corpus holds them (the L0 the lists were approved
+// against); A3, round.txt alone (round 1000), committed at a3; and A4,
+// beacon.json made from tag and provenance.yaml naming A3 and a comment
+// made at comment. It returns the repo, the seed string and A3's SHA.
+func seedHistory(t *testing.T, lists [][]string, tag string, a3, comment int64) (dir, seed, a3SHA string) {
+	t.Helper()
+	return history(t, lists, tag, a3, comment, nil, nil)
+}
+
+// history is seedHistory, with atA2 and atA3, if not nil, run on the repo
+// just before A2 and A3 are committed.
+func history(t *testing.T, lists [][]string, tag string, a3, comment int64, atA2, atA3 func(dir string)) (dir, seed, a3SHA string) {
 	t.Helper()
 	dir = t.TempDir()
 	gitIn(t, dir, "init", "-q")
 	write(t, dir, eligiblePath, eligibleYAML(lists))
+	for _, p := range metaPaths() {
+		write(t, dir, p, read(t, repoRoot, p))
+	}
+	if atA2 != nil {
+		atA2(dir)
+	}
+	commitAt(t, dir, "A2 lists", a3-86400)
 	write(t, dir, roundPath, "1000\n")
+	if atA3 != nil {
+		atA3(dir)
+	}
+	commitAt(t, dir, "A3 round", a3)
+	a3SHA = head(t, dir)
 	js, seed := beacon(1000, tag)
 	write(t, dir, beaconPath, js)
-	commitAt(t, dir, "seed files", unix)
-	return dir, seed
+	write(t, dir, provenancePath, provenanceYAML(1000, a3SHA, a3, comment))
+	commitAt(t, dir, "A4 beacon and provenance", round1000+60)
+	return dir, seed, a3SHA
 }
 
-// setUp is seedRepo with round.txt committed a minute before round 1000's
-// time, as A3 fixes a round in the future.
+// setUp is seedHistory at the procedure's times.
 func setUp(t *testing.T, lists [][]string, tag string) (dir, seed string) {
 	t.Helper()
-	return seedRepo(t, lists, tag, round1000-60)
+	dir, seed, _ = seedHistory(t, lists, tag, a3At, commentAt)
+	return dir, seed
 }
 
 // pool is n operative anchors outside the fixed na scope, pairwise
@@ -465,6 +527,16 @@ func TestDrawValidates(t *testing.T) {
 		{"a randomness not the signature's sha256", map[string]string{beaconPath: strings.Replace(func() string { js, _ := beacon(1000, "a"); return js }(), `"randomness":"`, `"randomness":"00`, 1)}, "randomness"},
 		{"a signature not hex", map[string]string{beaconPath: `{"round":1000,"randomness":"` + strings.Repeat("a", 64) + `","signature":"zz"}`}, "signature"},
 		{"not JSON", map[string]string{beaconPath: "<html>425 Too Early</html>"}, beaconPath},
+		// beacon.json is a relay's bytes verbatim, read strictly: exactly
+		// round, randomness and signature (the chief of staff's Round 14).
+		{"a beacon with a fourth field", map[string]string{beaconPath: strings.Replace(func() string { js, _ := beacon(1000, "a"); return js }(), `{`, `{"previous_signature":"00",`, 1)}, "previous_signature"},
+		{"a beacon with no signature", map[string]string{beaconPath: `{"round":1000,"randomness":"` + strings.Repeat("a", 64) + `"}`}, "signature"},
+		{"a signature in upper-case hex", map[string]string{beaconPath: func() string {
+			js, _ := beacon(1000, "a")
+			_, sig, _ := strings.Cut(js, `"signature":"`)
+			return strings.Replace(js, sig, strings.ToUpper(sig), 1)
+		}()}, "signature"},
+		{"two beacons", map[string]string{beaconPath: func() string { js, _ := beacon(1000, "a"); return js + js }()}, beaconPath},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, _ := setUp(t, good, "a")
@@ -492,61 +564,204 @@ func TestDrawValidates(t *testing.T) {
 	}
 }
 
-// TestDrawRefusesARoundFixedLate (the chief of staff's Round 8 ruling on
-// D7): draw, and draw -check, refuse unless round R's published time is
-// later than the committer time of the commit that adds round.txt, so the
-// round was in the future when it was fixed; a round.txt no commit adds is
-// refused too. Exit 1, nothing written.
-func TestDrawRefusesARoundFixedLate(t *testing.T) {
+// appendTo appends s to the file at slash path p under dir.
+func appendTo(t *testing.T, dir, p, s string) {
+	t.Helper()
+	write(t, dir, p, read(t, dir, p)+s)
+}
+
+// TestDrawRefusesUnlessItsHistoryHolds (the chief of staff's Round 10,
+// F-T1, F-T3, F-T6; design §2.2): draw, on the branch, refuses unless the
+// seed files in the working tree are HEAD's; round.txt's last change is
+// the commit that added it, provenance.yaml's A3, at the committer time it
+// records; eligible.yaml's last change comes before A3; the L0 the draw
+// reads is the L0 committed with the lists; and round R's time is later
+// than A3's committer time. Exit 1, nothing written. A history made in the
+// procedure's order draws, as does a round fixed a second before its time.
+func TestDrawRefusesUnlessItsHistoryHolds(t *testing.T) {
 	k := testCorpus(t)
 	lists := standardLists(t, k)
+	good := func(t *testing.T) string { dir, _ := setUp(t, lists, "a"); return dir }
 	for _, tc := range []struct {
-		name   string
-		commit int64
-		ok     bool
+		name string
+		make func(t *testing.T) string
+		say  string // "" if the draw is made
 	}{
-		{"a second before the round's time", round1000 - 1, true},
-		{"at the round's time", round1000, false},
-		{"an hour after it", round1000 + 3600, false},
+		{"in the procedure's order", good, ""},
+		{"A3 a second before the round's time", func(t *testing.T) string {
+			dir, _, _ := seedHistory(t, lists, "a", round1000-1, commentAt)
+			return dir
+		}, ""},
+		{"A3 at the round's time", func(t *testing.T) string {
+			dir, _, _ := seedHistory(t, lists, "a", round1000, commentAt)
+			return dir
+		}, "is not later than"},
+		{"eligible.yaml edited, not committed", func(t *testing.T) string {
+			dir := good(t)
+			appendTo(t, dir, eligiblePath, "# edited\n")
+			return dir
+		}, eligiblePath + " in the working tree is not HEAD's"},
+		{"beacon.json edited, not committed", func(t *testing.T) string {
+			dir := good(t)
+			appendTo(t, dir, beaconPath, "\n")
+			return dir
+		}, beaconPath + " in the working tree is not HEAD's"},
+		{"provenance.yaml edited, not committed", func(t *testing.T) string {
+			dir := good(t)
+			appendTo(t, dir, provenancePath, "# edited\n")
+			return dir
+		}, provenancePath + " in the working tree is not HEAD's"},
+		{"round.txt changed after A3, and back", func(t *testing.T) string {
+			dir := good(t)
+			write(t, dir, roundPath, "1001\n")
+			commitAll(t, dir, "round 1001")
+			write(t, dir, roundPath, "1000\n")
+			commitAll(t, dir, "round 1000")
+			return dir
+		}, "3 commits change " + roundPath},
+		{"provenance names another commit as A3", func(t *testing.T) string {
+			dir, _, _ := seedHistory(t, lists, "a", a3At, commentAt)
+			lists := strings.TrimSpace(gitIn(t, dir, "rev-parse", "HEAD~2"))
+			write(t, dir, provenancePath, provenanceYAML(1000, lists, a3At, commentAt))
+			commitAll(t, dir, "provenance")
+			return dir
+		}, "is not the commit that adds " + roundPath},
+		{"provenance's A3 time is not A3's", func(t *testing.T) string {
+			dir, _, a3 := seedHistory(t, lists, "a", a3At, commentAt)
+			write(t, dir, provenancePath, provenanceYAML(1000, a3, a3At+1, commentAt))
+			commitAll(t, dir, "provenance")
+			return dir
+		}, "a3_committer_time"},
+		{"the lists changed in A3", func(t *testing.T) string {
+			dir, _, _ := history(t, lists, "a", a3At, commentAt, nil, func(dir string) { appendTo(t, dir, eligiblePath, "# in A3\n") })
+			return dir
+		}, eligiblePath + "'s last change"},
+		{"the lists changed after A3", func(t *testing.T) string {
+			dir := good(t)
+			appendTo(t, dir, eligiblePath, "# after A3\n")
+			commitAll(t, dir, "lists")
+			return dir
+		}, eligiblePath + "'s last change"},
+		{"L0 moved since the lists", func(t *testing.T) string {
+			dir, _, _ := history(t, lists, "a", a3At, commentAt, func(dir string) {
+				p := metaPaths()[0]
+				s := read(t, dir, p)
+				re := regexp.MustCompile(`(?m)^sha256_text: [0-9a-f]{64}$`)
+				if !re.MatchString(s) {
+					t.Fatalf("%s has no sha256_text line", p)
+				}
+				write(t, dir, p, re.ReplaceAllString(s, "sha256_text: "+strings.Repeat("0", 64)))
+			}, nil)
+			return dir
+		}, "L0 moved"},
+		{"no git repo", func(t *testing.T) string {
+			dir := t.TempDir()
+			from := good(t)
+			for _, p := range []string{eligiblePath, roundPath, beaconPath, provenancePath} {
+				write(t, dir, p, read(t, from, p))
+			}
+			return dir
+		}, "git"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir, _ := seedRepo(t, lists, "a", tc.commit)
+			dir := tc.make(t)
 			code, stdout, stderr := drawIn(t, k, dir)
 			_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(selectionPath)))
 			switch {
-			case tc.ok && (code != 0 || err != nil):
+			case tc.say == "" && (code != 0 || err != nil):
 				t.Errorf("exit %d, %s; want 0 and a selection", code, stderr)
-			case !tc.ok && (code != 1 || stdout != "" || !strings.Contains(stderr, "round 1000's time") || !strings.Contains(stderr, "is not later than") || !os.IsNotExist(err)):
-				t.Errorf("exit %d, stdout %q, stderr %q; want 1, nothing written, and the round's time named", code, stdout, stderr)
+			case tc.say != "" && (code != 1 || stdout != "" || !strings.Contains(stderr, tc.say) || !os.IsNotExist(err)):
+				t.Errorf("exit %d, stdout %q, stderr %q; want 1, nothing written, and %q", code, stdout, stderr, tc.say)
 			}
 		})
 	}
+}
 
-	early, _ := seedRepo(t, lists, "a", round1000-1)
-	if code, _, stderr := drawIn(t, k, early); code != 0 {
+// seedFiles copies the five seed files under from into a new directory
+// that is no git repo, as a later checkout's working tree holds them.
+func seedFiles(t *testing.T, from string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, p := range []string{eligiblePath, roundPath, beaconPath, provenancePath, selectionPath} {
+		write(t, dir, p, read(t, from, p))
+	}
+	return dir
+}
+
+// TestDrawCheckReadsNoHistory (the chief of staff's Round 10, F-T1): draw
+// -check, and so freeze check 6, read no git history and no committer
+// time, so they pass with no repo at all and after a squash whose commit
+// is later than the round; they refuse unless round.txt is provenance's
+// round and R's time is later than the comment's time plus 30 minutes.
+func TestDrawCheckReadsNoHistory(t *testing.T) {
+	k := testCorpus(t)
+	lists := standardLists(t, k)
+	branch, _ := setUp(t, lists, "a")
+	if code, _, stderr := drawIn(t, k, branch); code != 0 {
 		t.Fatalf("draw: %s", stderr)
 	}
-	late, _ := seedRepo(t, lists, "a", round1000)
-	write(t, late, selectionPath, read(t, early, selectionPath))
-	if code, stdout, stderr := drawIn(t, k, late, "-check"); code != 1 || stdout != "" || !strings.Contains(stderr, "is not later than") {
-		t.Errorf("-check, the round fixed late: exit %d, stdout %q, stderr %q; want 1", code, stdout, stderr)
+	if code, _, stderr := drawIn(t, k, seedFiles(t, branch), "-check"); code != 0 {
+		t.Errorf("-check with no repo: exit %d, %s", code, stderr)
 	}
-	if code, _, stderr := drawIn(t, k, early, "-check"); code != 0 {
-		t.Errorf("-check, the round fixed in time: exit %d, %s", code, stderr)
+	squashed := seedFiles(t, branch)
+	gitIn(t, squashed, "init", "-q")
+	commitAt(t, squashed, "squash", round1000+86400)
+	if code, _, stderr := drawIn(t, k, squashed, "-check"); code != 0 {
+		t.Errorf("-check after a squash a day after the round: exit %d, %s", code, stderr)
 	}
-
-	for name, dir := range map[string]string{
-		"no repo":   t.TempDir(),
-		"untracked": func() string { d := t.TempDir(); gitIn(t, d, "init", "-q"); return d }(),
+	a3 := strings.TrimSpace(gitIn(t, branch, "rev-parse", "HEAD~1"))
+	for _, tc := range []struct {
+		name, provenance, say string
+	}{
+		{"the comment 30 minutes and a second before the round", provenanceYAML(1000, a3, a3At, round1000-1801), ""},
+		{"the comment 30 minutes before the round", provenanceYAML(1000, a3, a3At, round1000-1800), "is not later than"},
+		{"the comment after the round", provenanceYAML(1000, a3, a3At, round1000+60), "is not later than"},
+		{"provenance names another round", provenanceYAML(1001, a3, a3At, commentAt), "round 1001"},
 	} {
-		write(t, dir, eligiblePath, eligibleYAML(lists))
-		write(t, dir, roundPath, "1000\n")
-		js, _ := beacon(1000, "a")
-		write(t, dir, beaconPath, js)
-		for _, args := range [][]string{nil, {"-check"}} {
-			if code, _, stderr := drawIn(t, k, dir, args...); code != 1 || !strings.Contains(stderr, "no commit adds "+roundPath) {
-				t.Errorf("%s, draw %v: exit %d, %s; want 1 and no commit adding %s", name, args, code, stderr, roundPath)
+		t.Run(tc.name, func(t *testing.T) {
+			dir := seedFiles(t, branch)
+			write(t, dir, provenancePath, tc.provenance)
+			code, stdout, stderr := drawIn(t, k, dir, "-check")
+			if tc.say == "" && code != 0 || tc.say != "" && (code != 1 || stdout != "" || !strings.Contains(stderr, tc.say)) {
+				t.Errorf("exit %d, stdout %q, stderr %q; want %q", code, stdout, stderr, tc.say)
 			}
-		}
+		})
+	}
+}
+
+// TestProvenanceIsRead (design §2.2): provenance.yaml holds exactly round,
+// a3_commit, a3_committer_time, comment_url and comment_created_at, times
+// in RFC 3339 UTC; draw and -check refuse any other, naming the file.
+func TestProvenanceIsRead(t *testing.T) {
+	k := testCorpus(t)
+	lists := standardLists(t, k)
+	branch, _, a3 := seedHistory(t, lists, "a", a3At, commentAt)
+	if code, _, stderr := drawIn(t, k, branch); code != 0 {
+		t.Fatalf("draw: %s", stderr)
+	}
+	good := provenanceYAML(1000, a3, a3At, commentAt)
+	for _, tc := range []struct{ name, provenance string }{
+		{"not YAML", "round: [\n"},
+		{"a sixth field", good + "note: x\n"},
+		{"no comment_url", regexp.MustCompile(`(?m)^comment_url: .*\n`).ReplaceAllString(good, "")},
+		{"a short a3_commit", strings.Replace(good, a3, a3[:12], 1)},
+		{"a time not in UTC", strings.Replace(good, utc(commentAt), time.Unix(commentAt, 0).In(time.FixedZone("", 3600)).Format(time.RFC3339), 1)},
+		{"a comment_url that is no PR comment", strings.Replace(good, "pull/19#issuecomment-1", "pull/19", 1)},
+		{"a round that is a string", strings.Replace(good, "round: 1000", `round: "1000"`, 1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := seedFiles(t, branch)
+			write(t, dir, provenancePath, tc.provenance)
+			if code, _, stderr := drawIn(t, k, dir, "-check"); code != 1 || !strings.Contains(stderr, provenancePath) {
+				t.Errorf("-check: exit %d, %s; want 1, naming %s", code, stderr, provenancePath)
+			}
+		})
+	}
+	dir := seedFiles(t, branch)
+	if err := os.Remove(filepath.Join(dir, filepath.FromSlash(provenancePath))); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := drawIn(t, k, dir, "-check"); code != 1 || !strings.Contains(stderr, provenancePath) {
+		t.Errorf("no provenance.yaml: exit %d, %s", code, stderr)
 	}
 }

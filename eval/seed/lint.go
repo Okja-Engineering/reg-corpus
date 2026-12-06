@@ -223,7 +223,7 @@ func lint(k *corpus, dir string) ([]string, error) {
 			}
 		}
 	}
-	for _, f := range roundCheck(dir) {
+	for _, f := range historyOrder(dir) {
 		l.faults = append(l.faults, fmt.Sprintf("check %d (%s): %s", chkRound, checkNames[chkRound], f))
 	}
 	return l.faults, nil
@@ -657,11 +657,11 @@ func heading(blocks []*block, line int) string {
 	return h
 }
 
-// roundCheck is the round check (ADR 0019, "Seed string"; design §2.2), on
+// historyOrder is the round check (ADR 0019, "Seed string"; design §2.2), on
 // the git history of dir: round.txt has exactly one commit; no later
 // commit touches eligible.yaml or round.txt; and eligible.yaml was
 // committed before it.
-func roundCheck(dir string) []string {
+func historyOrder(dir string) []string {
 	git := func(args ...string) (string, error) { return gitOut(dir, args...) }
 	out, err := git("log", "--format=%H", "--", roundPath)
 	if err != nil {

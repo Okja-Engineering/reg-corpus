@@ -81,16 +81,7 @@ func (f *fixture) write(t *testing.T, dir string) {
 // and committed.
 func lintSetUp(t *testing.T, k *corpus) (dir string, sel *selection, f *fixture) {
 	t.Helper()
-	dir = t.TempDir()
-	gitIn(t, dir, "init", "-q")
-	lists := standardLists(t, k)
-	write(t, dir, eligiblePath, eligibleYAML(lists))
-	commitAll(t, dir, "A2 lists")
-	write(t, dir, roundPath, "1000\n")
-	commitAt(t, dir, "A3 round", round1000-60)
-	js, _ := beacon(1000, "lint")
-	write(t, dir, beaconPath, js)
-	commitAll(t, dir, "A4 beacon")
+	dir, _ = setUp(t, standardLists(t, k), "lint")
 	if code, _, stderr := drawIn(t, k, dir); code != 0 {
 		t.Fatalf("draw: %s", stderr)
 	}
@@ -479,43 +470,59 @@ func noKeyContent(t *testing.T, f *fixture, out string) {
 	}
 }
 
-// TestLintRoundCheck: a second commit of round.txt, or a commit of
-// eligible.yaml after it, is a fault; so is round.txt committed with or
-// before the lists.
-func TestLintRoundCheck(t *testing.T) {
+// TestLintHistoryOrder (the chief of staff's Round 10, F-T7; design §2.2):
+// in HEAD's history, the commit adding round.txt comes before those adding
+// beacon.json and provenance.yaml, and they come before the one adding
+// selection.yaml; each is added once. The round check itself is draw's.
+func TestLintHistoryOrder(t *testing.T) {
 	k := testCorpus(t)
+	dir, _, _ := lintSetUp(t, k)
+	if got := historyOrder(dir); got != nil {
+		t.Fatalf("the procedure's order: %v", got)
+	}
+	// commits is a history: each commit adds the files named.
 	for _, tc := range []struct {
-		name, path, say string
+		name    string
+		commits [][]string
+		say     string
 	}{
-		{"round.txt again", roundPath, "has 2 commits"},
-		{"the lists after the round", eligiblePath, "touch"},
+		{"the procedure's order", [][]string{{roundPath}, {beaconPath, provenancePath}, {selectionPath}}, ""},
+		{"beacon.json before provenance.yaml", [][]string{{roundPath}, {beaconPath}, {provenancePath}, {selectionPath}}, ""},
+		{"beacon.json with round.txt", [][]string{{roundPath, beaconPath}, {provenancePath}, {selectionPath}}, beaconPath + " is added in or before the commit that adds " + roundPath},
+		{"provenance.yaml before round.txt", [][]string{{provenancePath}, {roundPath}, {beaconPath}, {selectionPath}}, provenancePath + " is added in or before the commit that adds " + roundPath},
+		{"selection.yaml with the beacon", [][]string{{roundPath}, {beaconPath, provenancePath, selectionPath}}, selectionPath + " is added in or before the commit that adds " + beaconPath},
+		{"no selection.yaml", [][]string{{roundPath}, {beaconPath, provenancePath}}, "no commit adds " + selectionPath},
+		{"round.txt added twice", [][]string{{roundPath}, {"-" + roundPath}, {roundPath}, {beaconPath, provenancePath}, {selectionPath}}, "2 commits add " + roundPath},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir, _, _ := lintSetUp(t, k)
-			p := dir + "/" + tc.path
-			b, err := os.ReadFile(p)
-			if err != nil {
-				t.Fatal(err)
+			dir := t.TempDir()
+			gitIn(t, dir, "init", "-q")
+			for i, c := range tc.commits {
+				for _, p := range c {
+					if q, ok := strings.CutPrefix(p, "-"); ok {
+						gitIn(t, dir, "rm", "-q", q)
+						continue
+					}
+					write(t, dir, p, p+"\n")
+				}
+				commitAll(t, dir, fmt.Sprint("commit ", i))
 			}
-			write(t, dir, tc.path, string(b)+"\n")
-			commitAll(t, dir, "late")
-			write(t, dir, tc.path, string(b))
-			if code, out := lintIn(t, k, dir); code != 1 || !strings.Contains(out, tc.say) {
-				t.Errorf("exit %d; want 1 and %q:\n%s", code, tc.say, out)
+			got := historyOrder(dir)
+			if tc.say == "" && got != nil || tc.say != "" && !strings.Contains(strings.Join(got, "\n"), tc.say) {
+				t.Errorf("faults %q; want %q", got, tc.say)
 			}
 		})
 	}
-	t.Run("round with the lists", func(t *testing.T) {
-		dir := t.TempDir()
-		gitIn(t, dir, "init", "-q")
-		write(t, dir, eligiblePath, "x\n")
-		write(t, dir, roundPath, "1000\n")
-		commitAll(t, dir, "both")
-		if got := roundCheck(dir); len(got) != 1 || !strings.Contains(got[0], "was not committed before") {
-			t.Errorf("round check: %v", got)
-		}
-	})
-	if got := roundCheck(t.TempDir()); len(got) != 1 || !strings.HasPrefix(got[0], "git log") {
+	if got := historyOrder(t.TempDir()); len(got) == 0 || !strings.Contains(got[0], "git") {
 		t.Errorf("no git repo: %v", got)
+	}
+	// lint reports it as its check 14.
+	sel := read(t, dir, selectionPath)
+	gitIn(t, dir, "rm", "-q", selectionPath)
+	commitAll(t, dir, "selection gone")
+	write(t, dir, selectionPath, sel)
+	commitAll(t, dir, "selection again")
+	if code, out := lintIn(t, k, dir); code != 1 || !strings.Contains(out, "check 14 (history order): 2 commits add "+selectionPath) {
+		t.Errorf("lint, selection.yaml added twice: exit %d\n%s", code, out)
 	}
 }

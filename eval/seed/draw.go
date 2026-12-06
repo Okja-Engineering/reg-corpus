@@ -22,10 +22,11 @@ import (
 
 // The seed files, by slash path from the repo root (design §2.2).
 const (
-	eligiblePath  = "eval/seed/eligible.yaml"
-	roundPath     = "eval/seed/round.txt"
-	beaconPath    = "eval/seed/beacon.json"
-	selectionPath = "eval/seed/selection.yaml"
+	eligiblePath   = "eval/seed/eligible.yaml"
+	roundPath      = "eval/seed/round.txt"
+	beaconPath     = "eval/seed/beacon.json"
+	provenancePath = "eval/seed/provenance.yaml"
+	selectionPath  = "eval/seed/selection.yaml"
 )
 
 // types is the spec's seed types, in the spec's order ("Evaluation (R7)",
