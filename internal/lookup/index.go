@@ -76,17 +76,21 @@ func (c Corpus) Index() *Index {
 // add loads s, a section or, with on, its comments against on (nil when
 // the section refused), and indexes it.
 func (ix *Index) add(s Source, on *loaded) *entry {
-	e := &entry{s: s, err: ix.root}
-	ix.entries = append(ix.entries, e)
-	if e.err != nil {
-		return e
+	if ix.root != nil {
+		return ix.addLoaded(s, nil, ix.root)
 	}
 	l, err := ix.c.load(s, on)
 	if err == nil {
 		err = bound(l)
 	}
+	return ix.addLoaded(s, l, err)
+}
+
+// addLoaded indexes s as its load left it: refused with err, else l.
+func (ix *Index) addLoaded(s Source, l *loaded, err error) *entry {
+	e := &entry{s: s, err: err}
+	ix.entries = append(ix.entries, e)
 	if err != nil {
-		e.err = err
 		return e
 	}
 	e.l = l
