@@ -62,9 +62,11 @@
 // and a {} source_hashes) are absent, as if the key were omitted; an empty
 // object ({}) is present with every key missing. A label or name (title,
 // summary, duty_holder, by, na) that is there holds a visible character, a
-// letter, mark, number, punctuation or symbol, so white space, zero-width
-// and format characters and controls alone are blank; every text field of
-// a value built in Go is valid UTF-8.
+// letter, mark, number, punctuation or symbol that is not default-ignorable,
+// so white space, controls, format and other default-ignorable characters
+// (U+034F, the variation selectors, the Hangul fillers) and U+2800 BRAILLE
+// PATTERN BLANK alone are blank; every text field of a value built in Go is
+// valid UTF-8.
 //
 // How it reports: decode collects every problem in the file first; only if
 // there are none does Validate run, its problems placed at the key, or for a

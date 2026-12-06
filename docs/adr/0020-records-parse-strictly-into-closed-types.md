@@ -175,8 +175,11 @@ Each fork and choice with its options, the recommended or taken one first.
    (`text: ""`, `cite: ""`, and `cite: []`). A label or name (`title`, `summary`,
    `duty_holder`, `verification.by`, and an inventory entry's `na` and `reviewed.by`)
    that is there holds at least one visible character, a letter, mark, number,
-   punctuation or symbol, so white space, zero-width and format characters and controls
-   alone are blank; Validate holds a record or inventory built in Go to the same rule,
+   punctuation or symbol that isn't default-ignorable, so white space, controls, format
+   and other default-ignorable characters (U+034F, the variation selectors, the Hangul
+   fillers) and U+2800 BRAILLE PATTERN BLANK alone are blank (round 2: U+2800, a symbol
+   with no dots, counts as blank, since it shows nothing); Validate holds a record or
+   inventory built in Go to the same rule,
    and to valid UTF-8 in every text field. Also refused: a non-empty `superseded_by` on
    a record that isn't superseded; a record's own ID, or a repeat, in `superseded_by` or
    `applies_to`; an empty `applies_to`; an anchor repeated in one `cite`;

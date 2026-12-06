@@ -137,10 +137,10 @@ func (c *checker) form(path, s string, valid func(string) bool, msg string, need
 // freeText is the one rule for free text (ADR 0020), what the decoder
 // holds a file's labels to and Validate holds a record or inventory built
 // in Go to: valid UTF-8; and a label or name (title, summary, duty_holder,
-// by, na), when there, has a visible character, a letter, mark, number,
-// punctuation or symbol, so white space, zero-width and format characters
-// and controls alone are blank. It returns the problem, or "". A quote
-// (text) need only be UTF-8: it is verbatim, and C6 quotes judges it.
+// by, na), when there, has a visible character (visible), so white space,
+// controls, format characters, default-ignorable characters and U+2800
+// alone are blank. It returns the problem, or "". A quote (text) need only
+// be UTF-8: it is verbatim, and C6 quotes judges it.
 func freeText(s string, label bool) string {
 	switch {
 	case !utf8.ValidString(s):
@@ -151,8 +151,16 @@ func freeText(s string, label bool) string {
 	return ""
 }
 
+// visible reports whether r shows: a letter, mark, number, punctuation or
+// symbol that is not default-ignorable and not U+2800 BRAILLE PATTERN
+// BLANK, a symbol with no dots, which shows nothing. Unicode's
+// Default_Ignorable_Code_Point runes in those categories are exactly its
+// Other_Default_Ignorable_Code_Point and Variation_Selector ones (U+034F,
+// the variation selectors, the Hangul fillers); its others are format
+// characters, which the categories leave out already.
 func visible(r rune) bool {
-	return unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S)
+	return r != '⠀' && unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S) &&
+		!unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
 // label checks a label or name: "" is absent in Go, refused when needed;
