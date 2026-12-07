@@ -256,3 +256,35 @@ func TestIndexOperative(t *testing.T) {
 		t.Errorf("Inventoried() = %v", got)
 	}
 }
+
+// TestIndexTrees: a section's derived tree and its comments' (plan step
+// 16's units), the committed trees; a cite-only section has no comments
+// tree; a name not in the table is ErrNoSource; a refusal of either source
+// is ErrRefused, and no trees.
+func TestIndexTrees(t *testing.T) {
+	root := storedEvery(t)
+	ix := withComments(root).Index()
+	sec, com, err := ix.Trees("1024.41")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		got  *parse.Tree
+		path string
+	}{{sec, treePath}, {com, treeSupp}} {
+		want, _ := json.Marshal(parseTree(t, tc.path))
+		if got, _ := json.Marshal(tc.got); string(got) != string(want) {
+			t.Errorf("Trees(1024.41): the tree of %s differs from the committed one", tc.path)
+		}
+	}
+	if sec, com, err := ix.Trees("1024.30"); err != nil || sec == nil || com != nil {
+		t.Errorf("Trees(1024.30) = %v, %v, %v", sec, com, err)
+	}
+	if _, _, err := ix.Trees("supplement-i/41"); !errors.Is(err, lookup.ErrNoSource) {
+		t.Errorf("Trees(supplement-i/41) = %v", err)
+	}
+	remove(t, root, metaSupp)
+	if sec, com, err := withComments(root).Index().Trees("1024.41"); sec != nil || com != nil || !errors.Is(err, lookup.ErrRefused) {
+		t.Errorf("Trees with supplement-i/41 refused = %v, %v, %v", sec, com, err)
+	}
+}
