@@ -277,6 +277,23 @@ func TestIndexTrees(t *testing.T) {
 			t.Errorf("Trees(1024.41): the tree of %s differs from the committed one", tc.path)
 		}
 	}
+	// The trees are the caller's: changing one changes nothing the index
+	// holds, so a second call returns the committed trees again.
+	sec.Children[0].Text, sec.Children[0].Path[0] = "changed", "changed"
+	com.Children = nil
+	again, againCom, err := ix.Trees("1024.41")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		got  *parse.Tree
+		path string
+	}{{again, treePath}, {againCom, treeSupp}} {
+		want, _ := json.Marshal(parseTree(t, tc.path))
+		if got, _ := json.Marshal(tc.got); string(got) != string(want) {
+			t.Errorf("Trees(1024.41) after a caller changed its trees: the tree of %s changed", tc.path)
+		}
+	}
 	if sec, com, err := ix.Trees("1024.30"); err != nil || sec == nil || com != nil {
 		t.Errorf("Trees(1024.30) = %v, %v, %v", sec, com, err)
 	}
