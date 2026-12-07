@@ -465,15 +465,18 @@ func TestShowSampleIsFixed(t *testing.T) {
 
 // TestShowStagingAnchorRules (F11): --staging finds anchor rules in the
 // staging view, every staged file and every registry file no staged file
-// shadows: a staged rule and a registry rule both print, and a registry
-// rule shadowed by a staged file of its ID prints as staged.
+// shadows: staged rules and a registry rule all print, in ID order (a
+// staged one first, then the registry's, then a staged one), and a
+// registry rule shadowed by a staged file of its ID prints as staged.
 func TestShowStagingAnchorRules(t *testing.T) {
+	const rule0 = "RX-41-SHOWRULE-00"
 	staged := withComments(showRoot(t, map[string]string{
-		"registry/verify.log":       openLog,
-		"staging/" + obl1 + ".yaml": obligation(obl1, 8, "Show staged one", "1024-41-b-2-i", false, fetched),
+		"registry/verify.log":        openLog,
+		"staging/" + obl1 + ".yaml":  obligation(obl1, 8, "Show staged one", "1024-41-b-2-i", false, fetched),
+		"staging/" + rule0 + ".yaml": anchorRule(rule0, "active", "Show staged rule zero", obl1, fetched),
 	}))
 	_, stdout, _ := show(staged, "--staging", obl1)
-	if !strings.Contains(stdout, "\nanchor rules: "+rule1+" "+rule4+"\n") ||
+	if !strings.Contains(stdout, "\nanchor rules: "+rule0+" "+rule1+" "+rule4+"\n") ||
 		!strings.Contains(stdout, "\n"+rule1+"@1 registry/records/"+rule1+".yaml\n") || !strings.Contains(stdout, "\n"+rule4+"@1 staging/"+rule4+".yaml\n") {
 		t.Errorf("staged and registry rules:\n%s", stdout)
 	}

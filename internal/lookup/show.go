@@ -185,17 +185,30 @@ func parseShowArg(s string) (registry.Ref, bool) {
 // searches for the anchor rules that apply (ADR 0022, F11): registry mode,
 // registry/records/; --staging, the staging view, every file in staging/
 // and every file in registry/records/ whose ID has no staged file. files
-// maps each ID to its file's slash path and entry. The record asked for is
-// read from staging/ with --staging, else from registry/records/.
+// maps each ID to its file's slash path and entry, and ids lists each ID
+// once, in the order its directory listed it first (registry/records/, then
+// staging/, each in name order), so nothing depends on a map's order. The
+// record asked for is read from staging/ with --staging, else from
+// registry/records/.
 type store struct {
 	root    string
 	staging bool
 	files   map[registry.ID]storeFile
+	ids     []registry.ID
 }
 
 type storeFile struct {
 	path string
 	ent  fs.DirEntry
+}
+
+// add puts f, id's file, in the store: a staged file replaces a registry
+// file of its ID (it shadows it), which keeps its place in ids.
+func (st *store) add(id registry.ID, f storeFile) {
+	if _, ok := st.files[id]; !ok {
+		st.ids = append(st.ids, id)
+	}
+	st.files[id] = f
 }
 
 // openStore reads the store's directories, each through l0.RealDirs (a
@@ -215,7 +228,7 @@ func openStore(root string, staging bool) (*store, error) {
 	}
 	for _, e := range ents {
 		if id, ok := registry.RecordFileID(e.Name()); ok {
-			st.files[id] = storeFile{path.Join(recordsDir, e.Name()), e}
+			st.add(id, storeFile{path.Join(recordsDir, e.Name()), e})
 		}
 	}
 	if !staging {
@@ -235,7 +248,7 @@ func openStore(root string, staging bool) (*store, error) {
 	}
 	for _, e := range ents {
 		if id, ok := registry.RecordFileID(e.Name()); ok {
-			st.files[id] = storeFile{path.Join(stagingDir, e.Name()), e}
+			st.add(id, storeFile{path.Join(stagingDir, e.Name()), e})
 		}
 	}
 	return st, nil
@@ -331,12 +344,8 @@ func (st *store) records(ref registry.Ref) (*shownRecord, []*shownRecord, error)
 		return nil, nil, l0.Conflictf("%s holds another revision than %d; the corpus keeps one revision of a record, and an earlier one is in git history or a release", f.path, ref.Rev)
 	}
 	var rules []*shownRecord
-	ids := make([]registry.ID, 0, len(st.files))
-	for id := range st.files {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	for _, id := range ids {
+	slices.Sort(st.ids)
+	for _, id := range st.ids {
 		if id == ref.ID {
 			continue
 		}
