@@ -72,7 +72,7 @@ func TestReplaceRefusesWhatIsNotTheFile(t *testing.T) {
 			root := t.TempDir()
 			tc.setup(t, root)
 			before := names(t, filepath.Join(root, "registry"))
-			err := Replace(root, p, []byte("ours"))
+			_, err := Replace(root, p, []byte("ours"))
 			var c *Conflict
 			if err == nil || errors.As(err, &c) || !strings.Contains(err.Error(), p) {
 				t.Errorf("Replace: %v; want an error naming %s that is not a conflict", err, p)
@@ -86,7 +86,7 @@ func TestReplaceRefusesWhatIsNotTheFile(t *testing.T) {
 	root := t.TempDir()
 	mkdir(t, filepath.Join(root, "registry"))
 	for _, body := range []string{"first", "second"} { // missing, then a regular file
-		if err := Replace(root, p, []byte(body)); err != nil {
+		if _, err := Replace(root, p, []byte(body)); err != nil {
 			t.Fatalf("Replace %s: %v", body, err)
 		}
 		if b, err := os.ReadFile(filepath.Join(root, "registry", "verify.log")); err != nil || string(b) != body {

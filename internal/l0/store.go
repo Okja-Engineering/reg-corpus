@@ -93,11 +93,11 @@ func StoreOnce(root, p string, body []byte) (stored bool, err error) {
 // written. Every error names p ("writing p: ..."), not only the temporary
 // file, and is never a *Conflict (which means nothing was written), not
 // even RealDirs' or regularAt's.
-func Replace(root, p string, body []byte) error {
+func Replace(root, p string, body []byte) (written bool, err error) {
 	if err := replaceAt(root, p, body); err != nil {
-		return fmt.Errorf("writing %s: %v", p, err)
+		return false, fmt.Errorf("writing %s: %v", p, err)
 	}
-	return nil
+	return true, nil
 }
 
 // replaceAt is Replace, its errors as they come.
@@ -120,6 +120,11 @@ func replaceAt(root, p string, body []byte) error {
 	return syncDir(filepath.Dir(full))
 }
 
+// syncDirFile syncs an open directory: a variable only so that a test can
+// make it fail once a file has landed in the directory, which nothing else
+// reaches.
+var syncDirFile = (*os.File).Sync
+
 // syncDir syncs the directory dir, so an entry just linked or renamed into
 // it is on disk before the caller goes on: a record before its verify.log
 // line (plan step 19).
@@ -128,7 +133,7 @@ func syncDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	err = d.Sync()
+	err = syncDirFile(d)
 	if cerr := d.Close(); err == nil {
 		err = cerr
 	}

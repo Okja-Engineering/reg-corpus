@@ -409,7 +409,7 @@ func Update(root string, s Source, set func(m *meta.Meta, raw []byte, st State) 
 		todo = append(todo, file{metaName, b, &w.Meta})
 	}
 	for _, f := range todo {
-		if err := Replace(root, path.Join(s.Dir, f.name), f.body); err != nil {
+		if _, err := Replace(root, path.Join(s.Dir, f.name), f.body); err != nil {
 			return b, w, err
 		}
 		*f.wrote = true

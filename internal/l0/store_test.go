@@ -237,7 +237,7 @@ func TestAFailedReplaceLeavesNoTemporary(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "src", "meta.yaml", "x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := Replace(root, "src/meta.yaml", []byte("cfr: \"x\"\n")); err == nil {
+	if _, err := Replace(root, "src/meta.yaml", []byte("cfr: \"x\"\n")); err == nil {
 		t.Fatal("replace over a directory succeeded; want an error")
 	}
 	ents, err := os.ReadDir(filepath.Join(root, "src"))
