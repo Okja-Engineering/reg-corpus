@@ -240,6 +240,39 @@ func (ix *Index) Operative(name string) ([]string, error) {
 	return out, nil
 }
 
+// Trees is the derived tree of the section named name, a source's Name in
+// the table, and its comments' tree, nil when the table has none (plan
+// step 16: the extraction units are subtrees of the two; ADR 0023). A
+// name not in the table is ErrNoSource (a slice of Supplement I is
+// reached only through its section); a refusal of the section or its
+// comments ErrRefused, and no trees. The trees are the index's own:
+// callers read them and never change them.
+func (ix *Index) Trees(name string) (section, comments *parse.Tree, err error) {
+	if ix.root != nil {
+		return nil, nil, refused("every source", ix.root)
+	}
+	s, err := ix.c.section(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	srcs := []Source{s}
+	if s.Comments != nil {
+		srcs = append(srcs, *s.Comments)
+	}
+	var trees []*parse.Tree
+	for _, src := range srcs {
+		e := ix.entryOf(src)
+		if e.err != nil {
+			return nil, nil, refused(src.Name, e.err)
+		}
+		trees = append(trees, e.l.d.Tree)
+	}
+	if len(trees) == 2 {
+		comments = trees[1]
+	}
+	return trees[0], comments, nil
+}
+
 // Inventoried is the names of the table's inventoried sections, in table
 // order: sections, not slices (today 1024.41; supplement-i/41 has the role
 // too, and its anchors are listed with its section's by Operative).
