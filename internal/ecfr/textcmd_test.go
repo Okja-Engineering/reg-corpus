@@ -91,7 +91,7 @@ func commentsByParagraph(t *testing.T) (by map[string][]string, tr *parse.Tree, 
 // 1024.41), under sources/ecfr/title-12. The slice itself is reached
 // through 1024.41 only.
 func TestTextReadsTheSourceTable(t *testing.T) {
-	c := corpus("r")
+	c := Corpus("r")
 	if c.Root != "r" || c.Dir != sourcesDir || len(c.Sources) != len(sources)-1 {
 		t.Fatalf("corpus: %+v", c)
 	}

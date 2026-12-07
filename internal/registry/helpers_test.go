@@ -108,14 +108,29 @@ func problems(t *testing.T, src string, ws []want) []registry.Problem {
 }
 
 // schemaProblems is err's problems, failing the test unless err is a
-// *registry.SchemaError.
+// *registry.SchemaError and each problem's code is the table's code for its
+// message (ADR 0021, Round 4 F6: every problem the goldens, failure rows
+// and fuzz corpus produce has a code of the table). The problems are
+// returned with Code, KeyIn and Key cleared, so the rows compare path,
+// place and message; codes_test.go tests the rest.
 func schemaProblems(t *testing.T, err error) []registry.Problem {
 	t.Helper()
 	se, ok := err.(*registry.SchemaError)
 	if !ok {
 		t.Fatalf("error %v (%T), want a *registry.SchemaError", err, err)
 	}
-	return se.Problems
+	table := map[string]string{}
+	for _, p := range registry.Issues() {
+		table[p.Code] = p.Msg
+	}
+	out := make([]registry.Problem, len(se.Problems))
+	for i, p := range se.Problems {
+		if msg, ok := table[p.Code]; !ok || msg != p.Msg {
+			t.Errorf("problem %+v: its code is not the table's for its message", p)
+		}
+		out[i] = registry.Problem{Path: p.Path, Line: p.Line, Column: p.Column, Msg: p.Msg}
+	}
+	return out
 }
 
 // aName is one person's name for the name rule's rows (round 2, item 1): a

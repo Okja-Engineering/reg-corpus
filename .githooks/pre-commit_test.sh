@@ -2,7 +2,8 @@
 # Tests for the per-commit corpus check (.githooks/pre-commit, a seatbelt; CI is the gate; C6, R5).
 #
 # Builds throwaway corpus repos from this checkout's go.mod, cmd/, internal/
-# and stages/ (working-tree copies), installs the hook under test and its
+# and stages/ (working-tree copies) and sources/ (HEAD's committed bytes, so no
+# untracked or ignored file comes along), installs the hook under test and its
 # build-checker.sh with core.hooksPath, and commits through it; the known-main
 # cases commit in clones of such a repo. Each case says whether the commit
 # must land (0) or be blocked (1, naming the C6 line), and checks HEAD moved
@@ -24,10 +25,12 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT
 unset GOFLAGS
 
 g() { git -C "$R" "$@"; }
-# scaffold DIR: copy the checker, the stages and the hook under test into DIR.
+# scaffold DIR: copy the checker, the stages, the L0 sources C6 checks and the
+# hook under test into DIR.
 scaffold() {
   mkdir -p "$1/.githooks" "$1/staging"
   (cd "$src" && tar -cf - go.mod $(test -f go.sum && echo go.sum) cmd internal stages) | tar -xf - -C "$1" || exit 1
+  git -C "$src" archive --format=tar HEAD -- sources | tar -xf - -C "$1" || exit 1
   cp -p "$here/pre-commit" "$here/build-checker.sh" "$1/.githooks/"
 }
 
@@ -37,6 +40,10 @@ sha() {
 rec() { # write record ID with BODY
   mkdir -p "$R/registry/records"
   printf '%s' "$2" >"$R/registry/records/$1.yaml"
+}
+gate_rec() { # write RX-41-TEST-01 from the fixture C6 passes once log() logs it
+  mkdir -p "$R/registry/records"
+  cp "$src/internal/check/testdata/gate/RX-41-TEST-01.yaml" "$R/registry/records/RX-41-TEST-01.yaml" || exit 1
 }
 log() { # append a verify.log line for ID with HASH
   printf '%s, 1, %s, tester, 2026-11-21, proposal_review\n' "$1" "$2" >>"$R/registry/verify.log"
@@ -97,8 +104,7 @@ g add README.md && g commit -q -m "main before the checker, before the hook is i
 scaffold "$R"
 g config core.hooksPath .githooks || exit 1
 g checkout -q -b scaffold
-rec RX-41-TEST-01 'id: RX-41-TEST-01
-'
+gate_rec # it becomes the logged record on main below, so it must pass C6 once logged
 g add -A
 commit_case 1 "main has no checker: the staged tree's checker blocks an unlogged record" \
   "$C6/RX-41-TEST-01.yaml: no matching verify.log line (registry/verify.log is missing)"
@@ -163,8 +169,8 @@ reset
 rec RX-41-TEST-05 'id: RX-41-TEST-05
 '
 g add -N registry/records/RX-41-TEST-05.yaml
-mkdir -p "$R/staging" && printf 'notes\n' >"$R/staging/notes.txt"
-g add staging/notes.txt
+printf 'notes\n' >"$R/notes.txt"
+g add notes.txt
 commit_case 0 "intent-to-add record is not in the commit, so it does not block"
 if g cat-file -e HEAD:registry/records/RX-41-TEST-05.yaml 2>/dev/null; then
   echo "FAIL  the intent-to-add record was committed"
@@ -235,7 +241,7 @@ g checkout -q -b broken
 printf 'this line does not compile\n' >>"$R/internal/check/check.go"
 g add -A
 commit_case 0 "a branch may commit a checker that doesn't build"
-mkdir -p "$R/staging" && printf 'notes\n' >"$R/staging/notes.txt"
+printf 'notes\n' >"$R/notes.txt"
 g add -A
 commit_case 0 "a branch whose own checker doesn't build can still commit"
 reset
@@ -268,11 +274,11 @@ reset
 mkdir -p "$tmp/ws/m"
 printf 'module example.com/m\n\ngo 1.21\n' >"$tmp/ws/m/go.mod"
 printf 'go 1.21\n\nuse ./m\n' >"$tmp/ws/go.work"
-mkdir -p "$R/staging" && printf 'notes\n' >"$R/staging/notes.txt"
+printf 'notes\n' >"$R/notes.txt"
 g add -A
 GOWORK=$tmp/ws/go.work commit_case 0 "a go.work named by GOWORK doesn't reach the checker's build"
 reset
-mkdir -p "$R/staging" && printf 'notes\n' >"$R/staging/notes.txt"
+printf 'notes\n' >"$R/notes.txt"
 g add -A
 GOTOOLCHAIN=go1.999.0 GOPROXY=off commit_case 0 "GOTOOLCHAIN can't switch the checker's toolchain"
 reset
@@ -281,11 +287,11 @@ reset
 foreign_os=windows foreign_arch=s390x
 [ "$(go env GOHOSTOS)" = windows ] && foreign_os=plan9
 [ "$(go env GOHOSTARCH)" = s390x ] && foreign_arch=riscv64
-mkdir -p "$R/staging" && printf 'notes\n' >"$R/staging/notes.txt"
+printf 'notes\n' >"$R/notes.txt"
 g add -A
 GOOS=$foreign_os commit_case 0 "GOOS=$foreign_os: the checker is still built for this machine"
 reset
-mkdir -p "$R/staging" && printf 'notes\n' >"$R/staging/notes.txt"
+printf 'notes\n' >"$R/notes.txt"
 g add -A
 GOARCH=$foreign_arch commit_case 0 "GOARCH=$foreign_arch: the checker is still built for this machine"
 reset
@@ -354,7 +360,7 @@ printf 'this line does not compile\n' >>"$R/internal/check/check.go"
 g commit -qam "a checker that doesn't build" >"$out" 2>&1 || { sed 's/^/      /' "$out"; exit 1; }
 g update-ref refs/remotes/origin/main HEAD
 g checkout -q work
-mkdir -p "$R/staging" && printf 'notes\n' >"$R/staging/notes.txt"
+printf 'notes\n' >"$R/notes.txt"
 g add -A
 commit_case 1 "main's checker doesn't build: every commit is blocked, and the error says how to recover" \
   "To recover"
@@ -378,7 +384,7 @@ printf 'package check\n\nimport _ "example.com/dep"\n' >"$R/internal/check/dep.g
 [ -f "$R/go.sum" ] || { echo "pre-commit_test: go mod tidy wrote no go.sum" >&2; exit 1; }
 g add -A
 commit_case 0 "a dependency and its go.sum land on main"
-mkdir -p "$R/staging" && printf 'notes\n' >"$R/staging/notes.txt"
+printf 'notes\n' >"$R/notes.txt"
 g add -A
 commit_case 0 "with a dependency on main, the checker builds (go.sum is extracted)"
 

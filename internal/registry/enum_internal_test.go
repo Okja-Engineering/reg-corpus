@@ -30,8 +30,9 @@ func TestValidateRefusesAWordOutsideItsSet(t *testing.T) {
 	oblig := func(r *Record) *Obligation { return r.Body.(*Obligation) }
 	term := func(r *Record) *Term { return oblig(r).Deadline.(*Term) }
 	for _, tc := range []struct {
-		file, path, msg string // path: each path with the problem, split by spaces
-		edit            func(r *Record)
+		file, path string // path: each path with the problem, split by spaces
+		msg        issue
+		edit       func(r *Record)
 	}{
 		{"notice.yaml", "status", statuses.msg(), func(r *Record) { r.Status = Status{"bogus"} }},
 		{"notice.yaml", "modality", modalities.msg(), func(r *Record) { oblig(r).Modality = Modality{"bogus"} }},
@@ -73,7 +74,7 @@ func TestValidateRefusesAWordOutsideItsSet(t *testing.T) {
 			tc.edit(r)
 			var want []Problem
 			for _, path := range strings.Fields(tc.path) {
-				want = append(want, Problem{Path: path, Msg: tc.msg})
+				want = append(want, tc.msg.at(path, 0, 0))
 			}
 			err := Validate(r)
 			se, ok := err.(*SchemaError)

@@ -3,7 +3,7 @@
 // <term>`. Plain text by default, --json for tools; never prints more than
 // the records asked for.
 //
-// Requirements: R8 (lookup). Built in plan steps 7, 15 and 20.
+// Requirements: R8 (lookup). Built in plan steps 7, 13 (Index, for C6), 15 and 20.
 //
 // Built (plan step 7; ADR 0015): `regcorpus text [--json] <anchor>` and the
 // anchor resolver it is the first caller of.
@@ -96,6 +96,25 @@
 //     in-process and 22.1 and 23.0 ms a process. Most of a call is the
 //     stored-source checks: a paragraph's 1024.41 and supplement-i/41
 //     builds, a comment's supplement-i/41 build on its check of 1024.41.
+//
+// Built (plan step 13; ADR 0021, decision 6): Index, the corpus loaded once
+// for C6.
+//   - Corpus.Index (index.go) checks every source of the table once, through
+//     the loader Anchor reads through (load, then bound, last), and keeps
+//     each refusal for its own source (Refused), so a refused comments
+//     slice leaves its section's anchors resolvable, and a refused section
+//     refuses its comments, which resolve against it. Each refusal is the
+//     error Anchor gives for an anchor of that source.
+//   - Index.Resolve resolves an anchor ID as Anchor does, with Anchor's
+//     errors, and ErrRefused for an anchor of a refused source; it returns
+//     the node, its document (for the join rule), its source and its
+//     conditional-lead-in ancestors (anchors.ConditionalLeadIn), nearest
+//     first. Index.Operative lists an inventoried section's operative
+//     anchors, then its comments' (ErrCiteOnly for a cite-only section);
+//     Index.Inventoried names the inventoried sections, not slices.
+//   - Plan step 10's Corpus.Operative reads through the same loader; this
+//     step adopts that loader's shape (loaded, load, bound over what a call
+//     loaded) so the two land on one.
 //
 // The source table is internal/ecfr's (sources.go), whose TextMain passes
 // it in as a Corpus (the chief of staff's F7). This package never imports

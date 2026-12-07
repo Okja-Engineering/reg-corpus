@@ -1,15 +1,14 @@
-// Tests for `regcorpus check --corpus` (C6 per-commit registry state, R2, R5):
-// the command contract (exit codes 0/1/2, exact lines, stdout vs stderr), the
-// working-tree and git-tree (--tree) snapshots, and corpus-root validation.
+// Tests for `regcorpus check` (C6, R2, R5; ADR 0021): the command contract
+// (modes, exit codes 0/1/2, exact lines, stdout vs stderr), the
+// working-tree and git-tree (--tree) snapshots, corpus-root validation, and
+// C6 registry-state on registry/.
 package check
 
 import (
-	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,81 +16,28 @@ import (
 )
 
 const (
-	record   = "id: RX-41-TEST-01\nrev: 1\n"
-	goMod    = "module github.com/okja-engineering/reg-corpus\n\ngo 1.27\n"
-	notRoot  = "regcorpus check: %s is not a corpus root"
-	usageTop = "usage: regcorpus check --corpus [--root DIR] [--tree TREE-ISH]"
-)
-
-func sum(s string) string {
-	h := sha256.Sum256([]byte(s))
-	return hex.EncodeToString(h[:])
-}
-
-func logLine(id, hash string) string {
-	return id + ", 1, " + hash + ", tester, 2026-11-21, proposal_review\n"
-}
-
-func write(t *testing.T, root string, files map[string]string) {
-	t.Helper()
-	for p, body := range files {
-		full := filepath.Join(root, filepath.FromSlash(p))
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-// corpus builds a corpus root (go.mod declaring this module, and stages/)
-// holding files, keyed by slash path.
-func corpus(t *testing.T, files map[string]string) string {
-	t.Helper()
-	root := t.TempDir()
-	write(t, root, map[string]string{"go.mod": goMod, "stages/01-fetch-parse/CONTRACT.md": "x\n"})
-	write(t, root, files)
-	return root
-}
-
-func run(t *testing.T, args ...string) (code int, stdout, stderr string) {
-	t.Helper()
-	var out, errb bytes.Buffer
-	code = Main(args, &out, &errb)
-	return code, out.String(), errb.String()
-}
-
-// lines runs check with args and returns exit code and stdout lines; stderr
-// must be empty.
-func lines(t *testing.T, args ...string) (int, []string) {
-	t.Helper()
-	code, out, errOut := run(t, args...)
-	if errOut != "" {
-		t.Fatalf("stderr %q, want empty", errOut)
-	}
-	return code, strings.Split(strings.TrimSuffix(out, "\n"), "\n")
-}
-
-func want(t *testing.T, gotCode int, got []string, wantCode int, wantLines ...string) {
-	t.Helper()
-	if wantCode == 0 {
-		wantLines = []string{"C6 ok"}
-	}
-	if gotCode != wantCode || strings.Join(got, "\n") != strings.Join(wantLines, "\n") {
-		t.Fatalf("exit %d, stdout:\n%s\nwant exit %d, stdout:\n%s",
-			gotCode, strings.Join(got, "\n"), wantCode, strings.Join(wantLines, "\n"))
-	}
-}
-
-const (
 	p1        = "C6 registry-state: registry/records/RX-41-TEST-01.yaml: "
 	unlogged  = p1 + "no matching verify.log line"
 	noLogFile = p1 + "no matching verify.log line (registry/verify.log is missing)"
-	onlyRX    = "registry/records/ holds only RX-*.yaml record files"
+	onlyRX    = "registry/records/ holds only record files, each a regular file named for its record ID and .yaml (e.g. RX-41-A-01.yaml)"
 	layout    = "not in the registry layout: records/RX-*.yaml, verify.log, topics.yaml, inventory/*.yaml (names are case-sensitive)"
-	nonASCII  = "top-level name is not ASCII; a checkout could fold it into registry/"
+	needsDir  = "is a regular file; the registry layout needs a directory here"
+	needsFile = "is a directory; the registry layout needs a regular file here"
+	nonASCII  = "top-level name is not ASCII; a checkout could fold it into registry/, staging/ or sources/"
+	folds     = "top-level name folds to registry, staging or sources but isn't it"
+	cantRead  = "cannot read (the error follows): "
+	logP      = "C6 registry-state: registry/verify.log: "
+	notLine   = "not a verification line (ID, rev, sha256, by, on, method[, verdict]; the sha256 empty only on a rejected proposal's line, of either method)"
+	emptyInv  = "{}\n"
 )
+
+// logged is the gate fixture as RX-41-TEST-01 with its verify.log line.
+func logged() map[string]string {
+	return map[string]string{
+		"registry/records/RX-41-TEST-01.yaml": gate,
+		"registry/verify.log":                 logLine("RX-41-TEST-01", sum(gate)),
+	}
+}
 
 func TestRegistryStateRules(t *testing.T) {
 	cases := []struct {
@@ -104,82 +50,96 @@ func TestRegistryStateRules(t *testing.T) {
 		{name: "no registry passes"},
 		{name: "empty records passes", dirs: []string{"registry/records"}},
 		{name: "other registry files pass", files: map[string]string{
-			"registry/topics.yaml": "x\n", "registry/inventory/1024.41.yaml": "x\n"}},
+			"registry/topics.yaml": "x\n", "registry/inventory/1024.41.yaml": emptyInv}},
 		{
 			name:  "unlogged record fails",
-			files: map[string]string{"registry/records/RX-41-TEST-01.yaml": record, "registry/verify.log": ""},
+			files: map[string]string{"registry/records/RX-41-TEST-01.yaml": gate, "registry/verify.log": ""},
 			code:  1, lines: []string{unlogged},
 		},
 		{
 			name:  "missing verify.log fails",
-			files: map[string]string{"registry/records/RX-41-TEST-01.yaml": record},
+			files: map[string]string{"registry/records/RX-41-TEST-01.yaml": gate},
 			code:  1, lines: []string{noLogFile},
 		},
 		{
 			name: "sha256 mismatch fails",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yaml": record,
+				"registry/records/RX-41-TEST-01.yaml": gate,
 				"registry/verify.log":                 logLine("RX-41-TEST-01", sum("other")),
 			},
-			code: 1, lines: []string{p1 + "sha256 mismatch: file is " + sum(record) +
+			code: 1, lines: []string{p1 + "sha256 mismatch: file is " + sum(gate) +
 				"; verify.log has " + sum("other") + " for RX-41-TEST-01"},
 		},
 		{
 			name: "every logged hash is listed on a mismatch",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yaml": record,
+				"registry/records/RX-41-TEST-01.yaml": gate,
 				"registry/verify.log":                 logLine("RX-41-TEST-01", sum("a")) + logLine("RX-41-TEST-01", sum("b")),
 			},
-			code: 1, lines: []string{p1 + "sha256 mismatch: file is " + sum(record) +
+			code: 1, lines: []string{p1 + "sha256 mismatch: file is " + sum(gate) +
 				"; verify.log has " + sum("a") + ", " + sum("b") + " for RX-41-TEST-01"},
 		},
 		{
 			name: "line for another ID does not match",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yaml": record,
-				"registry/verify.log":                 logLine("RX-41-TEST-02", sum(record)),
+				"registry/records/RX-41-TEST-01.yaml": gate,
+				"registry/verify.log":                 logLine("RX-41-TEST-02", sum(gate)),
 			},
 			code: 1, lines: []string{unlogged},
 		},
+		{name: "matching line passes", files: logged()},
 		{
-			name: "matching line passes",
+			name: "loose spacing passes",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yaml": record,
-				"registry/verify.log":                 logLine("RX-41-TEST-01", sum(record)),
+				"registry/records/RX-41-TEST-01.yaml": gate,
+				"registry/verify.log": " RX-41-TEST-01 ,1,  " + sum(gate) +
+					" ,tester,2026-11-21 , proposal_review  \n",
 			},
 		},
 		{
-			name: "loose spacing, upper-case hash and CRLF pass",
+			name: "a CRLF line is not a verification line",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yaml": record,
-				"registry/verify.log": " RX-41-TEST-01 ,1,  " + strings.ToUpper(sum(record)) +
-					" ,tester,2026-11-21 , proposal_review  \r\n",
+				"registry/records/RX-41-TEST-01.yaml": gate,
+				"registry/verify.log":                 strings.TrimSuffix(logLine("RX-41-TEST-01", sum(gate)), "\n") + "\r\n",
 			},
+			code: 1, lines: []string{unlogged, logP + "line 1: " + notLine},
+		},
+		{
+			name: "an upper-case hash is not a verification line",
+			files: map[string]string{
+				"registry/records/RX-41-TEST-01.yaml": gate,
+				"registry/verify.log":                 logLine("RX-41-TEST-01", strings.ToUpper(sum(gate))),
+			},
+			code: 1, lines: []string{unlogged, logP + "line 1: " + notLine},
 		},
 		{
 			name: "a later line matching the current bytes passes",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yaml": record,
-				"registry/verify.log":                 logLine("RX-41-TEST-01", sum("rev 0")) + logLine("RX-41-TEST-01", sum(record)),
+				"registry/records/RX-41-TEST-01.yaml": gate,
+				"registry/verify.log":                 logLine("RX-41-TEST-01", sum("rev 0")) + logLine("RX-41-TEST-01", sum(gate)),
 			},
 		},
 		{
 			name: "a line over 64 KiB does not stop the scan",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yaml": record,
-				"registry/verify.log":                 strings.Repeat("x", 200_000) + "\n" + logLine("RX-41-TEST-01", sum(record)),
+				"registry/records/RX-41-TEST-01.yaml": gate,
+				"registry/verify.log":                 strings.Repeat("x", 200_000) + "\n" + logLine("RX-41-TEST-01", sum(gate)),
 			},
+			code: 1, lines: []string{logP + "line 1: " + notLine},
 		},
 		{
-			name: "only six-field lines match; malformed lines are skipped",
+			name: "only lines of the grammar match; each other line is a line of its own",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yaml": record,
+				"registry/records/RX-41-TEST-01.yaml": gate,
 				"registry/verify.log": "\n,,,,,\n,\nRX-41-TEST-01\n" +
-					"RX-41-TEST-01, 1, " + sum(record) + ", tester, 2026-11-21\n" +
-					"RX-41-TEST-01, 1, " + sum(record) + ", tester, 2026-11-21, proposal_review, extra\n" +
-					"RX-41-TEST-01, 1, " + sum(record) + "\n",
+					"RX-41-TEST-01, 1, " + sum(gate) + ", tester, 2026-11-21\n" +
+					"RX-41-TEST-01, 1, " + sum(gate) + ", tester, 2026-11-21, proposal_review, extra\n" +
+					"RX-41-TEST-01, 1, " + sum(gate) + "\n",
 			},
-			code: 1, lines: []string{unlogged},
+			code: 1, lines: []string{unlogged,
+				logP + "line 1: " + notLine, logP + "line 2: " + notLine, logP + "line 3: " + notLine,
+				logP + "line 4: " + notLine, logP + "line 5: " + notLine, logP + "line 6: " + notLine,
+				logP + "line 7: " + notLine},
 		},
 		{
 			name:  "non-RX file fails",
@@ -189,16 +149,16 @@ func TestRegistryStateRules(t *testing.T) {
 		{
 			name: "yaml file without the RX- prefix fails",
 			files: map[string]string{
-				"registry/records/41-TEST-01.yaml": record,
-				"registry/verify.log":              logLine("41-TEST-01", sum(record)),
+				"registry/records/41-TEST-01.yaml": gate,
+				"registry/verify.log":              logLine("41-TEST-01", sum(gate)),
 			},
-			code: 1, lines: []string{"C6 registry-state: registry/records/41-TEST-01.yaml: " + onlyRX},
+			code: 1, lines: []string{"C6 registry-state: registry/records/41-TEST-01.yaml: " + onlyRX, logP + "line 1: " + notLine},
 		},
 		{
 			name: "RX- file with the wrong extension fails",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yml": record,
-				"registry/verify.log":                logLine("RX-41-TEST-01", sum(record)),
+				"registry/records/RX-41-TEST-01.yml": gate,
+				"registry/verify.log":                logLine("RX-41-TEST-01", sum(gate)),
 			},
 			code: 1, lines: []string{"C6 registry-state: registry/records/RX-41-TEST-01.yml: " + onlyRX},
 		},
@@ -211,8 +171,8 @@ func TestRegistryStateRules(t *testing.T) {
 		{
 			name: "a record under a case variant of records/ is reported, logged or not",
 			files: map[string]string{
-				"registry/Records/RX-41-TEST-01.yaml": record,
-				"registry/verify.log":                 logLine("RX-41-TEST-01", sum(record)),
+				"registry/Records/RX-41-TEST-01.yaml": gate,
+				"registry/verify.log":                 logLine("RX-41-TEST-01", sum(gate)),
 			},
 			code: 1, lines: []string{
 				"C6 registry-state: registry/Records: " + layout,
@@ -220,10 +180,10 @@ func TestRegistryStateRules(t *testing.T) {
 			},
 		},
 		{
-			name:  "a top-level name that folds to registry is the registry",
-			files: map[string]string{"Registry/records/RX-41-TEST-01.yaml": record},
+			name:  "a top-level name that folds to registry is the registry, its own name the top-level rule's",
+			files: map[string]string{"Registry/records/RX-41-TEST-01.yaml": gate},
 			code:  1, lines: []string{
-				"C6 registry-state: Registry: " + layout,
+				"C6 registry-state: Registry: " + folds,
 				"C6 registry-state: Registry/records: " + layout,
 				"C6 registry-state: Registry/records/RX-41-TEST-01.yaml: " + layout,
 			},
@@ -231,12 +191,12 @@ func TestRegistryStateRules(t *testing.T) {
 		{
 			name: "files outside records/, verify.log, topics.yaml and inventory/*.yaml are reported",
 			files: map[string]string{
-				"registry/RX-41-TEST-01.yaml":      record,
+				"registry/RX-41-TEST-01.yaml":      gate,
 				"registry/notes.txt":               "x\n",
 				"registry/inventory/1024.41.yml":   "x\n",
 				"registry/inventory/sub/1024.yaml": "x\n",
-				"registry/records/sub/RX-1.yaml":   record,
-				"registry/inventory/1024.41.yaml":  "x\n",
+				"registry/records/sub/RX-1.yaml":   gate,
+				"registry/inventory/1024.41.yaml":  emptyInv,
 				"registry/topics.yaml":             "x\n",
 				"registry/verify.log":              "",
 			},
@@ -253,59 +213,59 @@ func TestRegistryStateRules(t *testing.T) {
 		{
 			name: "layout places hold only their own kind of entry",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yaml": record,
+				"registry/records/RX-41-TEST-01.yaml": gate,
 				"registry/topics.yaml/x":              "x\n",
 				"registry/inventory/1024.41.yaml/x":   "x\n",
 			},
 			dirs: []string{"registry/verify.log"},
 			code: 1, lines: []string{
-				"C6 registry-state: registry/inventory/1024.41.yaml: " + layout,
+				"C6 registry-state: registry/inventory/1024.41.yaml: " + needsFile,
 				"C6 registry-state: registry/inventory/1024.41.yaml/x: " + layout,
 				unlogged,
-				"C6 registry-state: registry/topics.yaml: " + layout,
+				"C6 registry-state: registry/topics.yaml: " + needsFile,
 				"C6 registry-state: registry/topics.yaml/x: " + layout,
-				"C6 registry-state: registry/verify.log: " + layout,
+				"C6 registry-state: registry/verify.log: " + needsFile,
 			},
 		},
 		{
 			name:  "records/ and inventory/ as files are reported",
 			files: map[string]string{"registry/records": "x\n", "registry/inventory": "x\n"},
 			code:  1, lines: []string{
-				"C6 registry-state: registry/inventory: " + layout,
-				"C6 registry-state: registry/records: " + layout,
+				"C6 registry-state: registry/inventory: " + needsDir,
+				"C6 registry-state: registry/records: " + needsDir,
 			},
 		},
 		{
 			name:  "registry as a file is reported",
 			files: map[string]string{"registry": "x\n"},
-			code:  1, lines: []string{"C6 registry-state: registry: " + layout},
+			code:  1, lines: []string{"C6 registry-state: registry: " + needsDir},
 		},
 		{
-			name: "a top-level name that isn't ASCII is reported, whatever it holds",
+			name: "a top-level name that isn't ASCII is reported, whatever it holds; one that folds to registry is G13",
 			files: map[string]string{
-				"regiﬆry/records/RX-41-TEST-01.yaml": record, // APFS folds ﬆ to st
+				"regiﬆry/records/RX-41-TEST-01.yaml": gate, // APFS folds ﬆ to st
 				"café.md":                            "x\n",
 			},
 			code: 1, lines: []string{
 				"C6 registry-state: café.md: " + nonASCII,
-				"C6 registry-state: regiﬆry: " + nonASCII,
+				"C6 registry-state: regiﬆry: " + folds,
 			},
 		},
 		{
 			name: "a newline in a name stays on the violation's one line, quoted",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01\nC6 ok.yaml": record,
+				"registry/records/RX-41-TEST-01\nC6 ok.yaml": gate,
 				"registry/verify.log":                        "",
 			},
-			code: 1, lines: []string{`C6 registry-state: "registry/records/RX-41-TEST-01\nC6 ok.yaml": no matching verify.log line`},
+			code: 1, lines: []string{`C6 registry-state: "registry/records/RX-41-TEST-01\nC6 ok.yaml": ` + onlyRX},
 		},
 		{
 			name: "one line per violation, sorted by path",
 			files: map[string]string{
-				"registry/records/RX-41-TEST-01.yaml": record,
-				"registry/records/RX-41-TEST-02.yaml": "id: RX-41-TEST-02\n",
+				"registry/records/RX-41-TEST-01.yaml": gate,
+				"registry/records/RX-41-TEST-02.yaml": recordAs("RX-41-TEST-02"),
 				"registry/records/readme.md":          "x",
-				"registry/verify.log":                 logLine("RX-41-TEST-01", sum(record)),
+				"registry/verify.log":                 logLine("RX-41-TEST-01", sum(gate)),
 			},
 			code: 1, lines: []string{
 				"C6 registry-state: registry/records/RX-41-TEST-02.yaml: no matching verify.log line",
@@ -321,55 +281,146 @@ func TestRegistryStateRules(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			code, got := lines(t, "--corpus", "--root", root)
-			want(t, code, got, tc.code, tc.lines...)
+			check(t, root, corpusFlags, tc.code, tc.lines...)
 		})
 	}
 }
 
-func mklink(t *testing.T, target, link string) {
-	t.Helper()
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatal(err)
+// registry/ and registry/records/ of the wrong kind print one line, the
+// same code in every mode: a regular file where the layout needs a
+// directory is G17, which says so; a kind registry/ never holds is G12.
+func TestOneConditionOneCodeInEveryMode(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		make func(t *testing.T, root string)
+		line string
+	}{
+		{"registry a regular file", func(t *testing.T, root string) { write(t, root, map[string]string{"registry": "x\n"}) },
+			"C6 registry-state: registry: " + needsDir},
+		{"registry/records a regular file", func(t *testing.T, root string) { write(t, root, map[string]string{"registry/records": "x\n"}) },
+			"C6 registry-state: registry/records: " + needsDir},
+		{"registry a symlink", func(t *testing.T, root string) { mklink(t, t.TempDir(), filepath.Join(root, "registry")) },
+			"C6 registry-state: registry: is a symlink; registry/ holds only regular files"},
+		{"registry/records a symlink", func(t *testing.T, root string) {
+			write(t, root, map[string]string{"registry/verify.log": ""})
+			mklink(t, t.TempDir(), filepath.Join(root, "registry", "records"))
+		}, "C6 registry-state: registry/records: is a symlink; registry/ holds only regular files"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := corpus(t, nil)
+			tc.make(t, root)
+			for _, flags := range [][]string{corpusFlags, stagingFlags, {"--corpus", "--complete"}} {
+				_, got := lines(t, append(flags, "--root", root)...)
+				var state []string
+				for _, l := range got {
+					if strings.HasPrefix(l, "C6 registry-state: ") {
+						state = append(state, l)
+					}
+				}
+				if len(state) != 1 || state[0] != tc.line {
+					t.Errorf("%q: registry-state lines %q; want %q", flags, state, tc.line)
+				}
+			}
+		})
+	}
+}
+
+const disagrees = p1 + "the verify.log line for this file disagrees with the record's rev or verification"
+
+// A record's matching verify.log line agrees with it on rev, by, on and
+// method (G05): the line is the gate fixture's, and the record differs in
+// each in turn.
+func TestLogLineAgreesWithTheRecord(t *testing.T) {
+	for _, tc := range []struct{ field, from, to string }{
+		{"rev", "rev: 1\n", "rev: 2\n"},
+		{"by", "  by: tester\n", "  by: someone else\n"},
+		{"on", "  on: 2026-11-21\n", "  on: 2026-11-22\n"},
+		{"method", "  method: proposal_review\n", "  method: blind_rederive\n"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			body := strings.Replace(gate, tc.from, tc.to, 1)
+			if body == gate {
+				t.Fatalf("%q is not in the gate fixture", tc.from)
+			}
+			root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": body, "registry/verify.log": logLine(id1, sum(body))})
+			check(t, root, corpusFlags, 1, disagrees)
+		})
+	}
+}
+
+// A record that parses is verified (G01, alone below text-verified), with
+// every review field (G02) and a prompt_version (G03).
+func TestRegistryRecordsAreVerified(t *testing.T) {
+	fetched := strings.Replace(gate, "verification:\n  level: text-verified\n  by: tester\n  on: 2026-11-21\n  method: proposal_review\n",
+		"verification:\n  level: fetched\n", 1)
+	fetched = fetched[:strings.Index(fetched, "  source_hashes:")]
+	noPrompt := strings.Replace(gate, "prompt_version: manual\n", "", 1)
+	type tcase struct {
+		name, body string
+		lines      []string
+	}
+	cases := []tcase{
+		{"below text-verified: G01, not G02 for review fields its level can't hold", fetched, []string{
+			disagrees, p1 + "below text-verified; registry/ holds only verified records"}},
+		{"no prompt_version", noPrompt, []string{p1 + "prompt_version: no prompt_version"}},
+	}
+	// Each review field missing: G02 at it, and G05 for the three the
+	// verify.log line also holds.
+	for _, k := range []string{"by", "on", "method", "source_hashes"} {
+		body := regexp.MustCompile(`(?m)^  `+k+`:.*\n(    .*\n)*`).ReplaceAllString(gate, "")
+		if body == gate {
+			t.Fatalf("the gate fixture has no %s", k)
+		}
+		missing := p1 + "verification." + k + ": missing (incomplete verification)"
+		if k == "source_hashes" {
+			cases = append(cases, tcase{"no " + k, body, []string{missing}})
+		} else {
+			cases = append(cases, tcase{"no " + k, body, []string{disagrees, missing}})
+		}
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := corpus(t, map[string]string{
+				"registry/records/RX-41-TEST-01.yaml": tc.body,
+				"registry/verify.log":                 logLine("RX-41-TEST-01", sum(tc.body)),
+			})
+			check(t, root, corpusFlags, 1, tc.lines...)
+		})
 	}
 }
 
 func TestNonRegularEntriesFail(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "verify.log")
-	write(t, filepath.Dir(outside), map[string]string{"verify.log": logLine("RX-41-TEST-01", sum(record))})
+	write(t, filepath.Dir(outside), map[string]string{"verify.log": logLine("RX-41-TEST-01", sum(gate))})
 
 	t.Run("symlinked verify.log", func(t *testing.T) {
-		root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": record})
+		root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": gate})
 		mklink(t, outside, filepath.Join(root, "registry", "verify.log"))
-		code, got := lines(t, "--corpus", "--root", root)
-		want(t, code, got, 1,
+		check(t, root, corpusFlags, 1,
 			unlogged,
 			"C6 registry-state: registry/verify.log: is a symlink; registry/ holds only regular files")
 	})
 	t.Run("symlinked record", func(t *testing.T) {
-		root := corpus(t, map[string]string{"registry/verify.log": "", "registry/records/RX-41-TEST-02.yaml": "x", "staged.yaml": record})
+		root := corpus(t, map[string]string{"registry/verify.log": "", "registry/records/RX-41-TEST-02.yaml": recordAs("RX-41-TEST-02"), "staged.yaml": gate})
 		mklink(t, filepath.Join(root, "staged.yaml"), filepath.Join(root, "registry", "records", "RX-41-TEST-01.yaml"))
-		code, got := lines(t, "--corpus", "--root", root)
-		want(t, code, got, 1, p1+"is a symlink; registry/ holds only regular files",
+		check(t, root, corpusFlags, 1, p1+"is a symlink; registry/ holds only regular files",
 			"C6 registry-state: registry/records/RX-41-TEST-02.yaml: no matching verify.log line")
 	})
 	t.Run("dangling records symlink", func(t *testing.T) {
 		root := corpus(t, map[string]string{"registry/verify.log": ""})
 		mklink(t, filepath.Join(root, "nowhere"), filepath.Join(root, "registry", "records"))
-		code, got := lines(t, "--corpus", "--root", root)
-		want(t, code, got, 1, "C6 registry-state: registry/records: is a symlink; registry/ holds only regular files")
+		check(t, root, corpusFlags, 1, "C6 registry-state: registry/records: is a symlink; registry/ holds only regular files")
 	})
 	t.Run("symlinked registry", func(t *testing.T) {
 		root := corpus(t, nil)
 		elsewhere := corpus(t, map[string]string{"registry/verify.log": ""})
 		mklink(t, filepath.Join(elsewhere, "registry"), filepath.Join(root, "registry"))
-		code, got := lines(t, "--corpus", "--root", root)
-		want(t, code, got, 1, "C6 registry-state: registry: is a symlink; registry/ holds only regular files")
+		check(t, root, corpusFlags, 1, "C6 registry-state: registry: is a symlink; registry/ holds only regular files")
 	})
 }
 
 func TestUnreadableRecordNamesRuleAndFile(t *testing.T) {
-	root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": record, "registry/verify.log": ""})
+	root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": gate, "registry/verify.log": ""})
 	f := filepath.Join(root, "registry", "records", "RX-41-TEST-01.yaml")
 	if err := os.Chmod(f, 0); err != nil {
 		t.Fatal(err)
@@ -379,8 +430,8 @@ func TestUnreadableRecordNamesRuleAndFile(t *testing.T) {
 		t.Skip("running with privileges that read a mode-0 file")
 	}
 	code, got := lines(t, "--corpus", "--root", root)
-	if code != 1 || len(got) != 1 || !strings.HasPrefix(got[0], p1+"cannot read: ") {
-		t.Fatalf("exit %d, stdout %q; want 1 and one %q line", code, got, p1+"cannot read: ...")
+	if code != 1 || len(got) != 1 || !strings.HasPrefix(got[0], p1+cantRead) {
+		t.Fatalf("exit %d, stdout %q; want 1 and one %q line", code, got, p1+cantRead+"...")
 	}
 }
 
@@ -399,7 +450,7 @@ func printable(t *testing.T, s string) {
 // violation on one line, as the path itself does.
 func TestUnreadableNameWithNewlineIsOneLine(t *testing.T) {
 	name := "RX-41-TEST-01\nC6 ok.yaml"
-	root := corpus(t, map[string]string{"registry/records/" + name: record, "registry/verify.log": ""})
+	root := corpus(t, map[string]string{"registry/records/" + name: gate, "registry/verify.log": ""})
 	f := filepath.Join(root, "registry", "records", name)
 	if err := os.Chmod(f, 0); err != nil {
 		t.Fatal(err)
@@ -416,26 +467,62 @@ func TestUnreadableNameWithNewlineIsOneLine(t *testing.T) {
 	printable(t, got[0])
 }
 
-// Every violation renders as one printable line, whatever its path and
-// message hold; an ordinary one is printed as is.
+// Every violation renders as one printable line, whatever its path, field
+// and detail hold; an ordinary one is printed as is.
 func TestViolationIsOnePrintableLine(t *testing.T) {
-	plain := Violation{Rule: ruleRegistryState, Path: "registry/records/RX-41-TEST-01.yaml", Msg: "no matching verify.log line"}
+	plain := Violation{Rule: ruleState, Path: "registry/records/RX-41-TEST-01.yaml", Msg: "no matching verify.log line"}
 	if got := plain.String(); got != unlogged {
 		t.Fatalf("got %q, want %q", got, unlogged)
 	}
-	for _, odd := range []string{"a\nb", "a\rb", "a\r\nb", "a\x1b[2Kb", "a\vb\fc", "a\x00b", "a b", "a\x85b", "a\xffb"} {
+	for _, odd := range []string{"a\nb", "a\rb", "a\r\nb", "a\x1b[2Kb", "a\vb\fc", "a\x00b", "a b", "a\x85b", "a\xffb"} {
 		for _, v := range []Violation{
-			{Rule: ruleRegistryState, Path: "registry/" + odd, Msg: "is a symlink"},
-			{Rule: ruleRegistryState, Path: "registry/x", Msg: "cannot read: open registry/" + odd + ": permission denied"},
-			{Rule: ruleRegistryState, Path: "registry/" + odd, Msg: "verify.log has " + odd},
+			{Rule: ruleState, Path: "registry/" + odd, Msg: "is a symlink"},
+			{Rule: ruleState, Path: "registry/x", Msg: gRead.text, Detail: "open registry/" + odd + ": permission denied"},
+			{Rule: ruleState, Path: "registry/" + odd, Field: odd, Msg: gRead.text, Detail: odd},
+			{Rule: ruleState, Path: "staging/" + odd, Field: odd, Code: "G15"},
 		} {
 			printable(t, v.String())
 		}
 	}
 }
 
+// A line prints its table text as the table declares it, whatever
+// characters the text holds (V02's '"', a placeholder's brackets), and the
+// detail after it, the text read from the corpus or an error about it,
+// quoted, so a reader sees where the table's words end and the corpus's
+// begin.
+func TestTableTextPrintsVerbatimAndADetailQuoted(t *testing.T) {
+	const p = "registry/records/RX-41-TEST-01.yaml"
+	for _, i := range issues {
+		got := violation(i, p, "", "").String()
+		if want := i.rule + ": " + p + ": " + i.text; got != want {
+			t.Errorf("%s prints %q; want its table text verbatim, %q", i.code, got, want)
+		}
+		printable(t, got)
+		detail := "open " + p + ": permission denied; nothing is printed (R8)"
+		got = violation(i, p, "", detail).String()
+		if want := i.rule + ": " + p + ": " + i.text + ": " + strconv.Quote(detail); got != want {
+			t.Errorf("%s with a detail prints %q; want %q", i.code, got, want)
+		}
+	}
+}
+
+// S06's instruction prints as the table writes it: the escapes to write
+// are \N, \L and \P, not \\N.
+func TestSchemaTextPrintsVerbatim(t *testing.T) {
+	body := strings.Replace(gate, "title: ", "title: a\u0085b ", 1)
+	root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": body, "registry/verify.log": ""})
+	_, got := lines(t, "--corpus", "--root", root)
+	const s06 = `a raw NEL, LS or PS line break; write it escaped (\N, \L or \P) in a double-quoted string`
+	if !slices.ContainsFunc(got, func(l string) bool {
+		return strings.HasPrefix(l, "C6 schema: registry/records/RX-41-TEST-01.yaml: ") && strings.HasSuffix(l, ": "+s06)
+	}) {
+		t.Fatalf("lines %q; want an S06 line ending %q", got, s06)
+	}
+}
+
 func TestUnlistableDirectoryNamesRuleAndPath(t *testing.T) {
-	root := corpus(t, map[string]string{"registry/inventory/1024.41.yaml": "x\n"})
+	root := corpus(t, map[string]string{"registry/inventory/1024.41.yaml": emptyInv})
 	d := filepath.Join(root, "registry", "inventory")
 	if err := os.Chmod(d, 0); err != nil {
 		t.Fatal(err)
@@ -445,7 +532,7 @@ func TestUnlistableDirectoryNamesRuleAndPath(t *testing.T) {
 		t.Skip("running with privileges that list a mode-0 directory")
 	}
 	code, got := lines(t, "--corpus", "--root", root)
-	if code != 1 || len(got) != 1 || !strings.HasPrefix(got[0], "C6 registry-state: registry/inventory: cannot read: ") {
+	if code != 1 || len(got) != 1 || !strings.HasPrefix(got[0], "C6 registry-state: registry/inventory: "+cantRead) {
 		t.Fatalf("exit %d, stdout %q; want 1 and one cannot-read line for registry/inventory", code, got)
 	}
 }
@@ -471,14 +558,19 @@ func TestRootMustBeACorpus(t *testing.T) {
 		{"quoted module path and comments", quoted, 0, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			code, out, errOut := run(t, "--corpus", "--root", tc.root)
-			if code != tc.code {
-				t.Fatalf("exit %d (stdout %q, stderr %q), want %d", code, out, errOut, tc.code)
-			}
-			if tc.code == 2 {
-				want := strings.Replace(notRoot, "%s", tc.root, 1) + " " + tc.reason
-				if out != "" || errOut != want {
-					t.Fatalf("stdout %q, stderr %q; want nothing on stdout and %q on stderr", out, errOut, want)
+			for _, mode := range [][]string{corpusFlags, stagingFlags, {"--corpus", "--complete"}} {
+				code, out, errOut := run(t, append(mode, "--root", tc.root)...)
+				if tc.code == 0 && mode[len(mode)-1] == "--complete" {
+					continue // --complete can't pass until plan step 20
+				}
+				if code != tc.code {
+					t.Fatalf("%q: exit %d (stdout %q, stderr %q), want %d", mode, code, out, errOut, tc.code)
+				}
+				if tc.code == 2 {
+					want := strings.Replace(notRoot, "%s", tc.root, 1) + " " + tc.reason
+					if out != "" || errOut != want {
+						t.Fatalf("%q: stdout %q, stderr %q; want nothing on stdout and %q on stderr", mode, out, errOut, want)
+					}
 				}
 			}
 		})
@@ -518,43 +610,24 @@ func TestMarkersAreNotFollowedInEitherMode(t *testing.T) {
 	}
 }
 
-// What `make check` reads (the working tree) holds files no commit would: a
-// file git ignores and doesn't track never fails the check there. The repo's
-// own .gitignore ignores the usual clutter. A tree is checked as committed.
-func TestDirectoryModeSkipsWhatGitIgnores(t *testing.T) {
+// What `make check` reads (the working tree) is read as it is, as show and
+// verify read it: a file git ignores is checked like any other (ADR 0021,
+// decision 3), so a stray .DS_Store under registry/ fails until deleted. A
+// tree is checked as committed.
+func TestDirectoryModeReadsWhatGitIgnores(t *testing.T) {
 	ignore, err := os.ReadFile(filepath.Join("..", "..", ".gitignore"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	clutter := []string{
-		"registry/.DS_Store",
-		"registry/records/.DS_Store",
-		"registry/records/.RX-41-TEST-01.yaml.swp",
-		"registry/records/.RX-41-TEST-01.yaml.swo",
-		"registry/records/RX-41-TEST-01.yaml~",
-		"registry/inventory/1024.41.yaml~",
-	}
-	root := repo(t, map[string]string{
-		".gitignore":                          string(ignore),
-		"registry/records/RX-41-TEST-01.yaml": record,
-		"registry/verify.log":                 logLine("RX-41-TEST-01", sum(record)),
-	})
-	for _, p := range clutter {
-		write(t, root, map[string]string{p: "clutter\n"})
-	}
-	code, got := lines(t, "--corpus", "--root", root)
-	want(t, code, got, 0)
-
-	write(t, root, map[string]string{"registry/notes.txt": "x\n"})
-	code, got = lines(t, "--corpus", "--root", root)
-	want(t, code, got, 1, "C6 registry-state: registry/notes.txt: "+layout)
-	os.Remove(filepath.Join(root, "registry", "notes.txt"))
-
-	gitT(t, root, "add", "-f", "registry/.DS_Store") // tracked: a commit holds it
-	code, got = lines(t, "--corpus", "--root", root)
-	want(t, code, got, 1, "C6 registry-state: registry/.DS_Store: "+layout)
-	code, got = lines(t, "--corpus", "--root", root, "--tree", gitT(t, root, "write-tree"))
-	want(t, code, got, 1, "C6 registry-state: registry/.DS_Store: "+layout)
+	files := logged()
+	files[".gitignore"] = string(ignore)
+	root := repo(t, files)
+	check(t, root, corpusFlags, 0)
+	write(t, root, map[string]string{"registry/.DS_Store": "clutter\n", "registry/records/RX-41-TEST-01.yaml~": "clutter\n"})
+	check(t, root, corpusFlags, 1,
+		"C6 registry-state: registry/.DS_Store: "+layout,
+		"C6 registry-state: registry/records/RX-41-TEST-01.yaml~: "+onlyRX)
+	check(t, root, []string{"--corpus", "--tree", gitT(t, root, "write-tree")}, 0)
 }
 
 func TestUnlistableRootIsUnreadable(t *testing.T) {
@@ -573,75 +646,44 @@ func TestUnlistableRootIsUnreadable(t *testing.T) {
 }
 
 func TestRootDefaultsToCwd(t *testing.T) {
-	root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": record})
+	root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": gate})
 	t.Chdir(root)
 	code, got := lines(t, "--corpus")
 	want(t, code, got, 1, noLogFile)
 }
 
-// gitT runs git in dir and returns its trimmed stdout.
-func gitT(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
-		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
-// repo builds a corpus with files and commits it in a new git repo.
-func repo(t *testing.T, files map[string]string) string {
-	t.Helper()
-	root := corpus(t, files)
-	gitT(t, root, "init", "-q")
-	gitT(t, root, "add", "-A")
-	gitT(t, root, "commit", "-q", "-m", "base")
-	return root
-}
-
 func TestTreeChecksCommittedBytesNotTheWorkingTree(t *testing.T) {
-	root := repo(t, map[string]string{
-		"registry/records/RX-41-TEST-01.yaml": record,
-		"registry/verify.log":                 logLine("RX-41-TEST-01", sum(record)),
-	})
-	write(t, root, map[string]string{"registry/records/RX-41-TEST-01.yaml": "edited, not committed\n"})
+	root := repo(t, logged())
+	edited := strings.Replace(gate, "title: Gate test fixture\n", "title: Gate test fixture, edited\n", 1)
+	write(t, root, map[string]string{"registry/records/RX-41-TEST-01.yaml": edited})
 
-	code, got := lines(t, "--corpus", "--root", root, "--tree", "HEAD")
-	want(t, code, got, 0)
-	code, got = lines(t, "--corpus", "--root", root)
-	want(t, code, got, 1, p1+"sha256 mismatch: file is "+sum("edited, not committed\n")+
-		"; verify.log has "+sum(record)+" for RX-41-TEST-01")
+	check(t, root, []string{"--corpus", "--tree", "HEAD"}, 0)
+	check(t, root, corpusFlags, 1, p1+"sha256 mismatch: file is "+sum(edited)+
+		"; verify.log has "+sum(gate)+" for RX-41-TEST-01")
 
 	tree := gitT(t, root, "write-tree")
-	code, got = lines(t, "--corpus", "--root", filepath.Join(root, "stages"), "--tree", tree)
-	want(t, code, got, 0)
+	check(t, filepath.Join(root, "stages"), []string{"--corpus", "--tree", tree}, 0)
 }
 
 func TestTreeRules(t *testing.T) {
 	t.Run("unlogged committed record", func(t *testing.T) {
-		root := repo(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": record})
-		code, got := lines(t, "--corpus", "--root", root, "--tree", "HEAD")
-		want(t, code, got, 1, noLogFile)
+		root := repo(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": gate})
+		check(t, root, []string{"--corpus", "--tree", "HEAD"}, 1, noLogFile)
 	})
 	t.Run("executable record is a regular file", func(t *testing.T) {
-		root := corpus(t, map[string]string{"registry/verify.log": logLine("RX-41-TEST-01", sum(record))})
-		write(t, root, map[string]string{"registry/records/RX-41-TEST-01.yaml": record})
+		root := corpus(t, map[string]string{"registry/verify.log": logLine("RX-41-TEST-01", sum(gate))})
+		write(t, root, map[string]string{"registry/records/RX-41-TEST-01.yaml": gate})
 		os.Chmod(filepath.Join(root, "registry", "records", "RX-41-TEST-01.yaml"), 0o755)
 		gitT(t, root, "init", "-q")
 		gitT(t, root, "add", "-A")
-		code, got := lines(t, "--corpus", "--root", root, "--tree", gitT(t, root, "write-tree"))
-		want(t, code, got, 0)
+		check(t, root, []string{"--corpus", "--tree", gitT(t, root, "write-tree")}, 0)
 	})
 	t.Run("symlinked verify.log", func(t *testing.T) {
-		root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": record})
+		root := corpus(t, map[string]string{"registry/records/RX-41-TEST-01.yaml": gate})
 		mklink(t, "/tmp/elsewhere.log", filepath.Join(root, "registry", "verify.log"))
 		gitT(t, root, "init", "-q")
 		gitT(t, root, "add", "-A")
-		code, got := lines(t, "--corpus", "--root", root, "--tree", gitT(t, root, "write-tree"))
-		want(t, code, got, 1, unlogged,
+		check(t, root, []string{"--corpus", "--tree", gitT(t, root, "write-tree")}, 1, unlogged,
 			"C6 registry-state: registry/verify.log: is a symlink; registry/ holds only regular files")
 	})
 	t.Run("symlinked registry", func(t *testing.T) {
@@ -649,22 +691,18 @@ func TestTreeRules(t *testing.T) {
 		mklink(t, "/tmp/elsewhere", filepath.Join(root, "registry"))
 		gitT(t, root, "init", "-q")
 		gitT(t, root, "add", "-A")
-		code, got := lines(t, "--corpus", "--root", root, "--tree", gitT(t, root, "write-tree"))
-		want(t, code, got, 1, "C6 registry-state: registry: is a symlink; registry/ holds only regular files")
+		check(t, root, []string{"--corpus", "--tree", gitT(t, root, "write-tree")}, 1,
+			"C6 registry-state: registry: is a symlink; registry/ holds only regular files")
 	})
 	t.Run("gitlink under registry", func(t *testing.T) {
 		root := repo(t, map[string]string{"registry/verify.log": ""})
 		head := gitT(t, root, "rev-parse", "HEAD")
 		gitT(t, root, "update-index", "--add", "--cacheinfo", "160000,"+head+",registry/inventory")
-		code, got := lines(t, "--corpus", "--root", root, "--tree", gitT(t, root, "write-tree"))
-		want(t, code, got, 1,
+		check(t, root, []string{"--corpus", "--tree", gitT(t, root, "write-tree")}, 1,
 			"C6 registry-state: registry/inventory: is a gitlink (submodule); registry/ holds only regular files")
 	})
 	t.Run("case variants of registry/ and records/ beside the real ones", func(t *testing.T) {
-		root := repo(t, map[string]string{
-			"registry/records/RX-41-TEST-01.yaml": record,
-			"registry/verify.log":                 logLine("RX-41-TEST-01", sum(record)),
-		})
+		root := repo(t, logged())
 		blob := gitT(t, root, "rev-parse", "HEAD:registry/records/RX-41-TEST-01.yaml")
 		for _, p := range []string{
 			"registry/Records/RX-41-TEST-02.yaml",
@@ -674,37 +712,34 @@ func TestTreeRules(t *testing.T) {
 		} {
 			gitT(t, root, "update-index", "--add", "--cacheinfo", "100644,"+blob+","+p)
 		}
-		code, got := lines(t, "--corpus", "--root", root, "--tree", gitT(t, root, "write-tree"))
-		want(t, code, got, 1,
-			"C6 registry-state: Registry: "+layout,
+		check(t, root, []string{"--corpus", "--tree", gitT(t, root, "write-tree")}, 1,
+			"C6 registry-state: Registry: "+folds,
 			"C6 registry-state: Registry/records: "+layout,
 			"C6 registry-state: Registry/records/RX-41-TEST-03.yaml: "+layout,
 			"C6 registry-state: registry/Records: "+layout,
 			"C6 registry-state: registry/Records/RX-41-TEST-02.yaml: "+layout,
-			"C6 registry-state: regiſtry: "+nonASCII,
-			"C6 registry-state: regiﬆry: "+nonASCII,
+			"C6 registry-state: regiſtry: "+folds,
+			"C6 registry-state: regiﬆry: "+folds,
 		)
 	})
 	t.Run("a directory in records is listed and fails", func(t *testing.T) {
 		root := repo(t, map[string]string{
 			"registry/verify.log":                       "",
-			"registry/records/RX-41-DIR.yaml/RX-1.yaml": record,
+			"registry/records/RX-41-DIR.yaml/RX-1.yaml": gate,
 		})
-		code, got := lines(t, "--corpus", "--root", root, "--tree", "HEAD")
-		want(t, code, got, 1,
+		check(t, root, []string{"--corpus", "--tree", "HEAD"}, 1,
 			"C6 registry-state: registry/records/RX-41-DIR.yaml: "+onlyRX,
 			"C6 registry-state: registry/records/RX-41-DIR.yaml/RX-1.yaml: "+layout)
 	})
 	t.Run("replace refs don't change the bytes checked", func(t *testing.T) {
 		root := repo(t, map[string]string{
-			"registry/records/RX-41-TEST-01.yaml": record,
+			"registry/records/RX-41-TEST-01.yaml": gate,
 			"registry/verify.log":                 logLine("RX-41-TEST-01", sum("logged\n")),
 		})
 		write(t, root, map[string]string{"logged.txt": "logged\n"})
 		logged := gitT(t, root, "hash-object", "-w", "logged.txt")
 		gitT(t, root, "replace", gitT(t, root, "rev-parse", "HEAD:registry/records/RX-41-TEST-01.yaml"), logged)
-		code, got := lines(t, "--corpus", "--root", root, "--tree", "HEAD")
-		want(t, code, got, 1, p1+"sha256 mismatch: file is "+sum(record)+
+		check(t, root, []string{"--corpus", "--tree", "HEAD"}, 1, p1+"sha256 mismatch: file is "+sum(gate)+
 			"; verify.log has "+sum("logged\n")+" for RX-41-TEST-01")
 	})
 	t.Run("tree that is not a corpus", func(t *testing.T) {
@@ -740,15 +775,11 @@ func TestTreeRules(t *testing.T) {
 	})
 	t.Run("rev:path tree-ish names a subtree", func(t *testing.T) {
 		root := t.TempDir()
-		write(t, root, map[string]string{
-			"sub/go.mod": goMod, "sub/stages/01-fetch-parse/CONTRACT.md": "x\n",
-			"sub/registry/records/RX-41-TEST-01.yaml": record,
-		})
+		corpusIn(t, filepath.Join(root, "sub"), map[string]string{"registry/records/RX-41-TEST-01.yaml": gate})
 		gitT(t, root, "init", "-q")
 		gitT(t, root, "add", "-A")
 		gitT(t, root, "commit", "-q", "-m", "base")
-		code, got := lines(t, "--corpus", "--root", root, "--tree", "HEAD:sub")
-		want(t, code, got, 1, noLogFile)
+		check(t, root, []string{"--corpus", "--tree", "HEAD:sub"}, 1, noLogFile)
 	})
 	t.Run("not a git repo", func(t *testing.T) {
 		code, _, errOut := run(t, "--corpus", "--root", corpus(t, nil), "--tree", "HEAD")
@@ -769,15 +800,25 @@ func TestUsage(t *testing.T) {
 		!strings.HasPrefix(errOut, "regcorpus check: unexpected argument \"extra\"\n"+usageTop) {
 		t.Errorf("extra argument: exit %d, stderr %q; want 2 naming \"extra\" then usage", code, errOut)
 	}
-	for _, args := range [][]string{{"--bogus"}, {"--corpus", "extra"}, {"--corpus", "--root"}} {
-		code, out, errOut := run(t, args...)
-		if code != 2 || out != "" || !strings.Contains(errOut, usageTop) {
-			t.Errorf("%q: exit %d, stdout %q, stderr %q; want 2 and usage on stderr", args, code, out, errOut)
+	for _, tc := range []struct {
+		args []string
+		msg  string
+	}{
+		{[]string{"--bogus"}, "flag provided but not defined: -bogus"},
+		{[]string{"--corpus", "extra"}, `unexpected argument "extra"`},
+		{[]string{"--corpus", "--root"}, "flag needs an argument: -root"},
+		{[]string{"--corpus", "--staging"}, "--staging and --corpus are two checks; run one"},
+		{[]string{"--complete"}, "--complete is --corpus's; run --corpus --complete"},
+		{[]string{"--staging", "--complete"}, "--complete is --corpus's; run --corpus --complete"},
+	} {
+		code, out, errOut := run(t, tc.args...)
+		if code != 2 || out != "" || errOut != "regcorpus check: "+tc.msg+"\n"+usage {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q; want 2, %q and usage on stderr", tc.args, code, out, errOut, tc.msg)
 		}
 	}
 	code, out, errOut := run(t)
 	if code != 2 || out != "" ||
-		errOut != "regcorpus check: only --corpus exists; consumer checks C1–C5 arrive in plan step 22\n" {
+		errOut != "regcorpus check: name --corpus or --staging; consumer checks C1–C5 arrive in plan step 22\n" {
 		t.Errorf("no args: exit %d, stdout %q, stderr %q; want 2 and the plan step 22 message", code, out, errOut)
 	}
 }
