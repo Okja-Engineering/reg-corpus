@@ -18,6 +18,7 @@ func TestRunRefusesAWriteOverASpecialFile(t *testing.T) {
 		root := corpus(t, map[string]string{"registry/verify.log": ""})
 		full := filepath.Join(root, filepath.FromSlash(p))
 		os.MkdirAll(filepath.Dir(full), 0o755)
+		os.Remove(full) // the manifest the corpus holds
 		if err := syscall.Mkfifo(full, 0o644); err != nil {
 			t.Fatal(err)
 		}

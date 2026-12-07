@@ -372,8 +372,16 @@ path or field holding what `strconv.Quote` would escape prints quoted; `<…>` i
 | K04 | inventory file missing; a person runs `regcorpus inventory --init` | — | n/a |
 | K05 | not judged while L0 or this inventory file refuses (another line says why) | — | n/a |
 | T01 | not checked: `topics.yaml`'s schema and the topic rules arrive in plan step 20 | — | n/a |
-| U01–U05 | reserved: `C6 extraction` (`units.yaml`), `--staging` only; plan step 16 fills them in (ADR 0023) | step 16 states it | step 16 states it |
-| M01–M05 | reserved: `C6 extraction` (the extraction manifest), `--staging` only; plan step 16 fills them in (ADR 0023) | step 16 states it | step 16 states it |
+| U01 | a `units.yaml` entry that doesn't resolve, isn't a valid unit root, or holds no anchor | — | n/a |
+| U02 | an operative anchor of an inventoried section or its comments in no unit's content | — | n/a |
+| U03 | an anchor in two units' content | — | n/a |
+| U04 | an `xrefs` ID that names no anchor, or one in the unit's own content | — | n/a |
+| U05 | `units.yaml` missing or not in the schema | — | n/a |
+| M01 | the manifest missing or not in the schema (either line form) | — | n/a |
+| M02 | a unit with no manifest line | — | n/a |
+| M03 | a manifest line for no unit, or two for one | — | n/a |
+| M04 | a staged record whose `prompt_version` isn't `manual`, listed under no manifest line | — | M04 |
+| M05 | an ID listed under two manifest lines | — | n/a |
 
 **Staged codes** (each names no enum value; its members' conditions span two or more):
 

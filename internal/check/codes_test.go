@@ -55,8 +55,9 @@ func adrTables(t *testing.T) (map[string][3]string, map[string][3]string) {
 	return rows, coarse
 }
 
-// checkPrefixes are the codes check's table declares.
-const checkPrefixes = "QVLHGXDKT"
+// checkPrefixes are the codes check's table declares: since plan step 16
+// (ADR 0023), C6 extraction's U and M too.
+const checkPrefixes = "QVLHGXDKTUM"
 
 func TestCodeTableIsADR0021s(t *testing.T) {
 	rows, _ := adrTables(t)
