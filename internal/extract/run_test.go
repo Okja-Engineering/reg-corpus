@@ -106,9 +106,11 @@ func prepare(t *testing.T, files map[string]string, replies []string) (root, fak
 
 // command is run.sh in root with args, CLAUDE_BIN the fake, CLAUDECODE
 // and env set too; run from outside root (run.sh finds the root from its
-// own path).
+// own path). A process run.sh leaves behind holding its output fails the
+// wait (WaitDelay) rather than hanging the test.
 func command(t *testing.T, root, fake string, env []string, args ...string) *exec.Cmd {
 	cmd := exec.Command(filepath.Join(root, filepath.FromSlash(runSh)), args...)
+	cmd.WaitDelay = 10 * time.Second
 	cmd.Dir = t.TempDir()
 	cmd.Env = append(append(os.Environ(), "CLAUDE_BIN="+filepath.Join(fake, "claude"), "CLAUDECODE=1"), env...)
 	return cmd
@@ -170,7 +172,7 @@ func calls(t *testing.T, fake string) int {
 // unit IDs: a record ID, a field, a code, a value from the model's output.
 func totalsOnly(t *testing.T, out string) {
 	t.Helper()
-	for _, s := range []string{"RX-41-", nonce, "records[", "unplaced", "no_duty", "Q06", "action", "staged 1", "fixture"} {
+	for _, s := range []string{"RX-41-", nonce, "records[", "unplaced", "no_duty", "Q06", "action.", "action:", "staged 1", "fixture"} {
 		if strings.Contains(out, s) {
 			t.Errorf("output %q holds %q", out, s)
 		}
@@ -318,6 +320,19 @@ func TestRunRepair(t *testing.T) {
 	}
 }
 
+// TestRunTwoUnits: each unit's call has its own directory, removed when
+// the unit is done.
+func TestRunTwoUnits(t *testing.T) {
+	root, fake, code, out, errOut := driver(t, nil, []string{output(`[]`, body), output(gUnplaced, gRecord)}, "1024-41-d", "1024-41-g")
+	if code != 0 || out != "units run: 2; units staged: 2\n" || calls(t, fake) != 2 {
+		t.Fatalf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
+	}
+	noRawOutput(t, fake)
+	if ls := manifest(t, root); len(ls) != 2 || ls[0].Unit != "1024-41-d" || ls[1].Unit != "1024-41-g" {
+		t.Errorf("lines %+v", ls)
+	}
+}
+
 func TestRunTwoFailures(t *testing.T) {
 	bad := strings.Replace(body, "not evaluated on other", "never evaluated on other", 1)
 	errored := result(`"subtype":"success","is_error":true,"modelUsage":{"`+model+`":{}}`, `[]`)
@@ -357,6 +372,18 @@ func TestRunStops(t *testing.T) {
 		totalsOnly(t, out+errOut)
 		noRawOutput(t, fake)
 	})
+	// The state checked before each call: a line for the next unit,
+	// written while the first unit's call runs, stops the run before the
+	// next call is paid for.
+	t.Run("between calls", func(t *testing.T) {
+		root, fake := prepare(t, nil, []string{output(`[]`, body), output(gUnplaced, gRecord)})
+		write(t, fake, map[string]string{"hook-1": "printf '%s' '" + modelLine("1024-41-g") + "' >> '" + filepath.Join(root, filepath.FromSlash(units.ManifestPath)) + "'\n"})
+		code, out, errOut := drive(t, command(t, root, fake, nil, "1024-41-d", "1024-41-g"))
+		if code != 2 || out != "" || !strings.Contains(errOut, "M03") || calls(t, fake) != 1 {
+			t.Errorf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
+		}
+		noRawOutput(t, fake)
+	})
 }
 
 // TestRunCLIFails: a CLI that exits non-zero with no result (a refused
@@ -366,7 +393,7 @@ func TestRunCLIFails(t *testing.T) {
 	root, fake := prepare(t, nil, nil)
 	write(t, fake, map[string]string{"exit-1": "7"})
 	code, out, errOut := drive(t, command(t, root, fake, nil, "1024-41-d"))
-	if code != 2 || out != "" || !strings.Contains(errOut, "the claude CLI exited 7 with no result") || calls(t, fake) != 1 {
+	if code != 2 || out != "" || errOut != "run.sh: the claude CLI exited 7 with no result on unit 1024-41-d (attempt 1): a refused flag, or a call that failed; nothing more is run\n" || calls(t, fake) != 1 {
 		t.Errorf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
 	}
 	totalsOnly(t, out+errOut)
@@ -379,7 +406,7 @@ func TestRunTimesOut(t *testing.T) {
 	root, fake := prepare(t, nil, nil)
 	write(t, fake, map[string]string{"hang-1": ""})
 	code, out, errOut := drive(t, command(t, root, fake, []string{"CALL_TIMEOUT=1"}, "1024-41-d"))
-	if code != 2 || out != "" || !strings.Contains(errOut, "timed out after 1 s") || calls(t, fake) != 1 {
+	if code != 2 || out != "" || errOut != "run.sh: the claude CLI timed out after 1 s on unit 1024-41-d (attempt 1); nothing more is run\n" || calls(t, fake) != 1 {
 		t.Errorf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
 	}
 	gone(t, filepath.Join(fake, "pid-1"))
@@ -412,8 +439,8 @@ func TestRunTerminated(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := cmd.Wait()
-	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 {
-		t.Errorf("wait: %v; want exit 2 (stdout %q, stderr %q)", err, out.String(), errb.String())
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 || out.String() != "" || errb.String() != "" {
+		t.Errorf("wait: %v; want exit 2, no output (stdout %q, stderr %q)", err, out.String(), errb.String())
 	}
 	gone(t, filepath.Join(fake, "pid-1"))
 	gone(t, filepath.Join(fake, "child-1"))
@@ -423,6 +450,14 @@ func TestRunTerminated(t *testing.T) {
 // TestRunToolsMissing: run.sh exits 2, with no call, when it can't start:
 // no CLI, no schema, or a CLI whose --version fails.
 func TestRunToolsMissing(t *testing.T) {
+	// A sha256 tool that fails: a command nothing in run.sh guards.
+	stubs := t.TempDir()
+	for _, n := range []string{"shasum", "sha256sum"} {
+		write(t, stubs, map[string]string{n: "#!/bin/sh\necho 'no sha256 here' >&2\nexit 1\n"})
+		if err := os.Chmod(filepath.Join(stubs, n), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, tc := range []struct {
 		name string
 		set  func(root, fake string)
@@ -432,6 +467,9 @@ func TestRunToolsMissing(t *testing.T) {
 		{"no CLI", nil, []string{"CLAUDE_BIN=/nonexistent/claude"}, "no claude CLI"},
 		{"no schema", func(root, _ string) { os.Remove(filepath.Join(root, filepath.FromSlash(schemaJSON))) }, nil, "output.schema.json"},
 		{"--version fails", func(_, fake string) { write(t, fake, map[string]string{"version-fails": ""}) }, nil, "--version"},
+		// A command nothing guards fails: still 2, never 1 (a unit that
+		// failed twice).
+		{"a tool that fails", nil, []string{"PATH=" + stubs + ":" + os.Getenv("PATH")}, "no sha256 here"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root, fake := prepare(t, nil, nil)

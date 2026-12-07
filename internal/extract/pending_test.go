@@ -7,6 +7,7 @@ package extract_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,7 +46,7 @@ func TestPending(t *testing.T) {
 		"staging/.fetch-1": "x",
 	})
 	code, out, errOut := run(t, root, "--pending", "--model", model)
-	if want := strings.Join(append(all[1:2], all[3:]...), "\n") + "\n"; code != 0 || out != want || errOut != "" {
+	if want := strings.Join(slices.Concat(all[1:2], all[3:]), "\n") + "\n"; code != 0 || out != want || errOut != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q; want %q", code, out, errOut, want)
 	}
 	if _, err := os.Lstat(filepath.Join(root, "staging", ".fetch-1")); err == nil {

@@ -216,6 +216,8 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 		// writer holds registry/'s lock.
 		"registry/ locked by another writer (inventory --init)",
 		"an argument that names no source, not the corpus root,",
+		// PR #25's gate, B.1: extract's stops have their own code.
+		"3 extract's stops: the corpus's or the run's state, which no model call fixes (stages/02-extract/run.sh stops on it;",
 		// Round 2 of PR #11, §4: the stdout claims as they are.
 		"or a write to stdout that fails, whatever the command's own code)",
 		"regcorpus handles no signal: a reader that closes the pipe before it writes ends it by SIGPIPE (141 in a shell), and a stdout closed with >&- is /dev/null to Go's runtime (exit 0)",
