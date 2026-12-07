@@ -66,7 +66,7 @@ func stage(t *testing.T, root, unit, out string, hashes ...string) (int, string,
 
 func itoa(n int) string { return string(rune('0' + n)) }
 
-func today() string { return time.Now().Format("2006-01-02") }
+func today() string { return time.Now().UTC().Format("2006-01-02") }
 
 func promptSHA() string {
 	h := sha256.Sum256([]byte(prompt))
@@ -182,7 +182,7 @@ func TestStageRefuses(t *testing.T) {
 	add("Y03 a rejected line", map[string]string{"registry/verify.log": "RX-41-D-05, 1, , tester, 2026-11-21, proposal_review\n"},
 		"1024-41-d", output(`[]`, body), 1, "records[0]: action.cite: Y03: ")
 	bad := strings.Replace(body, "not evaluated on other", "never evaluated on other", 1)
-	add("a bad quote, second of two", nil, "1024-41-d", output(`[]`, body, bad), 1, "records[1]: action: Q06: ")
+	add("a bad quote, second of two", nil, "1024-41-d", output(`[]`, body, bad), 1, "records[1]: action.text: Q06: ")
 	dup := strings.Replace(body, body[strings.Index(body, `"action":`)+len(`"action":`):len(body)-1], goldenAction, 1)
 	add("a duplicate of a staged golden", nil, "1024-41-d", output(`[]`, dup), 1, "records[0]: action: D01: ")
 	add("a schema problem", nil, "1024-41-d", output(`[]`, strings.Replace(body, `"modality":"obligation"`, `"modality":"`+nonce+`"`, 1)), 1, "records[0]: modality: E03: ")
