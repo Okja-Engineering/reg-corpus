@@ -5,7 +5,8 @@
 // plan step 6 adds fetch --verify and --latest (R1, R1b; ADR 0014); plan
 // step 7 adds text (R8; ADR 0015); plan step 14 adds inventory --init (R3;
 // ADR 0022); plan step 15 adds show, with --staging and --json (R8; ADR
-// 0022). The rest of the plan's command list (upgrade, release, topics,
+// 0022); plan step 16 adds extract --input, --stage and --template (R2a;
+// ADR 0023). The rest of the plan's command list (upgrade, release, topics,
 // version) arrives in later plan steps. Every line it writes goes through
 // internal/sink.
 package main
@@ -29,6 +30,7 @@ func main() {
 // past the sink (worklist round 4, §1).
 var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"check":     ecfr.CheckMain,
+	"extract":   ecfr.ExtractMain,
 	"fetch":     ecfr.Main,
 	"inventory": ecfr.InventoryMain,
 	"meta":      ecfr.MetaMain,
@@ -88,6 +90,16 @@ commands:
         operative anchor cited or na and reviewed, topics, and a report
   check --staging [--root DIR] [--tree TREE-ISH]
         run the check that ends stage 02 on staging/'s proposals (C6, R2a)
+  extract --input <unit>
+  extract --stage <unit> --attempt <n> --inputs <sha256>[,<sha256>...]
+          --model <id> --cli <version> --from <file>
+  extract --template <anchor> [<anchor> ...]
+        stage 02's extraction tools, from the corpus root (R2a): print a
+        unit of stages/02-extract/units.yaml's user message; write one
+        model call's proposals to staging/ and its line to
+        stages/02-extract/extracted.yaml, only when check --staging's rules
+        pass on them; print a skeleton for a record a person writes.
+        None calls a model (stages/02-extract/run.sh does)
   fetch [--date YYYY-MM-DD | --verify | --latest] [section ...]
         store eCFR's latest raw XML for 1024.41, supplement-i/41 (Supplement
         I, whole), 1024.30, 1024.31 under sources/ (R1), or with --date a
@@ -138,13 +150,15 @@ commands:
         move a staged record into registry/ (a person, in a terminal; R2a);
         not implemented yet (plan step 19)
 
-"regcorpus check -h", "regcorpus fetch -h", "regcorpus inventory -h",
-"regcorpus meta -h", "regcorpus parse -h", "regcorpus show -h" and
-"regcorpus text -h" show their flags and their exit codes, which are the
-authority. In short: 0 ok, 1 violations, a command a stored file refuses
-(a conflict with it), registry/ locked by another writer (inventory
---init), a record show can't print (no such record, or the blind-sample
-gate of --staging), an anchor text can't print (no such anchor), or a
+"regcorpus check -h", "regcorpus extract -h", "regcorpus fetch -h",
+"regcorpus inventory -h", "regcorpus meta -h", "regcorpus parse -h",
+"regcorpus show -h" and "regcorpus text -h" show their flags and their
+exit codes, which are the authority. In short: 0 ok, 1 violations, a
+command a stored file refuses (a conflict with it), registry/ locked by
+another writer (inventory --init), a record show can't print (no such
+record, or the blind-sample gate of --staging), extract's refusals (a
+unit or golden record that fails its checks, or proposals that do, which
+it writes none of), an anchor text can't print (no such anchor), or a
 finding of fetch --verify or --latest, which writes nothing (the one exit
 1 that writes is fetch --verify's govinfo mismatch, which writes
 verified_on: null and removes verified_sha256_text), 2 anything that
