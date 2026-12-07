@@ -370,12 +370,13 @@ func (f fetcher) latest(ctx context.Context, s Source, asOf Date) ([]string, err
 		}
 	}
 	stored, err := storeOnce(f.root, raw, body)
-	if err != nil && !stored { // stored with an error: only the directory's sync failed
+	line, ok := storedLine(stored, err, raw, body)
+	if !ok {
 		return nil, err
 	}
 	prefix := s.Name + " " + string(date) + ": "
-	lines := []string{prefix + storedLine(stored, raw, body)}
-	if err != nil || st.Meta != nil {
+	lines := []string{prefix + line}
+	if err != nil || st.Meta != nil { // stored with an error: its directory's sync failed, and the run stops there
 		return lines, err
 	}
 	m, err := meta.Marshal(fetchedMeta(s, date, Date(f.now().UTC().Format(time.DateOnly)), asOf, body))
@@ -383,10 +384,11 @@ func (f fetcher) latest(ctx context.Context, s Source, asOf Date) ([]string, err
 		return lines, err
 	}
 	metaPath := s.stored().MetaPath()
-	if stored, err = storeOnce(f.root, metaPath, m); err != nil && !stored {
-		return lines, err
+	stored, err = storeOnce(f.root, metaPath, m)
+	if verb, ok := l0.Said(stored, err, "wrote"); ok {
+		lines = append(lines, prefix+verb+" "+metaPath)
 	}
-	return append(lines, prefix+"wrote "+metaPath), err
+	return lines, err
 }
 
 // fetchedMeta is the meta.yaml fetch writes for s's raw file body, eCFR's
@@ -409,23 +411,31 @@ func (f fetcher) pointInTime(ctx context.Context, s Source, date Date) ([]string
 	}
 	p := path.Join(cacheDir, s.Dir, string(date)+".xml")
 	stored, err := storeCache(f.root, p, body)
-	if err != nil && !stored {
+	line, ok := storedLine(stored, err, p, body)
+	if !ok {
 		return nil, err
 	}
-	return []string{s.Name + " " + string(date) + ": " + storedLine(stored, p, body)}, err
+	return []string{s.Name + " " + string(date) + ": " + line}, err
 }
 
-// cacheError is a file .cache/ couldn't keep. The cache is disposable and
-// git-ignored: not L0, and never evidence. So its failure is said as its
-// own, after whatever the run decided and wrote, and exits 2, a local file
-// that can't be written (worklist round 1, §2).
+// cacheError is a file .cache/ couldn't keep, or one it stored whose
+// directory's sync then failed, which it says is written, as the stored
+// line before it does (l0.Said). The cache is disposable and git-ignored:
+// not L0, and never evidence. So its failure is said as its own, after
+// whatever the run decided and wrote, and exits 2, a local file that can't
+// be written (worklist round 1, §2).
 type cacheError struct {
-	path string
-	err  error
+	path   string
+	stored bool // the file landed; err says so, and that the sync failed
+	err    error
 }
 
 func (e *cacheError) Error() string {
-	return fmt.Sprintf("%s: the cache can't keep it: %v. It is a disposable cache file under the git-ignored .cache/, not L0: it may be deleted, and a re-run fetches it again", e.path, e.err)
+	const cache = "It is a disposable cache file under the git-ignored .cache/, not L0: it may be deleted, and a re-run fetches it again"
+	if e.stored {
+		return fmt.Sprintf("%v. %s", e.err, cache)
+	}
+	return fmt.Sprintf("%s: the cache can't keep it: %v. %s", e.path, e.err, cache)
 }
 
 // storeCache keeps body at slash path p under .cache/, --date's point in
@@ -435,16 +445,22 @@ func (e *cacheError) Error() string {
 // true with one is a file stored whose directory's sync then failed.
 func storeCache(root, p string, body []byte) (stored bool, err error) {
 	if stored, err = storeOnce(root, p, body); err != nil {
-		return stored, &cacheError{p, err}
+		return stored, &cacheError{p, stored, err}
 	}
 	return stored, nil
 }
 
-func storedLine(stored bool, p string, body []byte) string {
+// storedLine is what fetch prints for body, stored at slash path p, given
+// what storing it returned (l0.Said): "stored p (sha256 ...)" whenever it
+// landed, an error beside it too, "unchanged p" when p held body already,
+// and none (ok false) when nothing was stored, which err says.
+func storedLine(stored bool, err error, p string, body []byte) (line string, ok bool) {
+	verb, ok := l0.Said(stored, err, "stored")
+	line = verb + " " + p
 	if stored {
-		return "stored " + p + " (sha256 " + l0.SHA256Hex(body) + ")"
+		line += " (sha256 " + l0.SHA256Hex(body) + ")"
 	}
-	return "unchanged " + p
+	return line, ok
 }
 
 // admits returns a *l0.Conflict unless storing raw/<name> can leave s with

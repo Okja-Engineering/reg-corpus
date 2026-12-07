@@ -111,11 +111,11 @@ func InventoryMain(c lookup.Corpus, args []string, stdout, stderr io.Writer) int
 	defer unlock()
 	for _, f := range files {
 		stored, err := l0.StoreOnce(c.Root, f.path, f.body)
-		switch {
+		switch verb, ok := l0.Said(stored, err, "wrote"); {
 		case stored: // with an error too, when only the directory's sync failed
-			fmt.Fprintf(stdout, "%s: wrote %d entries, every operative anchor of %s, each empty for a person to sign off (R3)\n", f.path, f.n, f.of)
-		case err == nil:
-			fmt.Fprintf(stdout, "%s: unchanged, %d entries\n", f.path, f.n)
+			fmt.Fprintf(stdout, "%s: %s %d entries, every operative anchor of %s, each empty for a person to sign off (R3)\n", f.path, verb, f.n, f.of)
+		case ok:
+			fmt.Fprintf(stdout, "%s: %s, %d entries\n", f.path, verb, f.n)
 		}
 		var conflict *l0.Conflict
 		switch {

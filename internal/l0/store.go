@@ -122,6 +122,24 @@ func replaceAt(root, p string, body []byte) error {
 	return os.Rename(tmp, full)
 }
 
+// Said is the verb a command prints for one file a write of its returned
+// (written, err) for: StoreOnce's stored, Replace's written, or a file of
+// Update's Wrote. It is did ("wrote", "stored") whenever the file landed,
+// beside an error too, which can then only say its directory's sync failed
+// (landed); "unchanged" when nothing was to be written and nothing failed;
+// and none (ok false) when the write failed before the file landed, which
+// err says. So every caller says a file landed whenever it did, then
+// reports err after it, and never calls a file unchanged beside a failure.
+func Said(written bool, err error, did string) (verb string, ok bool) {
+	switch {
+	case written:
+		return did, true
+	case err == nil:
+		return "unchanged", true
+	}
+	return "", false
+}
+
 // landed syncs the directory of full, the file at slash path p just linked
 // or renamed into place, so it is on disk before the caller goes on: a
 // record before its verify.log line (plan step 19). Its error says p is

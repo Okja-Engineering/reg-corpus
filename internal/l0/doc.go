@@ -18,7 +18,9 @@
 // verify will, which writes verify.log through Replace. StoreOnce and
 // Replace sync the directory after the link or rename; when only that sync
 // fails, the file is written, StoreOnce's stored and Replace's written say
-// so, and so does the error. Their messages name
+// so, and so does the error; Said is the one rule every caller prints a
+// file's line by, so it says "wrote" or "stored" whenever the file landed,
+// then the error (ADR 0022). Their messages name
 // a corpus file, not fetch or L0.
 //
 //   - Every directory on the way must be a real one below the root, not a

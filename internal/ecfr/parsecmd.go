@@ -179,11 +179,8 @@ func parseMain(root string, args []string, stdout, stderr io.Writer) int {
 			{w.Text, st.TextPath()},
 			{w.Meta, st.MetaPath() + ": " + parsedFields(w)},
 		} {
-			switch {
-			case f.changed:
-				fmt.Fprintf(stdout, "%s: wrote %s\n", s.Name, f.path)
-			case err == nil:
-				fmt.Fprintf(stdout, "%s: unchanged %s\n", s.Name, f.path)
+			if verb, ok := l0.Said(f.changed, err, "wrote"); ok {
+				fmt.Fprintf(stdout, "%s: %s %s\n", s.Name, verb, f.path)
 			}
 		}
 		if err != nil {
