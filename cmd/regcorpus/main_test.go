@@ -163,6 +163,9 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 	for _, want := range []string{
 		"check --corpus [--complete] [--root DIR] [--tree TREE-ISH]",
 		"check --staging [--root DIR] [--tree TREE-ISH]",
+		"extract --input <unit>",
+		"extract --stage <unit> --attempt <n> --inputs <sha256>[,<sha256>...]",
+		"extract --template <anchor> [<anchor> ...]",
 		"fetch [--date YYYY-MM-DD | --verify | --latest] [section ...]",
 		"--verify: compare each stored section with a fresh fetch and the",
 		"--latest: exit 1 when eCFR's latest version of any stored",
@@ -233,6 +236,9 @@ func TestDispatch(t *testing.T) {
 			"C6 registry-state: registry/records/RX-41-TEST-01.yaml: no matching verify.log line", ""},
 		{"check not a corpus", []string{"check", "--corpus", "--root", t.TempDir()}, 2, "", "regcorpus check: "},
 		{"check help", []string{"check", "-h"}, 0, "usage: regcorpus check", ""},
+		{"extract help", []string{"extract", "-h"}, 0, "usage: regcorpus extract --input <unit>\n", ""},
+		{"extract no mode", []string{"extract"}, 2, "", "regcorpus extract: name --input, --stage or --template"},
+		{"extract not a corpus", []string{"extract", "--input", "1024-41-a"}, 2, "", "regcorpus extract: . is not a corpus root"},
 		{"fetch help", []string{"fetch", "-h"}, 0, "usage: regcorpus fetch", ""},
 		{"fetch unknown section", []string{"fetch", "1024.99"}, 2, "", `regcorpus fetch: unknown section "1024.99"`},
 		{"meta help", []string{"meta", "-h"}, 0, "usage: regcorpus meta set", ""},
@@ -499,6 +505,7 @@ func TestEveryCommandWritesThroughTheSink(t *testing.T) {
 	// the dispatch.
 	direct := map[string]func(args []string, stdout, stderr io.Writer) int{
 		"check":     ecfr.CheckMain,
+		"extract":   ecfr.ExtractMain,
 		"fetch":     ecfr.Main,
 		"inventory": ecfr.InventoryMain,
 		"meta":      ecfr.MetaMain,
@@ -602,6 +609,12 @@ func TestEveryCommandWritesThroughTheSink(t *testing.T) {
 		{name: "meta: a payload name in the raw XML", args: []string{"meta", "set", "1024.41", "version_fr_citations", "90 FR 20792"},
 			root: badName, stderr: namePayload},
 		{name: "meta: the sinks", args: []string{"meta"}, fake: true, stdout: argPayload, stderr: argPayload},
+
+		{name: "extract -h", args: []string{"extract", "-h"}, lines: true},
+		{name: "extract: no mode", args: []string{"extract"}},
+		{name: "extract: a payload flag", args: []string{"extract", "-" + argPayload.raw}, stderr: argPayload},
+		{name: "extract: not the corpus root", args: []string{"extract", "--template", "1024-41-a"}},
+		{name: "extract: the sinks", args: []string{"extract"}, fake: true, stdout: argPayload, stderr: argPayload},
 
 		{name: "parse -h", args: []string{"parse", "-h"}, lines: true},
 		{name: "parse: no section", args: []string{"parse"}},
@@ -796,6 +809,7 @@ func TestBuiltBinaryExitCodes(t *testing.T) {
 			`regcorpus meta: unknown section "1024.99"`},
 		{"parse unknown section", []string{"parse", "1024.99"}, 2, "", `regcorpus parse: unknown section "1024.99"`},
 		{"text no anchor", []string{"text"}, 2, "", "regcorpus text: no anchor"},
+		{"extract no mode", []string{"extract"}, 2, "", "regcorpus extract: name --input, --stage or --template"},
 		{"inventory no --init", []string{"inventory"}, 2, "", "regcorpus inventory: no --init"},
 		{"show no ID", []string{"show"}, 2, "", "regcorpus show: no ID"},
 		{"verify < /dev/null", []string{"verify", "RX-41-TEST-01"}, 2, "", "regcorpus verify requires an interactive terminal"},
