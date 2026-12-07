@@ -225,7 +225,7 @@ func (c *checker) label(path, s string, rule textRule, need issue) {
 // ids checks a list of record IDs: each an ID, given once, not the record's
 // own.
 func (c *checker) ids(path string, ids []ID) {
-	seen := make(map[ID]bool, len(ids))
+	twice := repeats(len(ids), keysOf(ids))
 	for i, id := range ids {
 		p := index(path, i)
 		switch {
@@ -233,12 +233,39 @@ func (c *checker) ids(path string, ids []ID) {
 			c.add(p, msgID)
 		case id == c.id:
 			c.add(p, msgSelf)
-		case seen[id]:
+		case twice[i]:
 			c.add(p, msgTwice)
 		}
-		seen[id] = true
 	}
 }
+
+// repeats reports, for each of n keys in turn, whether an earlier one is
+// equal: the one repeat check of a record's lists (ids, cited). It reads
+// key i only through at(i), each once, into a set, so its work grows with
+// n, not with n squared (B3; round 2, item 4).
+func repeats[K comparable](n int, at func(int) K) []bool {
+	seen := make(map[K]bool, n)
+	twice := make([]bool, n)
+	for i := range n {
+		k := at(i)
+		twice[i] = seen[k]
+		seen[k] = true
+	}
+	return twice
+}
+
+// keysOf is xs as repeats reads it, a key at a time. Each read calls
+// keyRead, which does nothing but in TestValidateIsLinear, where it counts
+// the reads: the work counted, not timed, since a clock on a shared machine
+// can't tell linear work from pairwise.
+func keysOf[K any](xs []K) func(int) K {
+	return func(i int) K {
+		keyRead()
+		return xs[i]
+	}
+}
+
+var keyRead = func() {}
 
 func (c *checker) verification(v *Verification) {
 	const p = "verification"
@@ -282,16 +309,15 @@ func (c *checker) verification(v *Verification) {
 // cited checks a cited field's cite, each an anchor ID given once, and its
 // quote's form. Either part missing is C6 quotes', not the schema's.
 func (c *checker) cited(path string, x *Cited) {
-	seen := make(map[AnchorID]bool, len(x.Cite))
+	twice := repeats(len(x.Cite), keysOf(x.Cite))
 	for i, a := range x.Cite {
 		p := index(path+".cite", i)
 		switch {
 		case !anchorIDForm.MatchString(string(a)):
 			c.add(p, msgAnchorID)
-		case seen[a]:
+		case twice[i]:
 			c.add(p, msgTwiceCite)
 		}
-		seen[a] = true
 	}
 	if msg := freeText(x.Text, ruleQuote); msg.code != "" {
 		c.add(path+".text", msg)

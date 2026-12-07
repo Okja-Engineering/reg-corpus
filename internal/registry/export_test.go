@@ -1,5 +1,17 @@
 package registry
 
+import "testing"
+
+// CountKeyReads counts, until t ends, each key Validate's repeat checks
+// read (keysOf), for TestValidateIsLinear, and returns the count.
+func CountKeyReads(t testing.TB) *int {
+	n := new(int)
+	was := keyRead
+	keyRead = func() { *n++ }
+	t.Cleanup(func() { keyRead = was })
+	return n
+}
+
 // Keys is the keys of every object the decoder reads, from the fields it
 // reads them by, for the spec-sync test (spec_test.go): a record's
 // envelope, an obligation's and an anchor rule's own keys, verification, a
