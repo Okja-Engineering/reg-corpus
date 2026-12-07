@@ -2,8 +2,10 @@
 // point-in-time full/{date} XML for 12 CFR 1024.41, Supplement I to Part 1024,
 // 1024.30 and 1024.31, and for govinfo's annual-edition granules. It stores
 // raw XML untouched and backs `regcorpus fetch --verify` and `regcorpus
-// fetch --latest`. It holds the handler of `regcorpus text` (textcmd.go),
-// because the source table is here.
+// fetch --latest`. It holds the handlers of `regcorpus text` (textcmd.go),
+// `regcorpus check` (checkcmd.go) and `regcorpus inventory --init`
+// (inventorycmd.go; plan step 14, ADR 0022), because the source table is
+// here; each passes it to the package that does the work.
 //
 // Requirements: R1 (verbatim storage and source metadata), R1b (newer-version
 // check), R8 (text's handler). Built in plan steps 2, 3, 5, 6 and 7, and

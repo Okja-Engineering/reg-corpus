@@ -26,27 +26,30 @@ func Conflictf(format string, a ...any) error {
 	return &Conflict{fmt.Sprintf(format, a...)}
 }
 
-// TempPattern names the temporary file StoreOnce and replace write beside
-// their target.
-// .gitignore ignores it under sources/, so an interrupted run leaves nothing
-// that can be committed.
+// TempPattern names the temporary file StoreOnce and Replace write beside
+// their target. .gitignore ignores it under sources/, so an interrupted
+// fetch, meta set or parse leaves nothing there that can be committed; one
+// left under registry/ (inventory --init, plan step 14; verify, plan step
+// 19) is not ignored, and C6's layout rule reports it.
 const TempPattern = ".fetch-*"
 
 // StoreOnce writes body to the file at slash path p under root unless a file
-// is already there. Identical bytes are a no-op (stored false); different
-// bytes are a *Conflict and the file is left as it was. The body is
-// written to a temporary file, synced, and hard-linked into place, which
-// fails if anything is at p, so a file is never overwritten, never seen
-// half-written, and never left short by a crash. So the corpus needs a
-// filesystem with hard links (not FAT or exFAT); there is no fallback. Every
-// directory on the way to p must be a real one (RealDirs), and the file is
-// found by exact name among its directory's entries (exactly): an entry
-// whose name differs from p's only in case ("2025-07-15.XML"), whatever it
-// is, is a *Conflict and nothing is stored, so what StoreOnce reports
-// storing, or finding with the same bytes, is the name git records. What
-// is at p is compared only as a regular file: a symlink there, even to the
-// same bytes, or a directory, is a *Conflict, so nothing is read, or found
-// unchanged, through a link.
+// is already there: the corpus's one create-once writer, for fetch's raw XML
+// and first meta.yaml and inventory --init's inventory files (ADR 0022).
+// Identical bytes are a no-op (stored false); different bytes are a
+// *Conflict and the file is left as it was. The body is written to a
+// temporary file, synced, and hard-linked into place, which fails if
+// anything is at p, then the directory is synced, so a file is never
+// overwritten, never seen half-written, and never left short by a crash. So
+// the corpus needs a filesystem with hard links (not FAT or exFAT); there is
+// no fallback. Every directory on the way to p must be a real one
+// (RealDirs), and the file is found by exact name among its directory's
+// entries (exactly): an entry whose name differs from p's only in case
+// ("2025-07-15.XML"), whatever it is, is a *Conflict and nothing is stored,
+// so what StoreOnce reports storing, or finding with the same bytes, is the
+// name git records. What is at p is compared only as a regular file: a
+// symlink there, even to the same bytes, or a directory, is a *Conflict, so
+// nothing is read, or found unchanged, through a link.
 func StoreOnce(root, p string, body []byte) (stored bool, err error) {
 	dir := path.Dir(p)
 	if err := RealDirs(root, dir); err != nil {
@@ -61,7 +64,7 @@ func StoreOnce(root, p string, body []byte) (stored bool, err error) {
 		return false, err
 	}
 	if e != nil && !e.Type().IsRegular() {
-		return false, Conflictf("%s is not a regular file (a symlink or a directory, say); a file is stored, and compared, only as one (R1)", p)
+		return false, Conflictf("%s is not a regular file (a symlink or a directory, say); a file is stored, and compared, only as one", p)
 	}
 	full := filepath.Join(root, filepath.FromSlash(p))
 	have, err := os.ReadFile(full)
@@ -83,33 +86,27 @@ func StoreOnce(root, p string, body []byte) (stored bool, err error) {
 	return link(tmp, full, p, body)
 }
 
-// replace writes body to the file at slash path p under root, which Update
-// has read as a regular file or found missing, in one step: a temporary file
-// beside it, synced, then renamed over it, so the file is never seen
-// half-written and never left short by a crash. Only Update calls it, under
-// the source's lock, for meta.yaml and the source's derived files; raw XML
-// is stored once (StoreOnce). Every directory on the way to p must still be
-// a real one (RealDirs): Update checked that before writing anything, so if
-// it no longer holds, the way changed while files were being written, and
-// an earlier file may be written. Every error names p ("writing p: ..."),
-// not only the temporary file, and is never a *Conflict (which means
-// nothing was written), not even RealDirs'.
-func replace(root, p string, body []byte) error {
+// Replace writes body to the file at slash path p under root, which its
+// caller has read as a regular file or found missing under the lock it
+// holds, in one step: a temporary file beside it, synced, then renamed over
+// it, then the directory synced, so the file is never seen half-written and
+// never left short by a crash. Update calls it, under the source's lock, for
+// meta.yaml and the source's derived files (raw XML is stored once,
+// StoreOnce); plan step 19's verify, under registry/'s lock (TryLock), for
+// verify.log. Every directory on the way to p must still be a real one
+// (RealDirs): the caller checked that before writing anything, so if it no
+// longer holds, the way changed while files were being written, and an
+// earlier file may be written. Every error names p ("writing p: ..."), not
+// only the temporary file, and is never a *Conflict (which means nothing
+// was written), not even RealDirs'.
+func Replace(root, p string, body []byte) error {
 	if err := replaceAt(root, p, body); err != nil {
 		return fmt.Errorf("writing %s: %v", p, err)
 	}
 	return nil
 }
 
-// ErrLocked is not built yet (plan step 14).
-var ErrLocked = errors.New("l0: locked")
-
-var errNotBuilt = errors.New("l0: not built yet (plan step 14)")
-
-// Replace is not built yet (plan step 14).
-func Replace(root, p string, body []byte) error { return errNotBuilt }
-
-// replaceAt is replace, its errors as they come.
+// replaceAt is Replace, its errors as they come.
 func replaceAt(root, p string, body []byte) error {
 	if err := RealDirs(root, path.Dir(p)); err != nil {
 		return err
@@ -120,7 +117,28 @@ func replaceAt(root, p string, body []byte) error {
 		return err
 	}
 	defer os.Remove(tmp)
-	return os.Rename(tmp, full)
+	if err := os.Rename(tmp, full); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(full))
+}
+
+// syncDir syncs the directory dir, so an entry just linked or renamed into
+// it is on disk before the caller goes on: a record before its verify.log
+// line (plan step 19).
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	err = d.Sync()
+	if cerr := d.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return fmt.Errorf("syncing %s: %w", dir, err)
+	}
+	return nil
 }
 
 // writeTemp writes body, mode 0644 and synced, to a new temporary file in
@@ -154,10 +172,10 @@ func writeTemp(dir string, body []byte) (string, error) {
 func link(tmp, full, p string, body []byte) (stored bool, err error) {
 	err = os.Link(tmp, full)
 	if err == nil {
-		return true, nil
+		return true, syncDir(filepath.Dir(full))
 	}
 	if !errors.Is(err, fs.ErrExist) {
-		return false, fmt.Errorf("storing %s: fetch places a file by hard link so it never overwrites one, and the link failed (a filesystem without hard links, such as FAT or exFAT, can't hold the corpus): %w", p, err)
+		return false, fmt.Errorf("storing %s: a file is placed by hard link so it never overwrites one, and the link failed (a filesystem without hard links, such as FAT or exFAT, can't hold the corpus): %w", p, err)
 	}
 	have, err := os.ReadFile(full)
 	if err != nil {
@@ -166,12 +184,12 @@ func link(tmp, full, p string, body []byte) (stored bool, err error) {
 	return false, compare(p, have, body)
 }
 
-// RealDirs is the one check of the way to an L0 file. It returns a
+// RealDirs is the one check of the way to a corpus file. It returns a
 // *Conflict when an entry on slash path dir under root, dir itself
 // included, is anything but a real directory (a symlink, even to a
 // directory, or a file), or when an entry beside one differs from its name
-// only in case (exactly). L0 is read and written only through real
-// directories, so nothing stored lands outside the root or behind a link
+// only in case (exactly). A corpus file is read and written only through
+// real directories, so nothing stored lands outside the root or behind a link
 // git can't see through, and only by the names git records. Each element
 // is found by exact name among its parent's entries (ReadDir), as Read
 // finds a source's files. A missing entry ends the walk: what StoreOnce
@@ -197,7 +215,7 @@ func RealDirs(root, dir string) error {
 		case e == nil:
 			return nil
 		case !e.IsDir():
-			return Conflictf("%s is not a real directory (it is a symlink or a file); regcorpus reads and writes L0 only through real directories under the corpus root (R1)", path.Join(parent, name))
+			return Conflictf("%s is not a real directory (it is a symlink or a file); regcorpus reads and writes the corpus only through real directories under its root", path.Join(parent, name))
 		}
 		parent = path.Join(parent, name)
 	}
@@ -218,7 +236,7 @@ func exactly(ents []fs.DirEntry, dir, name string) (fs.DirEntry, error) {
 		case e.Name() == name:
 			found = e
 		case strings.EqualFold(e.Name(), name):
-			return nil, Conflictf("%s is named %s in another case; a case-insensitive filesystem would read and write it as %s while git records %s (R1)",
+			return nil, Conflictf("%s is named %s in another case; a case-insensitive filesystem would read and write it as %s while git records %s",
 				path.Join(dir, e.Name()), name, path.Join(dir, name), e.Name())
 		}
 	}
@@ -231,7 +249,7 @@ func compare(p string, have, body []byte) error {
 	if bytes.Equal(have, body) {
 		return nil
 	}
-	return Conflictf("%s exists with different bytes (stored sha256 %s, fetched sha256 %s); fetch never overwrites a stored file (R1)",
+	return Conflictf("%s exists with different bytes (stored sha256 %s, new sha256 %s); a stored file is never overwritten",
 		p, SHA256Hex(have), SHA256Hex(body))
 }
 

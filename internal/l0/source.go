@@ -350,7 +350,7 @@ func Update(root string, s Source, set func(m *meta.Meta, raw []byte, st State) 
 	if err := RealDirs(root, s.Dir); err != nil {
 		return nil, w, err
 	}
-	unlock, err := lock(filepath.Join(root, filepath.FromSlash(s.Dir)))
+	unlock, err := Lock(filepath.Join(root, filepath.FromSlash(s.Dir)))
 	if errors.Is(err, fs.ErrNotExist) {
 		_, err = State{}.Stored(root, s)
 	}
@@ -409,7 +409,7 @@ func Update(root string, s Source, set func(m *meta.Meta, raw []byte, st State) 
 		todo = append(todo, file{metaName, b, &w.Meta})
 	}
 	for _, f := range todo {
-		if err := replace(root, path.Join(s.Dir, f.name), f.body); err != nil {
+		if err := Replace(root, path.Join(s.Dir, f.name), f.body); err != nil {
 			return b, w, err
 		}
 		*f.wrote = true
