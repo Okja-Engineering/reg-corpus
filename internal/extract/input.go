@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/okja-engineering/reg-corpus/internal/check"
 	"github.com/okja-engineering/reg-corpus/internal/l0"
 	"github.com/okja-engineering/reg-corpus/internal/lookup"
 	"github.com/okja-engineering/reg-corpus/internal/registry"
@@ -22,44 +21,44 @@ import (
 //go:embed schema.md
 var schema string
 
-// unitsIn is units.yaml under c's root with its invariants (C6
-// extraction's U codes), resolved against ix: its layout, its entries,
-// and the entry for unit, or a refusal naming each problem by its closed
-// path and code, or unit if no entry names it.
-func (c *cmd) unitsIn(ix *lookup.Index, unit string) (*units.Layout, units.Entry, error) {
+// unitsOf is units.yaml under c's root with its invariants (C6
+// extraction's U codes), resolved against ix: its layout and its entries,
+// or a stop naming each problem by its closed path and code.
+func (c *cmd) unitsOf(ix *lookup.Index) (*units.Layout, []units.Entry, error) {
 	b, err := os.ReadFile(filepath.Join(c.root, filepath.FromSlash(units.UnitsPath)))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, units.Entry{}, unitsRefusal([]units.Problem{{Field: registry.Document, Code: "U05"}})
+		return nil, nil, problemsStop(units.UnitsPath, []units.Problem{{Field: registry.Document, Code: "U05"}})
 	}
 	if err != nil {
-		return nil, units.Entry{}, err
+		return nil, nil, err
 	}
 	es, ps := units.ParseUnits(b)
 	if ps != nil {
-		return nil, units.Entry{}, unitsRefusal(ps)
+		return nil, nil, problemsStop(units.UnitsPath, ps)
 	}
 	l, err := units.NewLayout(ix)
 	if err != nil {
-		return nil, units.Entry{}, err
+		return nil, nil, err
 	}
 	if ps := l.Check(es); ps != nil {
-		return nil, units.Entry{}, unitsRefusal(ps)
+		return nil, nil, problemsStop(units.UnitsPath, ps)
+	}
+	return l, es, nil
+}
+
+// unitsIn is unitsOf's layout and the entry for unit, or a stop if no
+// entry names it.
+func (c *cmd) unitsIn(ix *lookup.Index, unit string) (*units.Layout, units.Entry, error) {
+	l, es, err := c.unitsOf(ix)
+	if err != nil {
+		return nil, units.Entry{}, err
 	}
 	for _, e := range es {
 		if e.Unit == unit {
 			return l, e, nil
 		}
 	}
-	return nil, units.Entry{}, refused("%q is not a unit of %s", unit, units.UnitsPath)
-}
-
-func unitsRefusal(ps []units.Problem) error {
-	r := &refusal{}
-	for _, p := range ps {
-		text, _ := check.Text(p.Code)
-		r.lines = append(r.lines, units.UnitsPath+": "+p.Field+": "+p.Code+": "+text)
-	}
-	return r
+	return nil, units.Entry{}, stopped("%q is not a unit of %s", unit, units.UnitsPath)
 }
 
 // input prints unit's user message (Main's usage).

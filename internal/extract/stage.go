@@ -19,6 +19,7 @@ import (
 
 	"github.com/okja-engineering/reg-corpus/internal/check"
 	"github.com/okja-engineering/reg-corpus/internal/l0"
+	"github.com/okja-engineering/reg-corpus/internal/lookup"
 	"github.com/okja-engineering/reg-corpus/internal/registry"
 	"github.com/okja-engineering/reg-corpus/internal/units"
 )
@@ -32,6 +33,10 @@ const (
 	// manifestHeader opens a manifest --stage creates.
 	manifestHeader = "# Stage 02's extraction manifest (R2a; ADR 0023): a line per unit of units.yaml,\n" +
 		"# written by regcorpus extract --stage, or hand_written on the person's word.\n"
+	// handFrom is the first number of a record a person writes: --template
+	// numbers from it and --stage below it, so a person's record's number
+	// counts only records a person wrote (ADR 0023).
+	handFrom = 51
 )
 
 // The writer's refusal codes (ADR 0023, decision 7): closed, value-free,
@@ -41,15 +46,20 @@ var yTexts = map[string]string{
 	"Y01": "the model's output holds name or an envelope key (kind included); the writer sets them",
 	"Y02": "the action's first cite is not an anchor of 1024.41 or its comments",
 	"Y03": "the action's name already has a record in registry/records/ or a line in registry/verify.log (phase 1 has no re-proposal)",
+	"Y07": "an unplaced anchor that isn't one of the unit's content anchors, is listed twice, or is cited by a record",
+	"Y08": "a content anchor of the unit that no record cites and unplaced doesn't list",
 }
 
 // refusedKeys are the keys a proposal may not hold: the envelope's but
 // title, which is a body field, and name, which the writer derives (Y01).
 var refusedKeys = append(slices.DeleteFunc(registry.EnvelopeKeys(), func(k string) bool { return k == "title" }), "name")
 
-// problem is one line of --stage's refusal: at records[i] (i ≥ 0) or on
-// the manifest (i < 0), a closed field path, a code.
+// problem is one line of --stage's refusal of the model's output: at
+// list[i] of the output (list "records" or "unplaced"; i < 0 for the list
+// as a whole), or on the would-be manifest line (list ""); a closed field
+// path; a code.
 type problem struct {
+	list        string
 	i           int
 	field, code string
 }
@@ -62,11 +72,22 @@ func (p problem) String() string {
 	if p.field == "" {
 		p.field = registry.Document
 	}
-	at := units.ManifestPath
-	if p.i >= 0 {
-		at = "records[" + strconv.Itoa(p.i) + "]"
+	at := cmp.Or(p.list, units.ManifestPath)
+	if p.list != "" && p.i >= 0 {
+		at += "[" + strconv.Itoa(p.i) + "]"
 	}
 	return at + ": " + p.field + ": " + p.code + ": " + text
+}
+
+// rank orders problems: the records', then unplaced's, then the manifest's.
+func (p problem) rank() int {
+	switch p.list {
+	case "records":
+		return 0
+	case "unplaced":
+		return 1
+	}
+	return 2
 }
 
 // modelOutput is the structured output the prompt asks for and
@@ -79,20 +100,37 @@ type modelOutput struct {
 	} `json:"unplaced"`
 }
 
-// readOutput reads the claude CLI's --output-format json result at file,
-// the structured output in it, or a refusal that repeats none of it.
-func readOutput(file string) (*modelOutput, error) {
+const notResult = "--from is not the claude CLI's JSON result with a structured_output of records and unplaced lists; nothing is written"
+
+// readOutput reads the claude CLI's --output-format json result at file:
+// the structured output of a successful call that model answered (a key of
+// its modelUsage), or a refusal that repeats none of it. An errored call,
+// a subtype other than success, or another model is the model's failure,
+// never staged.
+func readOutput(file, model string) (*modelOutput, error) {
 	b, err := os.ReadFile(file)
 	if err != nil {
 		return nil, err
 	}
 	var res struct {
-		StructuredOutput json.RawMessage `json:"structured_output"`
+		Type             string                     `json:"type"`
+		Subtype          string                     `json:"subtype"`
+		IsError          bool                       `json:"is_error"`
+		ModelUsage       map[string]json.RawMessage `json:"modelUsage"`
+		StructuredOutput json.RawMessage            `json:"structured_output"`
+	}
+	if json.Unmarshal(b, &res) != nil {
+		return nil, refused(notResult)
+	}
+	if res.Type != "result" || res.Subtype != "success" || res.IsError {
+		return nil, refused("--from is the result of a call that failed (not type result, subtype success, is_error false); nothing is written")
+	}
+	if _, ok := res.ModelUsage[model]; !ok {
+		return nil, refused("--from's modelUsage doesn't name --model: another model answered, or none is named; nothing is written")
 	}
 	var out modelOutput
-	if json.Unmarshal(b, &res) != nil || len(res.StructuredOutput) == 0 ||
-		json.Unmarshal(res.StructuredOutput, &out) != nil || out.Records == nil || out.Unplaced == nil {
-		return nil, refused("--from is not the claude CLI's JSON result with a structured_output of records and unplaced lists; nothing is written")
+	if len(res.StructuredOutput) == 0 || json.Unmarshal(res.StructuredOutput, &out) != nil || out.Records == nil || out.Unplaced == nil {
+		return nil, refused(notResult)
 	}
 	return &out, nil
 }
@@ -115,6 +153,41 @@ func actionAnchor(obj map[string]json.RawMessage) string {
 	return ""
 }
 
+// cited adds to into every anchor ID a cite or day_type_cite of the
+// proposal raw names, at any depth.
+func cited(raw json.RawMessage, into map[string]bool) {
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return
+	}
+	var walk func(any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, e := range x {
+				if k == "cite" || k == "day_type_cite" {
+					switch c := e.(type) {
+					case string:
+						into[c] = true
+					case []any:
+						for _, s := range c {
+							if s, ok := s.(string); ok {
+								into[s] = true
+							}
+						}
+					}
+				}
+				walk(e)
+			}
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	walk(v)
+}
+
 // nameOf is the name in a record ID, RX-41-<name>-NN, and its number.
 func nameOf(id registry.ID) (string, int) {
 	s := strings.TrimPrefix(string(id), "RX-41-")
@@ -123,33 +196,28 @@ func nameOf(id registry.ID) (string, int) {
 	return s[:i], n
 }
 
-// stagedNumbers is the highest number staging/ holds for each name.
-func stagedNumbers(root string) (map[string]int, error) {
+// stagedIDs is the record IDs staging/ holds (registry.StagedIDs; its
+// other entries are C6's).
+func stagedIDs(root string) ([]registry.ID, error) {
 	ents, err := os.ReadDir(filepath.Join(root, stagingDir))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	ids, _ := registry.StagedIDs(ents) // its other entries are C6's
-	top := map[string]int{}
-	for _, id := range ids {
-		name, n := nameOf(id)
-		top[name] = max(top[name], n)
-	}
-	return top, nil
+	ids, _ := registry.StagedIDs(ents)
+	return ids, nil
 }
 
-// decidedNames is every name registry/records/ holds a record of or
-// registry/verify.log has a line for (Y03).
-func decidedNames(root string) (map[string]bool, error) {
-	out := map[string]bool{}
+// registryIDs is every ID registry/records/ holds a record of or
+// registry/verify.log has a line for.
+func registryIDs(root string) ([]registry.ID, error) {
+	var out []registry.ID
 	ents, err := os.ReadDir(filepath.Join(root, "registry", "records"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	for _, e := range ents {
 		if id, ok := registry.RecordFileID(e.Name()); ok {
-			name, _ := nameOf(id)
-			out[name] = true
+			out = append(out, id)
 		}
 	}
 	b, err := os.ReadFile(filepath.Join(root, "registry", "verify.log"))
@@ -158,8 +226,7 @@ func decidedNames(root string) (map[string]bool, error) {
 	}
 	log, _ := registry.ParseLog(b) // every line of the grammar; its problems are C6's
 	for _, l := range log.Lines {
-		name, _ := nameOf(l.ID)
-		out[name] = true
+		out = append(out, l.ID)
 	}
 	return out, nil
 }
@@ -201,6 +268,152 @@ func lockStaging(root string) (func(), error) {
 	return lockDir(dir)
 }
 
+// run is the state an extraction call is checked against (ready).
+type run struct {
+	ix        *lookup.Index
+	layout    *units.Layout
+	entries   []units.Entry
+	promptSHA string
+	old       []byte       // the manifest's bytes; nil when there is none
+	lines     []units.Line // its lines
+}
+
+// ready checks, under staging/'s lock, the run's state, which no model
+// call fixes, for model: units.yaml holds its invariants; the prompt is
+// there; the manifest parses, and its model lines were run with model and
+// this prompt; the goldens pass Goldens and are in staging/ byte for
+// byte; and check --staging finds nothing on the tree as it is but units
+// with no line (M02), a missing manifest read as an empty one, so L0, the
+// staged files and the manifest are as a write needs them. It first
+// removes leftover temporary files. Each refusal is a *stop.
+func (c *cmd) ready(model string) (*run, error) {
+	if err := removeLeftovers(c.root); err != nil {
+		return nil, err
+	}
+	ix := c.corpus(c.root).Index()
+	layout, es, err := c.unitsOf(ix)
+	if err != nil {
+		return nil, err
+	}
+	pb, err := os.ReadFile(filepath.Join(c.root, filepath.FromSlash(promptPath)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, stopped("%s is missing: the approved prompt is committed before extraction (stage 02)", promptPath)
+	}
+	if err != nil {
+		return nil, err
+	}
+	ph := sha256.Sum256(pb)
+	r := &run{ix: ix, layout: layout, entries: es, promptSHA: hex.EncodeToString(ph[:])}
+	r.old, err = os.ReadFile(filepath.Join(c.root, filepath.FromSlash(units.ManifestPath)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	if r.old != nil {
+		var ps []units.Problem
+		if r.lines, ps = units.ParseManifest(r.old); ps != nil {
+			return nil, problemsStop(units.ManifestPath, ps)
+		}
+	}
+	if err := pinned(r.lines, model, r.promptSHA); err != nil {
+		return nil, err
+	}
+	if err := c.goldensStaged(); err != nil {
+		return nil, err
+	}
+	o := check.Overlay{}
+	if r.old == nil {
+		o.Write = map[string][]byte{units.ManifestPath: []byte("[]\n")}
+	}
+	vs, err := check.Run(c.root, c.corpus, check.ModeStaging, o)
+	if err != nil {
+		return nil, err
+	}
+	if err := stateStop(vs); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// unit is the unit of units.yaml named id, which has no manifest line yet,
+// or a *stop.
+func (r *run) unit(id string) (units.Unit, error) {
+	if !slices.ContainsFunc(r.entries, func(e units.Entry) bool { return e.Unit == id }) {
+		return units.Unit{}, stopped("%q is not a unit of %s", id, units.UnitsPath)
+	}
+	if slices.ContainsFunc(r.lines, func(l units.Line) bool { return l.Unit == id }) {
+		return units.Unit{}, stopped("%s already has a line in %s (M03): phase 1 runs a unit once", id, units.ManifestPath)
+	}
+	return r.layout.Unit(id)
+}
+
+// problemsStop is a stop listing ps, problems of the manifest file at p.
+func problemsStop(p string, ps []units.Problem) error {
+	s := &stop{}
+	for _, pr := range ps {
+		text, _ := check.Text(pr.Code)
+		s.lines = append(s.lines, p+": "+pr.Field+": "+pr.Code+": "+text)
+	}
+	return s
+}
+
+// stateStop is a stop listing each of vs but M02 (a unit with no line,
+// which says only that extraction isn't done), nil if none: a line about
+// a staged file names its rule and code, never its path.
+func stateStop(vs []check.Violation) error {
+	var lines []string
+	for _, v := range vs {
+		switch {
+		case v.Code == "M02":
+		case v.Path == stagingDir || strings.HasPrefix(v.Path, stagingDir+"/"):
+			text, _ := check.Text(v.Code)
+			lines = append(lines, v.Rule+": a staged file: "+v.Code+": "+text)
+		default:
+			lines = append(lines, v.String())
+		}
+	}
+	if lines == nil {
+		return nil
+	}
+	lines = append([]string{"check --staging refuses the run's state, which no call fixes:"}, lines...)
+	return &stop{append(lines, "nothing is written")}
+}
+
+// goldensStaged checks the goldens (Goldens), and that each is in staging/
+// byte for byte, as stage 02 copies them there before extraction (M1).
+func (c *cmd) goldensStaged() error {
+	gs, err := Goldens(c.corpus, c.root)
+	if err != nil {
+		return err
+	}
+	for _, g := range gs {
+		b, err := os.ReadFile(filepath.Join(c.root, stagingDir, g.Name))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err != nil || !bytes.Equal(b, g.Body) {
+			return stopped("%s/%s is not in staging/ byte for byte: stage 02 copies each golden there unchanged before extraction", GoldenDir, g.Name)
+		}
+	}
+	return nil
+}
+
+// pinned refuses a run whose model or prompt isn't the manifest's earlier
+// model lines': one extraction uses one of each (ADR 0023, decision 4), so
+// a staged record traces to one prompt and model. The CLI's version is
+// recorded on each line, never pinned: the CLI updates itself.
+func pinned(lines []units.Line, model, promptSHA string) error {
+	for _, l := range lines {
+		switch {
+		case l.HandWritten:
+		case l.Model != model:
+			return stopped("--model is not the model the manifest's earlier lines were run with; one extraction uses one model")
+		case l.Prompt == promptVersion && l.PromptSHA256 != promptSHA:
+			return stopped("%s is not the file the manifest's earlier lines were run with (its sha256 differs); a changed prompt is a new version (R2a)", promptPath)
+		}
+	}
+	return nil
+}
+
 // stage writes one call's proposals (Main's usage).
 func (c *cmd) stage(s stageArgs) int {
 	n, err := c.staged(s)
@@ -215,10 +428,11 @@ func (c *cmd) stage(s stageArgs) int {
 	return 0
 }
 
-// staged is stage's work: how many records it stored, or why none.
+// staged is stage's work: how many records it stored, or why none: a
+// *stop for the run's state, checked before the output is read; else a
+// *refusal of the model's output.
 func (c *cmd) staged(s stageArgs) (int, error) {
-	corp := c.corpus(c.root)
-	if err := l0.CorpusRoot(c.root, corp.Dir, "regcorpus extract"); err != nil {
+	if err := l0.CorpusRoot(c.root, c.corpus(c.root).Dir, "regcorpus extract"); err != nil {
 		return 0, err
 	}
 	unlock, err := lockStaging(c.root)
@@ -226,79 +440,67 @@ func (c *cmd) staged(s stageArgs) (int, error) {
 		return 0, err
 	}
 	defer unlock()
-	if err := removeLeftovers(c.root); err != nil {
-		return 0, err
-	}
-	ix := corp.Index()
-	if _, _, err := c.unitsIn(ix, s.unit); err != nil {
-		return 0, err
-	}
-	pb, err := os.ReadFile(filepath.Join(c.root, filepath.FromSlash(promptPath)))
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, refused("%s is missing: the approved prompt is committed before extraction (stage 02)", promptPath)
-	}
+	st, err := c.ready(s.model)
 	if err != nil {
 		return 0, err
 	}
-	ph := sha256.Sum256(pb)
-	promptSHA := hex.EncodeToString(ph[:])
-	old, err := os.ReadFile(filepath.Join(c.root, filepath.FromSlash(units.ManifestPath)))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return 0, err
-	}
-	lines, ps := units.ParseManifest(old)
-	if old == nil {
-		lines, ps = nil, nil
-	}
-	if ps == nil {
-		if err := pinned(lines, s, promptSHA); err != nil {
-			return 0, err
-		}
-	}
-	out, err := readOutput(s.from)
+	u, err := st.unit(s.unit)
 	if err != nil {
 		return 0, err
 	}
-	top, err := stagedNumbers(c.root)
+	out, err := readOutput(s.from, s.model)
 	if err != nil {
 		return 0, err
 	}
-	decided, err := decidedNames(c.root)
+	top, err := st.numbers(c.root)
 	if err != nil {
 		return 0, err
+	}
+	reg, err := registryIDs(c.root)
+	if err != nil {
+		return 0, err
+	}
+	decided := map[string]bool{}
+	for _, id := range reg {
+		name, _ := nameOf(id)
+		decided[name] = true
 	}
 	var probs []problem
 	o := check.Overlay{Write: map[string][]byte{}}
 	place := map[string]int{} // a would-be staged path → its record's place
 	var paths []string
 	line := units.Line{
-		Unit: s.unit, Prompt: promptVersion, PromptSHA256: promptSHA, Inputs: s.inputs,
+		Unit: s.unit, Prompt: promptVersion, PromptSHA256: st.promptSHA, Inputs: s.inputs,
 		Model: s.model, CLI: s.cli, On: clock().UTC().Format("2006-01-02"), IDs: []registry.ID{}, Unplaced: []units.Unplaced{},
 	}
+	cites := map[string]bool{}
 	for i, raw := range *out.Records {
+		cited(raw, cites)
 		var obj map[string]json.RawMessage
 		if json.Unmarshal(raw, &obj) != nil {
-			probs = append(probs, problem{i, "", "S07"})
+			probs = append(probs, problem{"records", i, "", "S07"})
 			continue
 		}
 		var mine []problem
 		for _, k := range refusedKeys {
 			if _, ok := obj[k]; ok {
-				mine = append(mine, problem{i, k, "Y01"})
+				mine = append(mine, problem{"records", i, k, "Y01"})
 			}
 		}
 		anchor := actionAnchor(obj)
 		name, err := NameFor(anchor)
-		if _, rerr := ix.Resolve(anchor); err != nil || rerr != nil {
-			mine = append(mine, problem{i, "action.cite", "Y02"})
+		if _, rerr := st.ix.Resolve(anchor); err != nil || rerr != nil {
+			mine = append(mine, problem{"records", i, "action.cite", "Y02"})
 		} else if decided[name] {
-			mine = append(mine, problem{i, "action.cite", "Y03"})
+			mine = append(mine, problem{"records", i, "action.cite", "Y03"})
 		}
 		if mine != nil {
 			probs = append(probs, mine...)
 			continue
 		}
-		top[name]++
+		if top[name]++; top[name] >= handFrom {
+			return 0, stopped("staging/ and the manifest hold %d proposals under one name, the most --stage numbers (01 to %d; a person's records are numbered from %d)", handFrom-1, handFrom-1, handFrom)
+		}
 		id := registry.ID(fmt.Sprintf("RX-41-%s-%02d", name, top[name]))
 		p := stagingDir + "/" + string(id) + ".yaml"
 		o.Write[p], err = recordFile(id, raw)
@@ -309,18 +511,32 @@ func (c *cmd) staged(s stageArgs) (int, error) {
 		paths = append(paths, p)
 		line.IDs = append(line.IDs, id)
 	}
-	for _, u := range *out.Unplaced {
-		line.Unplaced = append(line.Unplaced, units.Unplaced{Anchor: u.Anchor, Code: u.Code})
+	content := map[string]bool{}
+	for _, a := range u.Content {
+		content[a] = true
+	}
+	listed := map[string]bool{}
+	for j, e := range *out.Unplaced {
+		if !content[e.Anchor] || listed[e.Anchor] || cites[e.Anchor] {
+			probs = append(probs, problem{"unplaced", j, "anchor", "Y07"})
+		}
+		listed[e.Anchor] = true
+		line.Unplaced = append(line.Unplaced, units.Unplaced{Anchor: e.Anchor, Code: e.Code})
+	}
+	for _, a := range u.Content {
+		if !cites[a] && !listed[a] {
+			probs = append(probs, problem{"unplaced", -1, a, "Y08"})
+		}
 	}
 	lb, err := line.Marshal()
 	if err != nil {
 		return 0, err
 	}
 	manifest := []byte(manifestHeader)
-	if old != nil {
-		manifest = old
-		if len(old) > 0 && old[len(old)-1] != '\n' {
-			manifest = append(slices.Clone(old), '\n')
+	if st.old != nil {
+		manifest = st.old
+		if len(st.old) > 0 && st.old[len(st.old)-1] != '\n' {
+			manifest = append(slices.Clone(st.old), '\n')
 		}
 	}
 	manifest = append(slices.Clone(manifest), lb...)
@@ -329,19 +545,26 @@ func (c *cmd) staged(s stageArgs) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	mine := "[" + strconv.Itoa(len(lines)) + "]"
+	// The tree was clean but for units with no line (ready), so what C6
+	// finds now is this call's: at a record's path, or on its manifest
+	// line. Anything else (a staged golden a record duplicates) follows
+	// from those; alone, it is the run's state.
+	var other []check.Violation
 	for _, v := range vs {
-		if i, ok := place[v.Path]; ok {
-			probs = append(probs, problem{i, v.Field, v.Code})
-		}
-		if v.Path == units.ManifestPath && (v.Code == "M01" || (v.Code == "M03" || v.Code == "M05") &&
-			(v.Field == mine || strings.HasPrefix(v.Field, mine+"."))) {
-			probs = append(probs, problem{-1, v.Field, v.Code})
+		i, ok := place[v.Path]
+		switch {
+		case v.Code == "M02":
+		case ok:
+			probs = append(probs, problem{"records", i, v.Field, v.Code})
+		case v.Path == units.ManifestPath:
+			probs = append(probs, problem{"", 0, v.Field, v.Code})
+		default:
+			other = append(other, v)
 		}
 	}
 	if probs != nil {
 		slices.SortStableFunc(probs, func(a, b problem) int {
-			return cmp.Compare(uint(a.i), uint(b.i)) // records in order, then the manifest's
+			return cmp.Or(cmp.Compare(a.rank(), b.rank()), cmp.Compare(a.i, b.i))
 		})
 		r := &refusal{}
 		for _, p := range probs {
@@ -349,6 +572,9 @@ func (c *cmd) staged(s stageArgs) (int, error) {
 		}
 		r.lines = append(r.lines, "nothing is written")
 		return 0, r
+	}
+	if err := stateStop(other); err != nil {
+		return 0, err
 	}
 	for _, p := range paths {
 		if _, err := l0.StoreOnce(c.root, p, o.Write[p]); err != nil {
@@ -361,22 +587,24 @@ func (c *cmd) staged(s stageArgs) (int, error) {
 	return len(paths), nil
 }
 
-// pinned refuses a run whose model, CLI or prompt isn't the manifest's
-// earlier model lines': one extraction uses one of each (ADR 0023,
-// decision 4), so a staged record traces to one prompt and model.
-func pinned(lines []units.Line, s stageArgs, promptSHA string) error {
-	for _, l := range lines {
-		switch {
-		case l.HandWritten:
-		case l.Model != s.model:
-			return refused("--model is not the model the manifest's earlier lines were run with; one extraction uses one model")
-		case l.CLI != s.cli:
-			return refused("--cli is not the claude CLI version the manifest's earlier lines were run with; one extraction uses one")
-		case l.Prompt == promptVersion && l.PromptSHA256 != promptSHA:
-			return refused("%s is not the file the manifest's earlier lines were run with (its sha256 differs); a changed prompt is a new version (R2a)", promptPath)
+// numbers is, for each name, the highest number below handFrom that a
+// file in staging/ or a manifest line holds: a proposal is numbered past
+// it, so no two records share an ID.
+func (r *run) numbers(root string) (map[string]int, error) {
+	ids, err := stagedIDs(root)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range r.lines {
+		ids = append(ids, l.IDs...)
+	}
+	top := map[string]int{}
+	for _, id := range ids {
+		if name, n := nameOf(id); n < handFrom {
+			top[name] = max(top[name], n)
 		}
 	}
-	return nil
+	return top, nil
 }
 
 // recordFile is the staged file for proposal raw, given id: the envelope

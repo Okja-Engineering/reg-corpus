@@ -49,11 +49,25 @@ func (c *cmd) skeleton(anchors []string) ([]string, error) {
 		}
 		texts[i] = r.Node.Text
 	}
-	top, err := stagedNumbers(c.root)
+	// A person's record is numbered from handFrom, past every such number
+	// its name has in staging/, registry/records/ or verify.log: only a
+	// person's records hold those numbers (--stage numbers below), so the
+	// number counts no proposal, and no ID is reused.
+	staged, err := stagedIDs(c.root)
 	if err != nil {
 		return nil, err
 	}
-	id := fmt.Sprintf("RX-41-%s-%02d", name, top[name]+1)
+	reg, err := registryIDs(c.root)
+	if err != nil {
+		return nil, err
+	}
+	n := handFrom
+	for _, id := range append(staged, reg...) {
+		if nm, k := nameOf(id); nm == name && k >= n {
+			n = k + 1
+		}
+	}
+	id := fmt.Sprintf("RX-41-%s-%02d", name, n)
 	row := func(key, note string) string {
 		if note == "" {
 			return key + "\n"

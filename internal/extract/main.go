@@ -75,13 +75,23 @@ CLI's JSON result with structured_output. Exit 2: usage, not the corpus
 root, or a file that can't be read or written. -h or --help prints this.
 `
 
-// refusal is a command refused for what the corpus holds: exit 1, each
-// line on stderr.
+// refusal is a command refused for what it was given, the model's output
+// or an anchor: exit 1, each line on stderr. For --stage, a repair call
+// may fix it.
 type refusal struct{ lines []string }
 
 func (r *refusal) Error() string { return strings.Join(r.lines, "\n") }
 
 func refused(format string, a ...any) error { return &refusal{[]string{fmt.Sprintf(format, a...)}} }
+
+// stop is a command refused for the corpus's state, which no model call
+// fixes: exit 3, each line on stderr, naming no proposal's ID or value.
+// stages/02-extract/run.sh stops the run on it.
+type stop struct{ lines []string }
+
+func (s *stop) Error() string { return strings.Join(s.lines, "\n") }
+
+func stopped(format string, a ...any) error { return &stop{[]string{fmt.Sprintf(format, a...)}} }
 
 // cmd is one run: the source table under a root, the root, the sinks.
 type cmd struct {
@@ -90,24 +100,29 @@ type cmd struct {
 	stdout, stderr io.Writer
 }
 
-// fail prints err's lines and returns its exit code: 1 for a refusal, a
-// stored file that refuses (*l0.Conflict) or an anchor that names none; 2
-// otherwise (not the corpus root, a file that can't be read or written).
+// fail prints err's lines and returns its exit code: 1 for a refusal or
+// an anchor that names none; 3 for a stop, a stored file that refuses
+// (*l0.Conflict) or a source that refuses; 2 otherwise (not the corpus
+// root, a file that can't be read or written).
 func (c *cmd) fail(err error) int {
 	var r *refusal
+	var s *stop
 	var conflict *l0.Conflict
+	lines, code := []string{err.Error()}, 2
 	switch {
 	case errors.As(err, &r):
-		for _, l := range r.lines {
-			fmt.Fprintf(c.stderr, "regcorpus extract: %s\n", l)
-		}
-		return 1
-	case errors.As(err, &conflict), errors.Is(err, lookup.ErrNoAnchor):
-		fmt.Fprintf(c.stderr, "regcorpus extract: %v\n", err)
-		return 1
+		lines, code = r.lines, 1
+	case errors.As(err, &s):
+		lines, code = s.lines, 3
+	case errors.As(err, &conflict), errors.Is(err, lookup.ErrRefused):
+		code = 3
+	case errors.Is(err, lookup.ErrNoAnchor):
+		code = 1
 	}
-	fmt.Fprintf(c.stderr, "regcorpus extract: %v\n", err)
-	return 2
+	for _, l := range lines {
+		fmt.Fprintf(c.stderr, "regcorpus extract: %s\n", l)
+	}
+	return code
 }
 
 var sha256Form = regexp.MustCompile(`^[0-9a-f]{64}$`)

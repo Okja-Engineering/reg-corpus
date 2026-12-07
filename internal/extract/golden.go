@@ -29,12 +29,13 @@ type Golden struct {
 var contentRules = []string{"C6 schema", "C6 quotes", "C6 values", "C6 lead-ins", "C6 references"}
 
 // Goldens reads GoldenDir under root, in name order, and returns its
-// records, or a refusal naming each one that fails (design 5): every
-// entry but .gitkeep a regular <ID>.yaml file; each parses, its id its
-// file's name, prompt_version manual, at fetched; and C6's content rules
-// pass on it as staged, against the committed L0 (check.Run, the goldens
-// overlaid on staging/). No golden is a refusal too: every call is given
-// them. corpus is the source table under a root (ecfr.Corpus).
+// records, or a stop (the corpus's state, exit 3) naming each one that
+// fails (design 5): every entry but .gitkeep a regular <ID>.yaml file;
+// each parses, its id its file's name, prompt_version manual, at fetched;
+// and C6's content rules pass on it as staged, against the committed L0
+// (check.Run, the goldens overlaid on staging/). No golden is a stop too:
+// every call is given them. corpus is the source table under a root
+// (ecfr.Corpus).
 func Goldens(corpus func(string) lookup.Corpus, root string) ([]Golden, error) {
 	ents, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(GoldenDir)))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -84,10 +85,10 @@ func Goldens(corpus func(string) lookup.Corpus, root string) ([]Golden, error) {
 		gs = append(gs, Golden{Name: name, Body: b, Record: r})
 	}
 	if len(gs) == 0 && len(bad) == 0 {
-		return nil, refused("no golden record in %s/; the person writes and commits them before extraction (stage 02)", GoldenDir)
+		return nil, stopped("no golden record in %s/; the person writes and commits them before extraction (stage 02)", GoldenDir)
 	}
 	if len(bad) > 0 {
-		return nil, &refusal{bad}
+		return nil, &stop{bad}
 	}
 	vs, err := check.Run(root, corpus, check.ModeStaging, o)
 	if err != nil {
@@ -100,7 +101,7 @@ func Goldens(corpus func(string) lookup.Corpus, root string) ([]Golden, error) {
 		}
 	}
 	if len(bad) > 0 {
-		return nil, &refusal{bad}
+		return nil, &stop{bad}
 	}
 	return gs, nil
 }

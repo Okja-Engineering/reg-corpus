@@ -297,6 +297,23 @@ func TestStageStops(t *testing.T) {
 	}
 }
 
+// TestStageStopsOnAChangeMidRun: a source that starts refusing after the
+// state was checked (here, while --stage reads the clock) suspends C6's
+// quote rule on the call's records, so nothing is written: --stage writes
+// only what C6 judged on every rule.
+func TestStageStopsOnAChangeMidRun(t *testing.T) {
+	root := fixture(t, nil)
+	extract.SetClock(t, func() time.Time {
+		write(t, root, map[string]string{"sources/ecfr/title-12/1024.31/text.md": "changed\n"})
+		return time.Now()
+	})
+	before := files(t, root)
+	if code, out, errOut := stage(t, root, "1024-41-d", output(`[]`, body)); code != 3 || out != "" || !strings.Contains(errOut, "C6 hashes: sources/ecfr/title-12/1024.31") {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 3, the source's refusal", code, out, errOut)
+	}
+	unchanged(t, root, before)
+}
+
 // TestStageRecordsTheCLI: the claude CLI's version is recorded on each
 // line and pinned to nothing (the CLI updates itself); the model and the
 // prompt stay pinned (TestStageStops).
@@ -315,7 +332,8 @@ func TestStageRecordsTheCLI(t *testing.T) {
 // name among staging/'s files and the manifest's IDs; a record a person
 // wrote, numbered from 51 (--template), moves no proposal's number.
 func TestStageNumbers(t *testing.T) {
-	hand := strings.Replace(goldens[goldenD+".yaml"], "id: "+goldenD, "id: RX-41-D-51", 1)
+	hand := strings.Replace(strings.Replace(goldens[goldenD+".yaml"], "id: "+goldenD, "id: RX-41-D-51", 1),
+		"a servicer shall state in the notice sent to the borrower", "for each such trial or permanent loan modification option", 1)
 	listed := "- unit: 1024-41-a\n  prompt: extract-v1\n  prompt_sha256: " + promptSHA() + "\n  inputs: [" + h1 + "]\n  model: " + model + "\n  cli: \"" + cli + "\"\n  on: \"2026-12-01\"\n  ids: [RX-41-D-02]\n  unplaced: []\n"
 	for _, tc := range []struct {
 		name  string
