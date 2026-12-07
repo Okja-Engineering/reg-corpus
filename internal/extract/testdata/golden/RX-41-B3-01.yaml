@@ -1,0 +1,16 @@
+# A test fixture, not a record of the regulation: a golden anchor rule for
+# internal/extract's tests only. Its quote is verbatim from 1024.41's
+# committed L0, and its labels name no duty.
+id: RX-41-B3-01
+rev: 1
+prompt_version: manual
+kind: anchor_rule
+status: active
+title: Fixture golden anchor rule
+effect:
+  summary: fixture effect
+  cite: 1024-41-b-3
+  text: "such determination shall be made as of the date a complete loss mitigation application is received"
+applies_to: [RX-41-D-01]
+verification:
+  level: fetched
