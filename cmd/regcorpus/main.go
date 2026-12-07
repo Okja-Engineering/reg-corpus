@@ -4,9 +4,10 @@
 // step 3 adds meta set (ADR 0010); plan step 5 adds parse (R1, R1a; ADR 0013);
 // plan step 6 adds fetch --verify and --latest (R1, R1b; ADR 0014); plan
 // step 7 adds text (R8; ADR 0015); plan step 14 adds inventory --init (R3;
-// ADR 0022). The rest of the plan's command list (upgrade, release, show,
-// topics, version) arrives in later plan steps. Every line it writes goes
-// through internal/sink.
+// ADR 0022); plan step 15 adds show, with --staging and --json (R8; ADR
+// 0022). The rest of the plan's command list (upgrade, release, topics,
+// version) arrives in later plan steps. Every line it writes goes through
+// internal/sink.
 package main
 
 import (
@@ -32,6 +33,7 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"inventory": ecfr.InventoryMain,
 	"meta":      ecfr.MetaMain,
 	"parse":     ecfr.ParseMain,
+	"show":      ecfr.ShowMain,
 	"text":      ecfr.TextMain,
 }
 
@@ -121,6 +123,12 @@ commands:
         sha256_text sets verified_on, if present, to null, as does a date
         not bound to it, and a verified_sha256_text beside a date set to
         null, or beside no date, is removed
+  show [--staging] [--json] <ID>[@rev]
+        print one record of registry/records/, the own text of every anchor
+        it cites and every active anchor rule that applies to it, offline,
+        from the corpus root (R8); --staging reads staging/'s proposal
+        instead, only once every blind-sample ID in registry/verify.log has
+        its blind_rederive line (stage 03)
   text [--json] <anchor>
         print one anchor's own text, verbatim, its sha256, its children's
         anchor IDs, a paragraph's comment IDs and its source's meta.yaml,
@@ -131,10 +139,12 @@ commands:
         not implemented yet (plan step 19)
 
 "regcorpus check -h", "regcorpus fetch -h", "regcorpus inventory -h",
-"regcorpus meta -h", "regcorpus parse -h" and "regcorpus text -h" show
-their flags and their exit codes, which are the authority. In short: 0
-ok, 1 violations, a command a stored file refuses (a conflict with it),
-an anchor text can't print (no such anchor), or a finding of fetch
+"regcorpus meta -h", "regcorpus parse -h", "regcorpus show -h" and
+"regcorpus text -h" show their flags and their exit codes, which are the
+authority. In short: 0 ok, 1 violations, a command a stored file refuses
+(a conflict with it), a record show can't print (no such record, or the
+blind-sample gate of --staging), an anchor text can't print (no such
+anchor), or a finding of fetch
 --verify or --latest, which writes nothing (the one exit 1 that writes
 is fetch --verify's govinfo mismatch, which writes verified_on: null and
 removes verified_sha256_text), 2 anything that stops the command (usage,

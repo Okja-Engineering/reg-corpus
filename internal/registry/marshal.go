@@ -42,6 +42,36 @@ func MarshalInventory(inv *Inventory) ([]byte, error) {
 	return encode(root)
 }
 
+// MarshalRecord returns r as canonical block YAML (plan step 15, `show`;
+// ADR 0022, F7): its JSON form (MarshalJSON, which validates first) read
+// as a node tree, JSON being YAML, every node's style cleared, then
+// encoded, so the keys are in the JSON form's order, the spec block's, and
+// no comment or layout of the file it was read from reaches the output.
+// The library quotes a string whose plain form would read as another type
+// (a title "true", a date-shaped summary). A record Validate refuses has
+// no bytes, and its error is Validate's. ParseRecord reads the output back
+// as r, but for an empty, non-nil list or map, which reads back nil, as
+// MarshalJSON's does.
+func MarshalRecord(r Record) ([]byte, error) {
+	j, err := r.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(j, &doc); err != nil {
+		return nil, err
+	}
+	clearStyle(&doc)
+	return encode(&doc)
+}
+
+func clearStyle(n *yaml.Node) {
+	n.Style = 0
+	for _, c := range n.Content {
+		clearStyle(c)
+	}
+}
+
 // str is a string scalar, quoted only as the library judges it needs.
 func str(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
 

@@ -116,14 +116,42 @@
 //     step adopts that loader's shape (loaded, load, bound over what a call
 //     loaded) so the two land on one.
 //
-// The source table is internal/ecfr's (sources.go), whose TextMain passes
-// it in as a Corpus (the chief of staff's F7). This package never imports
-// internal/ecfr, so nothing it imports is net/http: it reads the working
-// tree, offline, and writes nothing. It reads a source's meta.yaml, raw
-// XML, tree.json and text.md, and nothing under .cache/, registry/ or
-// staging/. It holds no rule content.
+// Built (plan step 15; ADR 0022): `regcorpus show [--staging] [--json]
+// <ID>[@rev]` (show.go).
+//   - ShowMain prints one record as registry.MarshalRecord renders it, then
+//     each anchor it cites (Record.Anchors) with its own text and sha256 as
+//     Index.Resolve resolves it (one Index per run, so each source is
+//     checked once), then every active anchor rule whose applies_to lists
+//     the record, in ID order, each alike; --json one line through
+//     sink.JSON, the record in its JSON form. @rev prints the record only
+//     when its file holds that revision; the message names the revision
+//     asked for, never the stored one.
+//   - It reads registry/records/ and, with --staging, registry/verify.log
+//     and staging/, each directory through l0.RealDirs and each file by
+//     exact name among its directory's entries, and writes nothing.
+//     Registry mode never reads staging/, so its "no record" says nothing of
+//     a staged file. --staging reads the record from staging/ and searches
+//     the staging view for anchor rules (every staged file, and every
+//     registry file whose ID has none); first the blind-sample gate: no
+//     staged file is read until verify.log holds the sample line and every
+//     ID it lists has its blind_rederive line (registry.ParseLog; the sample
+//     is the line's, never drawn again), and until then it names counts
+//     only. staging/'s entries pass registry.StagedIDs or it refuses.
+//   - Every record file of the store it searches is parsed, since a skipped
+//     one could hold a rule that applies; a message names a file, never a
+//     record's content. Exit codes as TextMain's: 1 a *l0.Conflict (no such
+//     record, another revision, a file that refuses, an anchor that doesn't
+//     resolve, the gate), 2 usage, not the corpus root, or a read error.
 //
-// Not built here: show and its --staging (plan step 15), topics, with
-// exact, case-insensitive term matching and no fuzzy search (plan step
-// 20), reading an embedded snapshot (plan step 25).
+// The source table is internal/ecfr's (sources.go), whose TextMain and
+// ShowMain pass it in as a Corpus (the chief of staff's F7). This package
+// never imports internal/ecfr, so nothing it imports is net/http: it reads
+// the working tree, offline, and writes nothing. It reads a source's
+// meta.yaml, raw XML, tree.json and text.md, and nothing under .cache/;
+// text reads nothing under registry/ or staging/, show reads records and,
+// for --staging, verify.log, never writing. It holds no rule content.
+//
+// Not built here: topics, with exact, case-insensitive term matching and
+// no fuzzy search (plan step 20), reading an embedded snapshot (plan step
+// 25).
 package lookup
