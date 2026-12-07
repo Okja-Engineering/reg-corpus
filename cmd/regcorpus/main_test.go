@@ -207,6 +207,9 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 		"which writes verified_on: null and removes verified_sha256_text), 2 anything that",
 		"2 anything that stops the command (usage, network, eCFR, govinfo,",
 		"an anchor text can't print (no such anchor), or a finding",
+		// PR #23's gate, item 7: inventory --init's exit 1 when another
+		// writer holds registry/'s lock.
+		"registry/ locked by another writer (inventory --init)",
 		"an argument that names no source, not the corpus root,",
 		// Round 2 of PR #11, §4: the stdout claims as they are.
 		"or a write to stdout that fails, whatever the command's own code)",

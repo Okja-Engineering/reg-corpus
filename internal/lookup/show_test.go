@@ -617,8 +617,13 @@ func moveAndLink(t *testing.T, root, p string) {
 // flag is a usage error, exit 2.
 func TestShowUsage(t *testing.T) {
 	c := withComments(showRoot(t, nil))
-	if code, stdout, stderr := show(c, "-h"); code != 0 || !strings.HasPrefix(stdout, "usage: regcorpus show [--staging] [--json] <ID>[@rev]\n") || stderr != "" {
+	code, stdout, stderr := show(c, "-h")
+	if code != 0 || !strings.HasPrefix(stdout, "usage: regcorpus show [--staging] [--json] <ID>[@rev]\n") || stderr != "" {
 		t.Errorf("-h: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	// Exit 1 lists every refusal of the gate's file (TestShowGateConditions).
+	if want := "a registry/verify.log that isn't a regular file or doesn't parse"; !strings.Contains(strings.Join(strings.Fields(stdout), " "), want) {
+		t.Errorf("-h lacks %q:\n%s", want, stdout)
 	}
 	for _, args := range [][]string{nil, {obl1, obl2}, {"--all", obl1}, {obl1, "--json"}} {
 		if code, stdout, stderr := show(c, args...); code != 2 || stdout != "" || !strings.HasPrefix(stderr, "regcorpus show: ") || !strings.Contains(stderr, "usage: regcorpus show") {
