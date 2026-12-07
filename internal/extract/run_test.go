@@ -39,6 +39,7 @@ pwd > "$d/pwd-$n"
 ls -A > "$d/ls-$n"
 env > "$d/env-$n"
 cat > "$d/stdin-$n"
+echo "a CLI warning naming NONCE7f3a9c" >&2
 cat "$d/reply-$n"
 `
 )
@@ -159,7 +160,7 @@ func TestRunClean(t *testing.T) {
 	if pwd := strings.TrimSpace(read(t, filepath.Join(fake, "pwd-1"))); strings.HasPrefix(pwd, root) {
 		t.Errorf("the CLI ran in %s, under the root", pwd)
 	}
-	if ls := read(t, filepath.Join(fake, "ls-1")); ls != "input-1.txt\nout-1.json\n" {
+	if ls := read(t, filepath.Join(fake, "ls-1")); ls != "err-1.txt\ninput-1.txt\nout-1.json\n" {
 		t.Errorf("the CLI's directory held %q", ls)
 	}
 	_, msg, _ := run(t, root, "--input", "1024-41-d")
