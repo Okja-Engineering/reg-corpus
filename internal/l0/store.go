@@ -101,6 +101,14 @@ func replace(root, p string, body []byte) error {
 	return nil
 }
 
+// ErrLocked is not built yet (plan step 14).
+var ErrLocked = errors.New("l0: locked")
+
+var errNotBuilt = errors.New("l0: not built yet (plan step 14)")
+
+// Replace is not built yet (plan step 14).
+func Replace(root, p string, body []byte) error { return errNotBuilt }
+
 // replaceAt is replace, its errors as they come.
 func replaceAt(root, p string, body []byte) error {
 	if err := RealDirs(root, path.Dir(p)); err != nil {

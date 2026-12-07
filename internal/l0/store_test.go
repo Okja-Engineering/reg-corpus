@@ -230,14 +230,14 @@ func TestStoredRefusesAMetaYAMLNamingAnotherSource(t *testing.T) {
 }
 
 // TestAFailedReplaceLeavesNoTemporary: when the rename over the target fails
-// (here the target is a directory), replace returns the error and leaves no
+// (here the target is a directory), Replace returns the error and leaves no
 // temporary file beside it.
 func TestAFailedReplaceLeavesNoTemporary(t *testing.T) {
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "src", "meta.yaml", "x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := replace(root, "src/meta.yaml", []byte("cfr: \"x\"\n")); err == nil {
+	if err := Replace(root, "src/meta.yaml", []byte("cfr: \"x\"\n")); err == nil {
 		t.Fatal("replace over a directory succeeded; want an error")
 	}
 	ents, err := os.ReadDir(filepath.Join(root, "src"))
@@ -250,5 +250,70 @@ func TestAFailedReplaceLeavesNoTemporary(t *testing.T) {
 			names = append(names, e.Name())
 		}
 		t.Errorf("src/ holds %q, want meta.yaml only", names)
+	}
+}
+
+// TestStoreOnceConflictsNameNoCommand: StoreOnce is the corpus's one
+// create-once writer, inventory --init's as well as fetch's (plan step 14;
+// ADR 0022, decision 2), so a conflict it reports on a path under
+// registry/ names neither fetch nor L0, nor R1: a file there with other
+// bytes, a symlink where the file goes, a symlink where a directory on the
+// way should be, and a name in another case. Each leaves what is there as it
+// was.
+func TestStoreOnceConflictsNameNoCommand(t *testing.T) {
+	const p = "registry/inventory/1024.41.yaml"
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, root string)
+	}{
+		{"other bytes", func(t *testing.T, root string) {
+			mkfile(t, filepath.Join(root, "registry", "inventory", "1024.41.yaml"), "theirs")
+		}},
+		{"a symlink where the file goes", func(t *testing.T, root string) {
+			mkfile(t, filepath.Join(root, "other"), "ours")
+			mkdir(t, filepath.Join(root, "registry", "inventory"))
+			if err := os.Symlink(filepath.Join(root, "other"), filepath.Join(root, "registry", "inventory", "1024.41.yaml")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"a symlinked directory", func(t *testing.T, root string) {
+			mkdir(t, filepath.Join(root, "elsewhere"))
+			if err := os.Symlink("elsewhere", filepath.Join(root, "registry")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"a name in another case", func(t *testing.T, root string) {
+			mkfile(t, filepath.Join(root, "registry", "inventory", "1024.41.YAML"), "ours")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			tc.setup(t, root)
+			stored, err := StoreOnce(root, p, []byte("ours"))
+			var conflict *Conflict
+			if stored || !errors.As(err, &conflict) {
+				t.Fatalf("stored %v, %v; want a conflict", stored, err)
+			}
+			for _, word := range []string{"fetch", "L0", "R1"} {
+				if strings.Contains(err.Error(), word) {
+					t.Errorf("%q names %s", err, word)
+				}
+			}
+		})
+	}
+}
+
+func mkdir(t *testing.T, p string) {
+	t.Helper()
+	if err := os.MkdirAll(p, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mkfile(t *testing.T, p, body string) {
+	t.Helper()
+	mkdir(t, filepath.Dir(p))
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

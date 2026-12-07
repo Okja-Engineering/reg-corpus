@@ -82,20 +82,24 @@ func corpus(t *testing.T, unlogged bool) string {
 }
 
 // TestUsageGivesEveryCommandsExitCodes: AGENTS.md says `regcorpus help` and
-// each command's -h give the exit codes, so help names where check's,
-// fetch's, meta's, parse's and text's are and states verify's, which has no
-// -h of its own (R10).
+// each command's -h give the exit codes, so help names where every
+// command's are, "regcorpus <command> -h" for each command run dispatches
+// with the sinks, and states verify's, which has no -h of its own (R10).
 func TestUsageGivesEveryCommandsExitCodes(t *testing.T) {
 	in, out, errf := files(t)
 	run([]string{"help"}, in, out, errf)
 	u := read(t, out)
-	for _, want := range []string{
-		`"regcorpus check -h", "regcorpus fetch -h", "regcorpus meta -h",`,
-		`"regcorpus parse -h" and "regcorpus text -h" show their flags and their`,
+	flat := strings.Join(strings.Fields(u), " ")
+	wants := []string{
+		"show their flags and their exit codes, which are the authority.",
 		"verify exits 2 without an interactive terminal and 1 until it is built",
 		"A missing or unknown command exits 2.",
-	} {
-		if !strings.Contains(u, want) {
+	}
+	for cmd := range commands {
+		wants = append(wants, `"regcorpus `+cmd+` -h"`)
+	}
+	for _, want := range wants {
+		if !strings.Contains(flat, want) {
 			t.Errorf("usage %q lacks %q", u, want)
 		}
 	}
@@ -165,6 +169,7 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 		"meta set <section> version_effective_date YYYY-MM-DD",
 		`meta set <section> version_fr_citations "<vol> FR <page>" ...`,
 		"parse <section> ...",
+		"inventory --init",
 		"text [--json] <anchor>",
 		"verify <ID>",
 		"not implemented yet (plan step 19)",
@@ -231,6 +236,9 @@ func TestDispatch(t *testing.T) {
 			`regcorpus meta: unknown section "1024.99"`},
 		{"parse help", []string{"parse", "-h"}, 0, "usage: regcorpus parse", ""},
 		{"parse unknown section", []string{"parse", "1024.99"}, 2, "", `regcorpus parse: unknown section "1024.99"`},
+		{"inventory help", []string{"inventory", "-h"}, 0, "usage: regcorpus inventory --init\n", ""},
+		{"inventory no --init", []string{"inventory"}, 2, "", "regcorpus inventory: no --init"},
+		{"inventory not a corpus", []string{"inventory", "--init"}, 2, "", "regcorpus inventory: . is not a corpus root"},
 		{"text help", []string{"text", "-h"}, 0, "usage: regcorpus text [--json] <anchor>\n", ""},
 		{"text no anchor", []string{"text"}, 2, "", "regcorpus text: no anchor"},
 		{"text not a corpus", []string{"text", "1024-41-b-2-i-B"}, 2, "", "regcorpus text: . is not a corpus root"},
@@ -451,11 +459,12 @@ func TestEveryCommandWritesThroughTheSink(t *testing.T) {
 	// direct is the function each command name runs, as this test reads
 	// the dispatch.
 	direct := map[string]func(args []string, stdout, stderr io.Writer) int{
-		"check": ecfr.CheckMain,
-		"fetch": ecfr.Main,
-		"meta":  ecfr.MetaMain,
-		"parse": ecfr.ParseMain,
-		"text":  ecfr.TextMain,
+		"check":     ecfr.CheckMain,
+		"fetch":     ecfr.Main,
+		"inventory": ecfr.InventoryMain,
+		"meta":      ecfr.MetaMain,
+		"parse":     ecfr.ParseMain,
+		"text":      ecfr.TextMain,
 	}
 	fake := func(_ []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, argPayload.raw)
@@ -508,7 +517,7 @@ func TestEveryCommandWritesThroughTheSink(t *testing.T) {
 		{name: "--help", args: []string{"--help"}, own: help},
 		{name: "no command", own: func(_, stderr io.Writer) int { io.WriteString(stderr, usage); return 2 }},
 		{name: "an unknown command", args: []string{"bogus"}, own: unknown("bogus")},
-		{name: "a command not built yet", args: []string{"inventory"}, own: unknown("inventory")},
+		{name: "a command not built yet", args: []string{"topics"}, own: unknown("topics")},
 		{name: "an unknown command, quoted", args: []string{argPayload.raw}, own: unknown(argPayload.raw), stderr: quotedPayload},
 		{name: "verify without a terminal", args: []string{"verify", "RX-41-TEST-01"},
 			own: func(_, stderr io.Writer) int { fmt.Fprintln(stderr, verify.ErrNoTerminal); return 2 }},
@@ -531,6 +540,14 @@ func TestEveryCommandWritesThroughTheSink(t *testing.T) {
 		{name: "fetch: a payload flag", args: []string{"fetch", "-" + argPayload.raw}, stderr: argPayload},
 		{name: "fetch: a payload date", args: []string{"fetch", "--date", argPayload.raw}, stderr: quotedPayload},
 		{name: "fetch: the sinks", args: []string{"fetch"}, fake: true, stdout: argPayload, stderr: argPayload},
+
+		{name: "inventory -h", args: []string{"inventory", "-h"}, lines: true},
+		{name: "inventory: no --init", args: []string{"inventory"}},
+		{name: "inventory: an argument", args: []string{"inventory", "--init", "1024.41"}},
+		{name: "inventory: a payload flag", args: []string{"inventory", "-" + argPayload.raw}, stderr: argPayload},
+		{name: "inventory: not the corpus root", args: []string{"inventory", "--init"}},
+		{name: "inventory: --init in a corpus root", args: []string{"inventory", "--init"}, root: tree, lines: true},
+		{name: "inventory: the sinks", args: []string{"inventory"}, fake: true, stdout: argPayload, stderr: argPayload},
 
 		{name: "meta -h", args: []string{"meta", "-h"}, lines: true},
 		{name: "meta set -h", args: []string{"meta", "set", "-h"}, lines: true},
@@ -655,6 +672,8 @@ func TestAStdoutThatCantBeWrittenExits2(t *testing.T) {
 		code int // with a stdout that can be written
 	}{
 		{"help", []string{"help"}, nil, 0},
+		{"inventory -h", []string{"inventory", "-h"}, nil, 0},
+		{"inventory --init", []string{"inventory", "--init"}, tree, 0},
 		{"text -h", []string{"text", "-h"}, nil, 0},
 		{"text", []string{"text", "1024-41-b-2-i-B"}, tree, 0},
 		{"text --json", []string{"text", "--json", "1024-41-b-2"}, tree, 0},
@@ -721,6 +740,7 @@ func TestBuiltBinaryExitCodes(t *testing.T) {
 			`regcorpus meta: unknown section "1024.99"`},
 		{"parse unknown section", []string{"parse", "1024.99"}, 2, "", `regcorpus parse: unknown section "1024.99"`},
 		{"text no anchor", []string{"text"}, 2, "", "regcorpus text: no anchor"},
+		{"inventory no --init", []string{"inventory"}, 2, "", "regcorpus inventory: no --init"},
 		{"verify < /dev/null", []string{"verify", "RX-41-TEST-01"}, 2, "", "regcorpus verify requires an interactive terminal"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -31,3 +31,9 @@ func lock(dir string) (unlock func(), err error) {
 	}
 	return func() { f.Close() }, nil
 }
+
+// Lock is not built yet (plan step 14).
+func Lock(dir string) (unlock func(), err error) { return nil, errNotBuilt }
+
+// TryLock is not built yet (plan step 14).
+func TryLock(dir string) (unlock func(), err error) { return nil, errNotBuilt }
