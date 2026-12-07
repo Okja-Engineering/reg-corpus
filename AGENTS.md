@@ -93,7 +93,7 @@ else: the table above), read its Inputs and Check, and act within "Who may run i
   make exits 2 on failure; `./regcorpus help` and each command's `-h` give the CLI's exit codes.
 
 ## Reporting at the end of a stage
-1. Run the contract's "Check that ends it"; report the stage, exact command, full output, exit code.
+1. Run the contract's "Check that ends it"; report the stage, exact command, full output, exit code; in the blind phase (spec decision 22), `check`'s output by rule, code and count only.
 2. If the check is not built yet, say so, name the plan step, and report what you did
    instead. Do not claim the stage is done.
 3. List any file you changed. Never report a `registry/` change as yours.

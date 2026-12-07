@@ -96,14 +96,14 @@ for a record into `registry/`. A person also signs off the inventory, by hand (R
 - An agent must not run, wrap or emulate `regcorpus verify`, and must not write
   anything under `registry/` (R11). An agent asked to verify a record names the
   next record (above) and this contract, and hands the terminal step to a person.
-- No staged proposal's fields, staged IDs or per-unit counts are printed,
-  opened or summarized to the person until `verify.log` holds a
-  `blind_rederive` line for every blind-sample ID, but for the blind-sample
-  record on `verify`'s own screen: the re-derivation must not see the
-  proposal, nor another proposal on the same paragraph (ADR 0022).
+- Until `verify.log` holds a `blind_rederive` line for every blind-sample ID,
+  the person is shown only what the spec's decision 22 allows: the
+  re-derivation must not see the proposal, nor another proposal on the same
+  paragraph (ADR 0022).
 - Otherwise an agent may run `regcorpus check --staging` (plan step 13),
-  `regcorpus show --staging <ID>` (plan step 15), which enforces that, and `regcorpus check --corpus`
-  to prepare and to report.
+  `regcorpus show --staging <ID>` (plan step 15), which enforces that rule,
+  and `regcorpus check --corpus` to prepare and to report, reporting `check`
+  as decision 22 says until then.
 
 ## Requirements
 - R2: `registry/` holds only records at `text-verified` or above.

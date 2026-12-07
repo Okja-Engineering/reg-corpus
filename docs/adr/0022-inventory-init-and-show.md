@@ -16,7 +16,13 @@
     nothing from a staged file reaches the person before the blind phase ends).
   - The architect made the design's choices under those rulings, and the implementer the
     build's (marked below).
-  - The rulings are recorded on this ADR's PR (Links). No call here is the owner's own.
+  - The chief of staff's rulings on the PR's gate round 1, 2026-12-06 20:17 CST, under the
+    same deferral: the blind-phase rule stated once, in the spec's decision 22, with `check`
+    reported by rule, code and count until the blind phase ends; `l0.Replace` refusing what
+    `StoreOnce` refuses at the file; a directory sync that fails after a file has landed
+    reported as written; the K04 amendment of ADR 0021 kept (Spec changes).
+  - The gate rulings are posted on this ADR's PR (Links); the design rulings are given above by
+    date and substance. No call here is the owner's own.
 
 ## Context
 Plan step 14 builds `regcorpus inventory --init` ("list every operative anchor with an empty
@@ -110,12 +116,12 @@ The architect's forks, recommended (and ruled) option first:
    by it) and appends it to `registry/verify.log` as its one sample line (ADR 0021). `show`, C6
    and every later `verify` run read the sample from that line and never recompute it; a record
    proposed later is never in it.
-7. **(F8; M4)** Until every blind-sample ID has a `blind_rederive` line in `verify.log`,
-   whatever its verdict (the blind phase), no staged proposal's fields, staged IDs, per-unit
-   counts or other content of a staged file are printed, opened or summarized to the person,
-   but for the blind-sample record on `verify`'s own screen. `show --staging` enforces it: it
-   prints no staged record until the sample line exists and every ID in it has its line, and
-   until then exits 1 naming only the sample's counts, having read no staged file.
+7. **(F8; M4)** The blind phase lasts until every blind-sample ID has a `blind_rederive` line
+   in `verify.log`, whatever its verdict. What may reach the person during it is stated once,
+   in the spec's decision 22 (`docs/03-spec.md`, row 22), and the stage 02 and 03 contracts
+   and AGENTS.md point there; this decision doesn't restate it. `show --staging` enforces it:
+   it prints no staged record until the sample line exists and every ID in it has its line,
+   and until then exits 1 naming only the sample's counts, having read no staged file.
 8. **(F14; M2)** `registry.StagedIDs` (ADR 0021) is the one definition of a staged proposal file
    for C6, `show --staging` and `verify`; `show --staging` refuses a `staging/` it refuses.
 9. **Exit codes.** `inventory --init`: 0 written or unchanged; 1 a file with other bytes, a
@@ -141,10 +147,20 @@ test plan. The implementer's, against main as it stands after ADRs 0020 and 0021
 - `l0` exports `Lock`, a non-blocking `TryLock` (`ErrLocked`) and `Replace`, and `StoreOnce`
   and `Replace` sync the directory after the link or rename (the cross-ruling; plan step 19
   rebases onto them).
+- From the gate's fix pass (the fixer's calls): `Replace` makes `StoreOnce`'s check of the file
+  itself (`regularAt`): a name in another case, a directory or a special file there is refused,
+  and so is a symlink, refused rather than replaced, since a corpus file is read and written
+  only as a regular file (as `StoreOnce`, `Update` and `show`'s gate hold). A directory sync
+  that fails once the file has landed is reported as such: `StoreOnce` returns stored true and
+  `Replace` written true, with an error saying the file is written; `Update`'s `Wrote`,
+  `inventory --init` and `fetch` report the file. `show` keeps its record IDs in the order its
+  directories list them, so nothing it prints rests on a map's order.
 
 ## Spec changes
 - `docs/03-spec.md`, decisions table, a new row 22: decision items 1 to 9 above in one
-  paragraph, with their credits, then the link.
+  paragraph, with their credits, then the link; the row is the one statement of the
+  blind-phase rule (decision 7), which names what may reach the person and how an agent reports
+  `check` until the blind phase ends.
 - `docs/03-spec.md` header, "Amended": "2026-12-06 by ADR 0021" → "2026-12-06 by ADRs 0021 and
   0022".
 - `docs/03-spec.md` "Granularity": "one inventory file per section" → "one inventory file per
@@ -174,23 +190,31 @@ test plan. The implementer's, against main as it stands after ADRs 0020 and 0021
   `sha256(id)`, and writes it to `verify.log` as one line; nothing draws it again (ADR 0022)."
 - `stages/02-extract/CONTRACT.md` "Who may run it", the blind-sample bullet: drawn "by the
   first `regcorpus verify` run and written to `verify.log`", hand-written records left out, and
-  "until stage 03 allows it" → "until every blind-sample ID has its `blind_rederive` line in
-  `verify.log`: no fields, staged IDs or per-unit counts (ADR 0022)".
+  "report extraction by IDs and counts only; never print, show or summarize a proposal's fields
+  to the person until stage 03 allows it" → "report extraction to the person by totals only,
+  and until every blind-sample ID has its `blind_rederive` line in `verify.log` show the person
+  only what the spec's decision 22 allows (ADR 0022)".
 - `stages/03-verify/CONTRACT.md` "Which record is next", the blind-sample bullet: drawn once,
   by the first `regcorpus verify` run, which writes it to `verify.log` as one line; every later
   reader takes it from that line, and a record proposed later, or written by hand, is never in
   it (ADR 0022). "Who may run it": "An agent must not print, open or summarize a blind-sample
-  proposal until `verify.log` holds that ID's `blind_rederive` line" → "No staged proposal's
-  fields, staged IDs or per-unit counts are printed, opened or summarized to the person until
-  `verify.log` holds a `blind_rederive` line for every blind-sample ID, but for the
-  blind-sample record on `verify`'s own screen (ADR 0022)"; and "`regcorpus show --staging
-  <ID>` (plan step 15)" → "… (plan step 15), which enforces that".
+  proposal until `verify.log` holds that ID's `blind_rederive` line" → "Until `verify.log`
+  holds a `blind_rederive` line for every blind-sample ID, the person is shown only what the
+  spec's decision 22 allows" (ADR 0022); and "`regcorpus show --staging <ID>` (plan step
+  15)" → "… (plan step 15), which enforces that rule", the bullet ending "reporting `check` as
+  decision 22 says until then".
+- `AGENTS.md` "Reporting at the end of a stage", item 1, which asks for a check's full output,
+  appends "; in the blind phase (spec decision 22), `check`'s output by rule, code and count
+  only": a `check` line about a staged file names its ID and field path. It narrows the full
+  output for that window and keeps AGENTS.md under 100 lines (R10).
 - `docs/adr/README.md`: the index row.
 - `docs/adr/0021-c6-runs-one-rule-table.md`: the problem table's K04 text drops "which plan
   step 14 builds", now built, and an "Amended" header line says so; C6's message follows.
+  This departs from `docs/adr/README.md`, which leaves an amended sentence as written: ADR
+  0021's table is the message source C6's sync test (`internal/check/codes_test.go`) holds the
+  code to, so it is amended in place, and its Amended line quotes the sentence as it was.
 - No other lines. ADR 0020's item 11 already says `MarshalRecord` arrives with step 15's `show`;
-  ADR 0021 already gives the sample line's grammar and the strict `staging/` rule. AGENTS.md
-  already says a person runs `inventory --init`.
+  ADR 0021 already gives the sample line's grammar and the strict `staging/` rule.
 
 ## Consequences
 - A person runs `regcorpus inventory --init` once, before stage 03's sign-off, and commits
@@ -203,7 +227,9 @@ test plan. The implementer's, against main as it stands after ADRs 0020 and 0021
   `proposal_review`.
 - `show --staging` is unusable until the blind sample is re-derived; stage 03 verifies those
   first. The rule binds every other way a person could see a proposal through the contracts
-  only.
+  and AGENTS.md only. A known limit: the pre-commit hook and CI print a staged file's
+  structural problem in `check`'s line form, its ID and field path, to whoever commits or reads
+  the run.
 - Fallback 1's rendering of unverified records from `staging/` is `eval/render`'s, an agent step
   whose output goes to eval run directories, not to the person; this decision doesn't block it.
 - A temporary file a crash leaves under `registry/inventory/` is not git-ignored: C6's layout
@@ -215,6 +241,14 @@ R2a (verify.log, the blind sample), R3, R8 (`show`, `--json`, "never more than a
 the R8 acceptance item; decisions 2, 4, 16, 20 and 21.
 
 ## Links
-- This ADR's PR, with the comment recording the chief of staff's rulings and the options each
-  chose.
-- The commits: the record, red (step 14), green (step 14), red (step 15), green (step 15).
+- This ADR's PR, #23, and on it the chief of staff's rulings on gate round 1:
+  https://github.com/Okja-Engineering/reg-corpus/pull/23#issuecomment-7469674280.
+- The PR's commits, in order:
+  - the build: `f981dc0` the record; `1abed50` red and `01c04e8` green (step 14); `104dc14`
+    red and `6cf6097` green (step 15); `b055450` red and `30e74d5` green (K04's text);
+    `e9191c4` step 14's acceptance test;
+  - the gate's fix pass: `4332804` (item 2), `fd64677` (item 3) and `4196729` (item 4), tests;
+    `ed684e2` red and `dfe833f` green (item 5); `179f3bb` red and `9cd9e5f` green (item 6);
+    `0cce38c` and `6f34730` (item 7), tests; `f12cafd` red and `013e1bc` green (item 7, help
+    text); `94828ba` (item 4's wording); and the commit that adds this list, the blind-phase
+    rule stated once (item 1) and this record (item 8).
