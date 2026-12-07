@@ -138,15 +138,15 @@ func TestInputRefuses(t *testing.T) {
 		code  int
 		say   string
 	}{
-		{name: "a unit not listed", unit: "1024-41-b-1", code: 1, say: "not a unit of"},
-		{name: "units.yaml failing its invariants", files: map[string]string{units.UnitsPath: unitsBroken}, unit: "1024-41-a", code: 1, say: "U02"},
-		{name: "units.yaml not in its schema", files: map[string]string{units.UnitsPath: "unit: x\n"}, unit: "1024-41-a", code: 1, say: "U05"},
-		{name: "a golden with a bad quote", files: map[string]string{"stages/02-extract/golden/" + goldenD + ".yaml": badQuote}, unit: "1024-41-a", code: 1, say: "Q06"},
-		{name: "a golden not manual", files: map[string]string{"stages/02-extract/golden/" + goldenD + ".yaml": strings.Replace(goldens[goldenD+".yaml"], "prompt_version: manual", "prompt_version: extract-v1", 1)}, unit: "1024-41-a", code: 1, say: "not manual"},
-		{name: "a golden not at fetched", files: map[string]string{"stages/02-extract/golden/" + goldenD + ".yaml": strings.Replace(goldens[goldenD+".yaml"], "level: fetched", "level: text-verified", 1)}, unit: "1024-41-a", code: 1, say: "not at fetched"},
-		{name: "a golden named for another ID", files: map[string]string{"stages/02-extract/golden/RX-41-D-02.yaml": goldens[goldenD+".yaml"]}, unit: "1024-41-a", code: 1, say: "not its file's name"},
-		{name: "no golden", rm: []string{"stages/02-extract/golden/" + goldenD + ".yaml", "stages/02-extract/golden/" + goldenB3 + ".yaml"}, unit: "1024-41-a", code: 1, say: "no golden record"},
-		{name: "a source that refuses", files: map[string]string{"sources/ecfr/title-12/1024.41/text.md": "changed\n"}, unit: "1024-41-a", code: 1, say: "1024.41"},
+		{name: "a unit not listed", unit: "1024-41-b-1", code: 3, say: "not a unit of"},
+		{name: "units.yaml failing its invariants", files: map[string]string{units.UnitsPath: unitsBroken}, unit: "1024-41-a", code: 3, say: "U02"},
+		{name: "units.yaml not in its schema", files: map[string]string{units.UnitsPath: "unit: x\n"}, unit: "1024-41-a", code: 3, say: "U05"},
+		{name: "a golden with a bad quote", files: map[string]string{"stages/02-extract/golden/" + goldenD + ".yaml": badQuote}, unit: "1024-41-a", code: 3, say: "Q06"},
+		{name: "a golden not manual", files: map[string]string{"stages/02-extract/golden/" + goldenD + ".yaml": strings.Replace(goldens[goldenD+".yaml"], "prompt_version: manual", "prompt_version: extract-v1", 1)}, unit: "1024-41-a", code: 3, say: "not manual"},
+		{name: "a golden not at fetched", files: map[string]string{"stages/02-extract/golden/" + goldenD + ".yaml": strings.Replace(goldens[goldenD+".yaml"], "level: fetched", "level: text-verified", 1)}, unit: "1024-41-a", code: 3, say: "not at fetched"},
+		{name: "a golden named for another ID", files: map[string]string{"stages/02-extract/golden/RX-41-D-02.yaml": goldens[goldenD+".yaml"]}, unit: "1024-41-a", code: 3, say: "not its file's name"},
+		{name: "no golden", rm: []string{"stages/02-extract/golden/" + goldenD + ".yaml", "stages/02-extract/golden/" + goldenB3 + ".yaml"}, unit: "1024-41-a", code: 3, say: "no golden record"},
+		{name: "a source that refuses", files: map[string]string{"sources/ecfr/title-12/1024.41/text.md": "changed\n"}, unit: "1024-41-a", code: 3, say: "1024.41"},
 		{name: "not the corpus root", rm: []string{"sources"}, unit: "1024-41-a", code: 2, say: "not a corpus root"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
