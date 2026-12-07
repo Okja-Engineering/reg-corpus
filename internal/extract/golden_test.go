@@ -65,9 +65,10 @@ func shapes(rs []*registry.Record) []string {
 	return out
 }
 
-// noGolden reports whether ents, golden/'s entries, hold no golden yet.
+// noGolden reports whether ents, golden/'s entries, hold no golden yet:
+// none but .gitkeep. Any other entry, however named, is Goldens' to judge.
 func noGolden(ents []os.DirEntry) bool {
-	return !slices.ContainsFunc(ents, func(e os.DirEntry) bool { return strings.HasSuffix(e.Name(), ".yaml") })
+	return !slices.ContainsFunc(ents, func(e os.DirEntry) bool { return e.Name() != ".gitkeep" })
 }
 
 func TestGoldens(t *testing.T) {
