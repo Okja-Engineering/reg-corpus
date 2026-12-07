@@ -502,7 +502,7 @@ func TestWriteErrorsNameTheTarget(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "src", "meta.yaml", "x"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := replace(root, "src/meta.yaml", []byte("x\n")); err == nil || !strings.Contains(err.Error(), "src/meta.yaml") {
+	if _, err := Replace(root, "src/meta.yaml", []byte("x\n")); err == nil || !strings.Contains(err.Error(), "src/meta.yaml") {
 		t.Errorf("replace over a directory: %v; want an error naming src/meta.yaml", err)
 	}
 	ro := filepath.Join(root, "ro")
@@ -514,7 +514,7 @@ func TestWriteErrorsNameTheTarget(t *testing.T) {
 		f.Close()
 		t.Skip("a mode 0555 directory is writable (running as root?)")
 	}
-	if err := replace(root, "ro/tree.json", []byte("T")); err == nil || !strings.Contains(err.Error(), "ro/tree.json") {
+	if _, err := Replace(root, "ro/tree.json", []byte("T")); err == nil || !strings.Contains(err.Error(), "ro/tree.json") {
 		t.Errorf("replace in a read-only directory: %v; want an error naming ro/tree.json", err)
 	}
 	if _, err := StoreOnce(root, "ro/raw.xml", []byte("R")); err == nil || !strings.Contains(err.Error(), "ro/raw.xml") {
@@ -522,7 +522,7 @@ func TestWriteErrorsNameTheTarget(t *testing.T) {
 	}
 }
 
-// TestReplaceIsNeverAConflict: replace is called only once Update has
+// TestReplaceIsNeverAConflict: Replace is called only once Update has
 // checked everything, so when the way to a file is no longer a real
 // directory its error is not a *Conflict, which would say nothing was
 // written.
@@ -534,7 +534,7 @@ func TestReplaceIsNeverAConflict(t *testing.T) {
 	if err := os.Symlink("real", filepath.Join(root, "s")); err != nil {
 		t.Fatal(err)
 	}
-	err := replace(root, "s/tree.json", []byte("T"))
+	_, err := Replace(root, "s/tree.json", []byte("T"))
 	var c *Conflict
 	if err == nil || errors.As(err, &c) {
 		t.Errorf("replace through a symlinked directory: %v; want an error that is not a conflict", err)

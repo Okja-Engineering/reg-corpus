@@ -18,7 +18,7 @@ import (
 const (
 	invPath   = "registry/inventory/1024.41.yaml"
 	topicsT01 = "C6 topics: registry/topics.yaml: not checked: topics.yaml's schema and the topic rules arrive in plan step 20"
-	k04       = "C6 reviewed: " + invPath + ": inventory file missing; a person runs regcorpus inventory --init, which plan step 14 builds"
+	k04       = "C6 reviewed: " + invPath + ": inventory file missing; a person runs regcorpus inventory --init"
 	k05       = "not judged while L0 or this inventory file refuses (another line says why)"
 )
 

@@ -10,6 +10,19 @@
 // then keeps the govinfo granule it compared under .cache/govinfo/
 // (StoreOnce), a git-ignored cache. It imports only internal/meta.
 //
+// Since plan step 14 (ADR 0022) its writers serve the rest of the corpus
+// too: StoreOnce is the corpus's one create-once writer, which inventory
+// --init stores registry/inventory/<section>.yaml through, and Lock,
+// TryLock (ErrLocked) and Replace are exported for the writers under
+// registry/: inventory --init takes TryLock on registry/, as plan step 19's
+// verify will, which writes verify.log through Replace. StoreOnce and
+// Replace sync the directory after the link or rename; when only that sync
+// fails, the file is written, StoreOnce's stored and Replace's written say
+// so, and so does the error; Said is the one rule every caller prints a
+// file's line by, so it says "wrote" or "stored" whenever the file landed,
+// then the error (ADR 0022). Their messages name
+// a corpus file, not fetch or L0.
+//
 //   - Every directory on the way must be a real one below the root, not a
 //     symlink or a file, reached with no "." or ".." and found by its exact
 //     name among its parent's entries; one that differs from its name only
@@ -65,11 +78,16 @@
 //     over it), so no update is lost and no reader sees half a file,
 //     returning, once meta.yaml is written, what that rule changed: a date
 //     it set to null and the rule that did (Wrote.Nulled), or a stray hash
-//     it removed (Wrote.Removed), not a hash it removed with its date. No
-//     exported function replaces a file at a path its caller names:
+//     it removed (Wrote.Removed), not a hash it removed with its date.
 //     StoreOnce, given a path, stores a file that is not there and never
-//     replaces one, so raw XML is never overwritten, meta.yaml is only what
-//     internal/meta renders, and a derived file is only the source's own. A
+//     replaces one; Replace, which does replace the file at a path its
+//     caller names (only a regular file by that exact name, never a name
+//     in another case, a symlink or a directory, as StoreOnce checks it:
+//     regularAt), is called on sources/ only by Update (since plan step
+//     14 it is exported for plan step 19's verify.log, under registry/, a
+//     convention its callers keep, not a check), so raw XML is never
+//     overwritten, meta.yaml is only what internal/meta renders, and a
+//     derived file is only the source's own. A
 //     refusal (*Conflict) is found before the first write; an error while
 //     writing is not one, names the file it was writing, and Update reports
 //     the files it replaced before it.

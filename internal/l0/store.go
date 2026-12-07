@@ -26,42 +26,39 @@ func Conflictf(format string, a ...any) error {
 	return &Conflict{fmt.Sprintf(format, a...)}
 }
 
-// TempPattern names the temporary file StoreOnce and replace write beside
-// their target.
-// .gitignore ignores it under sources/, so an interrupted run leaves nothing
-// that can be committed.
+// TempPattern names the temporary file StoreOnce and Replace write beside
+// their target. .gitignore ignores it under sources/, so an interrupted
+// fetch, meta set or parse leaves nothing there that can be committed; one
+// left under registry/ (inventory --init, plan step 14; verify, plan step
+// 19) is not ignored, and C6's layout rule reports it.
 const TempPattern = ".fetch-*"
 
 // StoreOnce writes body to the file at slash path p under root unless a file
-// is already there. Identical bytes are a no-op (stored false); different
-// bytes are a *Conflict and the file is left as it was. The body is
-// written to a temporary file, synced, and hard-linked into place, which
-// fails if anything is at p, so a file is never overwritten, never seen
-// half-written, and never left short by a crash. So the corpus needs a
-// filesystem with hard links (not FAT or exFAT); there is no fallback. Every
-// directory on the way to p must be a real one (RealDirs), and the file is
-// found by exact name among its directory's entries (exactly): an entry
-// whose name differs from p's only in case ("2025-07-15.XML"), whatever it
-// is, is a *Conflict and nothing is stored, so what StoreOnce reports
-// storing, or finding with the same bytes, is the name git records. What
-// is at p is compared only as a regular file: a symlink there, even to the
-// same bytes, or a directory, is a *Conflict, so nothing is read, or found
-// unchanged, through a link.
+// is already there: the corpus's one create-once writer, for fetch's raw XML
+// and first meta.yaml and inventory --init's inventory files (ADR 0022).
+// Identical bytes are a no-op (stored false); different bytes are a
+// *Conflict and the file is left as it was. The body is written to a
+// temporary file, synced, and hard-linked into place, which fails if
+// anything is at p, then the directory is synced, so a file is never
+// overwritten, never seen half-written, and never left short by a crash. So
+// the corpus needs a filesystem with hard links (not FAT or exFAT); there is
+// no fallback. Every directory on the way to p must be a real one
+// (RealDirs), and the file is found by exact name among its directory's
+// entries (exactly): an entry whose name differs from p's only in case
+// ("2025-07-15.XML"), whatever it is, is a *Conflict and nothing is stored,
+// so what StoreOnce reports storing, or finding with the same bytes, is the
+// name git records. What is at p is compared only as a regular file: a
+// symlink there, even to the same bytes, or a directory, is a *Conflict, so
+// nothing is read, or found unchanged, through a link. stored true with an
+// error is a file linked into place whose directory's sync then failed
+// (landed): p holds body, and the error says so; the caller reports the
+// file as stored.
 func StoreOnce(root, p string, body []byte) (stored bool, err error) {
-	dir := path.Dir(p)
-	if err := RealDirs(root, dir); err != nil {
+	if err := RealDirs(root, path.Dir(p)); err != nil {
 		return false, err
 	}
-	ents, err := readDir(root, dir)
-	if err != nil {
+	if err := regularAt(root, p); err != nil {
 		return false, err
-	}
-	e, err := exactly(ents, dir, path.Base(p))
-	if err != nil {
-		return false, err
-	}
-	if e != nil && !e.Type().IsRegular() {
-		return false, Conflictf("%s is not a regular file (a symlink or a directory, say); a file is stored, and compared, only as one (R1)", p)
 	}
 	full := filepath.Join(root, filepath.FromSlash(p))
 	have, err := os.ReadFile(full)
@@ -83,27 +80,37 @@ func StoreOnce(root, p string, body []byte) (stored bool, err error) {
 	return link(tmp, full, p, body)
 }
 
-// replace writes body to the file at slash path p under root, which Update
-// has read as a regular file or found missing, in one step: a temporary file
-// beside it, synced, then renamed over it, so the file is never seen
-// half-written and never left short by a crash. Only Update calls it, under
-// the source's lock, for meta.yaml and the source's derived files; raw XML
-// is stored once (StoreOnce). Every directory on the way to p must still be
-// a real one (RealDirs): Update checked that before writing anything, so if
-// it no longer holds, the way changed while files were being written, and
-// an earlier file may be written. Every error names p ("writing p: ..."),
-// not only the temporary file, and is never a *Conflict (which means
-// nothing was written), not even RealDirs'.
-func replace(root, p string, body []byte) error {
+// Replace writes body to the file at slash path p under root, which its
+// caller has read as a regular file or found missing under the lock it
+// holds, in one step: a temporary file beside it, synced, then renamed over
+// it, then the directory synced, so the file is never seen half-written and
+// never left short by a crash. Update calls it, under the source's lock, for
+// meta.yaml and the source's derived files (raw XML is stored once,
+// StoreOnce); plan step 19's verify, under registry/'s lock (TryLock), for
+// verify.log. Every directory on the way to p must still be a real one
+// (RealDirs), and p itself missing or a regular file, by its exact name
+// (regularAt, StoreOnce's check): it never writes over a name in another
+// case, a symlink, a directory or another special file. The caller checked
+// that before writing anything, so if it no longer holds, what is there
+// changed while files were being written, and an earlier file may be
+// written. Every error names p ("writing p: ..."), not only the temporary
+// file, and is never a *Conflict (which means nothing was written), not
+// even RealDirs' or regularAt's. It returns whether p was written: an error
+// before the rename is "writing p: ..." and written false; one after it,
+// the directory's sync, says p is written (landed), with written true.
+func Replace(root, p string, body []byte) (written bool, err error) {
 	if err := replaceAt(root, p, body); err != nil {
-		return fmt.Errorf("writing %s: %v", p, err)
+		return false, fmt.Errorf("writing %s: %v", p, err)
 	}
-	return nil
+	return true, landed(filepath.Join(root, filepath.FromSlash(p)), p)
 }
 
-// replaceAt is replace, its errors as they come.
+// replaceAt is Replace up to the rename, its errors as they come.
 func replaceAt(root, p string, body []byte) error {
 	if err := RealDirs(root, path.Dir(p)); err != nil {
+		return err
+	}
+	if err := regularAt(root, p); err != nil {
 		return err
 	}
 	full := filepath.Join(root, filepath.FromSlash(p))
@@ -113,6 +120,57 @@ func replaceAt(root, p string, body []byte) error {
 	}
 	defer os.Remove(tmp)
 	return os.Rename(tmp, full)
+}
+
+// Said is the verb a command prints for one file a write of its returned
+// (written, err) for: StoreOnce's stored, Replace's written, or a file of
+// Update's Wrote. It is did ("wrote", "stored") whenever the file landed,
+// beside an error too, which can then only say its directory's sync failed
+// (landed); "unchanged" when nothing was to be written and nothing failed;
+// and none (ok false) when the write failed before the file landed, which
+// err says. So every caller says a file landed whenever it did, then
+// reports err after it, and never calls a file unchanged beside a failure.
+func Said(written bool, err error, did string) (verb string, ok bool) {
+	switch {
+	case written:
+		return did, true
+	case err == nil:
+		return "unchanged", true
+	}
+	return "", false
+}
+
+// landed syncs the directory of full, the file at slash path p just linked
+// or renamed into place, so it is on disk before the caller goes on: a
+// record before its verify.log line (plan step 19). Its error says p is
+// written, since it is, and that a crash may yet lose it: not "writing p",
+// which says it isn't.
+func landed(full, p string) error {
+	if err := syncDir(filepath.Dir(full)); err != nil {
+		return fmt.Errorf("%s is written, but %w, so a crash may yet lose it", p, err)
+	}
+	return nil
+}
+
+// syncDirFile syncs an open directory: a variable only so that a test can
+// make it fail once a file has landed in the directory, which nothing else
+// reaches.
+var syncDirFile = (*os.File).Sync
+
+// syncDir syncs the directory dir; any error, opening it included, is
+// "syncing dir: ...".
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err == nil {
+		err = syncDirFile(d)
+		if cerr := d.Close(); err == nil {
+			err = cerr
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("syncing %s: %w", dir, err)
+	}
+	return nil
 }
 
 // writeTemp writes body, mode 0644 and synced, to a new temporary file in
@@ -146,10 +204,10 @@ func writeTemp(dir string, body []byte) (string, error) {
 func link(tmp, full, p string, body []byte) (stored bool, err error) {
 	err = os.Link(tmp, full)
 	if err == nil {
-		return true, nil
+		return true, landed(full, p)
 	}
 	if !errors.Is(err, fs.ErrExist) {
-		return false, fmt.Errorf("storing %s: fetch places a file by hard link so it never overwrites one, and the link failed (a filesystem without hard links, such as FAT or exFAT, can't hold the corpus): %w", p, err)
+		return false, fmt.Errorf("storing %s: a file is placed by hard link so it never overwrites one, and the link failed (a filesystem without hard links, such as FAT or exFAT, can't hold the corpus): %w", p, err)
 	}
 	have, err := os.ReadFile(full)
 	if err != nil {
@@ -158,12 +216,35 @@ func link(tmp, full, p string, body []byte) (stored bool, err error) {
 	return false, compare(p, have, body)
 }
 
-// RealDirs is the one check of the way to an L0 file. It returns a
+// regularAt is the one check of the file itself at slash path p under
+// root, which StoreOnce and Replace make before they write: found by exact
+// name among its directory's entries (exactly), so a name that differs from
+// p's only in case, whatever it is, is a *Conflict; and missing, or a
+// regular file: a symlink (even to a regular file), a directory or another
+// special file there is a *Conflict, so a file is never compared, or
+// written, through a link or over anything but a file.
+func regularAt(root, p string) error {
+	dir := path.Dir(p)
+	ents, err := readDir(root, dir)
+	if err != nil {
+		return err
+	}
+	e, err := exactly(ents, dir, path.Base(p))
+	if err != nil {
+		return err
+	}
+	if e != nil && !e.Type().IsRegular() {
+		return Conflictf("%s is not a regular file (a symlink or a directory, say); a file is stored, compared and replaced only as one", p)
+	}
+	return nil
+}
+
+// RealDirs is the one check of the way to a corpus file. It returns a
 // *Conflict when an entry on slash path dir under root, dir itself
 // included, is anything but a real directory (a symlink, even to a
 // directory, or a file), or when an entry beside one differs from its name
-// only in case (exactly). L0 is read and written only through real
-// directories, so nothing stored lands outside the root or behind a link
+// only in case (exactly). A corpus file is read and written only through
+// real directories, so nothing stored lands outside the root or behind a link
 // git can't see through, and only by the names git records. Each element
 // is found by exact name among its parent's entries (ReadDir), as Read
 // finds a source's files. A missing entry ends the walk: what StoreOnce
@@ -189,7 +270,7 @@ func RealDirs(root, dir string) error {
 		case e == nil:
 			return nil
 		case !e.IsDir():
-			return Conflictf("%s is not a real directory (it is a symlink or a file); regcorpus reads and writes L0 only through real directories under the corpus root (R1)", path.Join(parent, name))
+			return Conflictf("%s is not a real directory (it is a symlink or a file); regcorpus reads and writes the corpus only through real directories under its root", path.Join(parent, name))
 		}
 		parent = path.Join(parent, name)
 	}
@@ -210,7 +291,7 @@ func exactly(ents []fs.DirEntry, dir, name string) (fs.DirEntry, error) {
 		case e.Name() == name:
 			found = e
 		case strings.EqualFold(e.Name(), name):
-			return nil, Conflictf("%s is named %s in another case; a case-insensitive filesystem would read and write it as %s while git records %s (R1)",
+			return nil, Conflictf("%s is named %s in another case; a case-insensitive filesystem would read and write it as %s while git records %s",
 				path.Join(dir, e.Name()), name, path.Join(dir, name), e.Name())
 		}
 	}
@@ -223,7 +304,7 @@ func compare(p string, have, body []byte) error {
 	if bytes.Equal(have, body) {
 		return nil
 	}
-	return Conflictf("%s exists with different bytes (stored sha256 %s, fetched sha256 %s); fetch never overwrites a stored file (R1)",
+	return Conflictf("%s exists with different bytes (stored sha256 %s, new sha256 %s); a stored file is never overwritten",
 		p, SHA256Hex(have), SHA256Hex(body))
 }
 

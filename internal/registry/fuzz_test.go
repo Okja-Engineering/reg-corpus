@@ -56,6 +56,18 @@ func FuzzParseRecord(f *testing.F) {
 		if !reflect.DeepEqual(back, r) {
 			t.Fatalf("round trip differs:\n%#v\n%#v", back, r)
 		}
+		// MarshalRecord's invariant (plan step 15; ADR 0022): its block
+		// YAML reads back as the record too.
+		y, err := registry.MarshalRecord(*r)
+		if err != nil {
+			t.Fatalf("MarshalRecord: %v", err)
+		}
+		if back, err = registry.ParseRecord(y); err != nil {
+			t.Fatalf("ParseRecord(MarshalRecord): %v\n%s", err, y)
+		}
+		if !reflect.DeepEqual(back, r) {
+			t.Fatalf("MarshalRecord's round trip differs:\n%#v\n%#v", back, r)
+		}
 	})
 }
 
@@ -85,6 +97,19 @@ func FuzzParseInventory(f *testing.F) {
 			if got, ok := inv.Entry(e.Anchor); !ok || !reflect.DeepEqual(got, e) {
 				t.Fatalf("Entry(%s) = %+v, %v; want %+v", e.Anchor, got, ok, e)
 			}
+		}
+		// MarshalInventory's invariant (plan step 14; ADR 0022): what it
+		// writes reads back as the same inventory.
+		b, err := registry.MarshalInventory(inv)
+		if err != nil {
+			t.Fatalf("MarshalInventory: %v", err)
+		}
+		back, err := registry.ParseInventory(b)
+		if err != nil {
+			t.Fatalf("ParseInventory(MarshalInventory): %v\n%s", err, b)
+		}
+		if !reflect.DeepEqual(back, inv) {
+			t.Fatalf("round trip differs:\n%#v\n%#v", back, inv)
 		}
 	})
 }

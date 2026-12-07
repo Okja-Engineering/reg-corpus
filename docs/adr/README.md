@@ -47,3 +47,4 @@ the sentences that now describe the past, and leaves them as written.
 | [0018](0018-verified-on-binds-its-text.md) | `verified_on` is bound to the text it vouched for; `--verify` compares the citation note; `meta set` and a section's `--latest` check the raw root | Accepted |
 | [0020](0020-records-parse-strictly-into-closed-types.md) | Records and inventory parse strictly into closed types; the schema's open points settled | Accepted |
 | [0021](0021-c6-runs-one-rule-table.md) | C6 runs one rule table over one snapshot: per-commit, `--staging` and `--complete` | Accepted |
+| [0022](0022-inventory-init-and-show.md) | `inventory --init` writes one empty sign-off sheet per inventoried section; `show` prints a record, its anchors' text and the anchor rules that apply; the blind sample is fixed when stage 03 starts | Accepted |

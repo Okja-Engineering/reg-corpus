@@ -48,6 +48,11 @@
 //     its blind-sample line and P01 to P09), and LogLine's and Sample's
 //     Format write a line ParseLog reads back the same. ValidName is the
 //     name rule, for verify to check a person's name before it writes it.
+//   - BlindSample (blind.go; plan step 15, ADR 0022) draws the blind sample
+//     from a proposal set: the ceil(10%) of its IDs with the lowest sha256
+//     of the ID, ascending, a record with prompt_version manual neither
+//     drawn nor counted. Only verify's first run calls it (plan step 19),
+//     writing the Sample once; show and C6 read the sample line.
 //
 // What it owns: the shape of a record and an inventory file (keys, scalar
 // types, enum words, ID and anchor-ID syntax, required keys), the rules
@@ -59,11 +64,22 @@
 // day_type_cite, a superseded record with no superseded_by, no
 // prompt_version, and a registry record's incomplete verification all
 // parse, for C6 to report under its own rule (plan step 13). No anchor
-// resolution, quote matching, file I/O, YAML rendering, topics, or rule
-// over verify.log beyond its grammar and its sample (P01 to P09; whether a
-// line matches a record is C6's). Its only hashing is the sha256 of an ID
-// that orders the blind sample. Beyond the standard library it imports internal/meta and
+// resolution, quote matching, file I/O, topics, or rule over verify.log
+// beyond its grammar and its sample (P01 to P09; whether a line matches a
+// record is C6's). Its only hashing is the sha256 of an ID that orders the
+// blind sample. Beyond the standard library it imports internal/meta and
 // go.yaml.in/yaml/v3 only.
+//
+// How it writes YAML (marshal.go; ADR 0022, decision 4): MarshalInventory
+// (plan step 14) renders an inventory a line per entry, "<anchor>: {}" for
+// an empty one, through the library's encoder, so quoting is the
+// library's, but that a string holding NEL, LS or PS is double-quoted and
+// the character escaped (\N, \L, \P), never written raw (M1). What it
+// writes, ParseInventory reads back as the inventory it was given.
+// MarshalRecord (plan step 15, for show; F7) renders a record as canonical
+// block YAML: its JSON form (MarshalJSON, which validates) read as a node
+// tree, every style cleared, then encoded under the same rule, so its keys
+// are in the JSON form's order and ParseRecord reads it back as the record.
 //
 // How it reads YAML: strict on the schema, tolerant of layout. Key order,
 // quoting style, flow or block form and comments don't matter. A file is

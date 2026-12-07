@@ -43,10 +43,12 @@ Preconditions, all before any extraction starts (stage 05):
   new prompt version is a new file (R2a).
 - A model never writes, moves or edits anything under `registry/`.
 - Blind sample (stage 03): the ceil(10%) proposals with the lowest sha256 of
-  their ID, drawn from the full set, are re-derived by a person before the
-  person sees them. Any proposal may fall in it, so report extraction by IDs
-  and counts only; never print, show or summarize a proposal's fields to the
-  person until stage 03 allows it.
+  their ID, drawn from the full set (records written by hand left out) by the
+  first `regcorpus verify` run and written to `verify.log`, are re-derived by
+  a person before the person sees them. Any proposal may fall in it, so
+  report extraction to the person by totals only, and until every
+  blind-sample ID has its `blind_rederive` line in `verify.log` show the
+  person only what the spec's decision 22 allows (ADR 0022).
 - Golden records and anchor rules are written by a person, with
   `prompt_version: manual` (plan steps 16 and 17).
 

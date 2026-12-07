@@ -61,13 +61,15 @@ type granule struct {
 // bound to sha256_text already (F5: V-a; ADR 0018); null, the hash removed,
 // on a govinfo mismatch (F4 a), which is also a *Finding. Then, the verdict
 // written and the lock released, it keeps the granule in the cache; a cache
-// that can't keep it is a *cacheError (exit 2) beside that verdict.
+// that can't keep it is a *cacheError (exit 2) beside that verdict. A
+// meta.yaml that landed but whose directory's sync failed is said written
+// (l0.Said), with any mismatch beside the error, and the run stops there.
 func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 	var lines []string
 	say := func(format string, a ...any) { lines = append(lines, s.Name+": "+fmt.Sprintf(format, a...)) }
 	today := meta.Date(f.now().UTC().Format(time.DateOnly))
 	var g *granule
-	b, w, err := l0.Update(f.root, s.stored(), func(m *meta.Meta, raw []byte, st l0.State) (*l0.Derived, error) {
+	b, w, err := update(f.root, s.stored(), func(m *meta.Meta, raw []byte, st l0.State) (*l0.Derived, error) {
 		stored, err := storedVersion(f.root, s, raw, st, say)
 		if err != nil {
 			return nil, err
@@ -86,28 +88,23 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 		}
 		return nil, nil
 	})
-	if err != nil {
+	verb, ok := l0.Said(w.Meta, err, "wrote")
+	if !ok { // nothing written: a refusal, a finding or an error, which says what happened
 		return lines, err
-	}
-	verb := "unchanged"
-	if w.Meta {
-		verb = "wrote"
 	}
 	say("%s %s: %s", verb, s.stored().MetaPath(), verifiedFields(b))
 	var mismatch error
 	if !g.matches {
 		mismatch = findingf("the govinfo %s edition's normalized text differs from the stored text, so verified_on is null, written (exit 1)", govinfo.EditionYear)
 	}
-	kept, err := storeCache(f.root, g.path, g.body)
-	if err != nil {
-		return lines, errors.Join(mismatch, err) // each reported, the larger code winning (Main)
+	if err == nil { // else meta.yaml landed but its directory's sync failed: the run stops there
+		var kept bool
+		kept, err = storeCache(f.root, g.path, g.body)
+		if verb, ok := l0.Said(kept, err, "stored"); ok {
+			say("govinfo: %s %s", verb, g.path)
+		}
 	}
-	verb = "unchanged"
-	if kept {
-		verb = "stored"
-	}
-	say("govinfo: %s %s", verb, g.path)
-	return lines, mismatch
+	return lines, errors.Join(mismatch, err) // each reported, the larger code winning (Main)
 }
 
 // storedVersion is what --verify compares a fresh fetch with: s's tree

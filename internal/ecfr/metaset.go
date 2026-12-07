@@ -114,11 +114,13 @@ func metaMain(root string, args []string, stdout, stderr io.Writer) int {
 		return exitCode(err)
 	}
 	line, err := st.apply(root, s)
+	if line != "" {
+		fmt.Fprintln(stdout, s.Name+": "+line)
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "regcorpus meta: %s: %v\n", s.Name, err)
 		return exitCode(err)
 	}
-	fmt.Fprintln(stdout, s.Name+": "+line)
 	return 0
 }
 
@@ -171,23 +173,22 @@ func parseSetting(key string, vals []string) (setting, error) {
 // removed, or a stray hash, removed, and returns the line to print: "wrote"
 // or, when meta.yaml already says it, "unchanged", with the field's line,
 // then the date set to null or the stray hash removed, not a hash removed
-// with its date (ruleTail; ADR 0018).
+// with its date (ruleTail; ADR 0018). The line is "wrote" beside an error
+// too when meta.yaml landed and only its directory's sync failed
+// (l0.Said), and "" when nothing was written.
 func (st setting) apply(root string, s Source) (string, error) {
-	b, w, err := l0.Update(root, s.stored(), func(m *meta.Meta, raw []byte, _ l0.State) (*l0.Derived, error) {
+	b, w, err := update(root, s.stored(), func(m *meta.Meta, raw []byte, _ l0.State) (*l0.Derived, error) {
 		rawPath := s.stored().RawPath(m.SourceVersionDate)
 		if err := storedRoot(s, rawPath, raw); err != nil {
 			return nil, err
 		}
 		return nil, st.set(m, raw, rawPath)
 	})
-	if err != nil {
+	verb, ok := l0.Said(w.Meta, err, "wrote")
+	if !ok {
 		return "", err
 	}
-	verb := "unchanged "
-	if w.Meta {
-		verb = "wrote "
-	}
-	return verb + s.stored().MetaPath() + ": " + fieldLine(b, st.key) + ruleTail(w), nil
+	return verb + " " + s.stored().MetaPath() + ": " + fieldLine(b, st.key) + ruleTail(w), err
 }
 
 // ruleTail is what every command that writes meta.yaml through l0.Update

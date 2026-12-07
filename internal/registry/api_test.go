@@ -6,10 +6,8 @@ package registry_test
 
 import (
 	"fmt"
-	"runtime"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/okja-engineering/reg-corpus/internal/registry"
 )
@@ -157,11 +155,11 @@ func TestSameAs(t *testing.T) {
 }
 
 // TestValidateIsLinear: Validate's repeat checks don't grow with the square
-// of a list's length (B3; round 2, item 4). Its time on 4n IDs and anchors
-// is under eight times its time on n: linear work grows four times, pairwise
-// work sixteen. Each time is the best of five runs, so a pause in one run
-// doesn't decide it, and the test holds on any machine and under -race,
-// since it compares two times, never one with a clock limit.
+// of a list's length (B3; round 2, item 4). It counts the keys they read
+// (CountKeyReads), not the time they take, so no load on the machine can
+// move it: every ID and anchor is read, so no list is checked for repeats
+// outside the count, and on 4n of each the reads are at most four times
+// those on n, where a pairwise check reads sixteen times as many.
 func TestValidateIsLinear(t *testing.T) {
 	record := func(n int) *registry.Record {
 		ids := make([]registry.ID, n)
@@ -174,23 +172,17 @@ func TestValidateIsLinear(t *testing.T) {
 		r.Body = &registry.AnchorRule{Effect: labeled("test effect", "alpha bravo", cite...), AppliesTo: ids}
 		return r
 	}
-	best := func(r *registry.Record) time.Duration {
-		var min time.Duration
-		for i := range 5 {
-			runtime.GC()
-			start := time.Now()
-			if err := registry.Validate(r); err != nil {
-				t.Fatalf("Validate = %v", err)
-			}
-			if d := time.Since(start); i == 0 || d < min {
-				min = d
-			}
+	reads := registry.CountKeyReads(t)
+	count := func(n int) int {
+		*reads = 0
+		if err := registry.Validate(record(n)); err != nil {
+			t.Fatalf("Validate = %v", err)
 		}
-		return min
+		return *reads
 	}
-	const n = 5_000
-	small, large := best(record(n)), best(record(4*n))
-	if ratio := float64(large) / float64(small); ratio >= 8 {
-		t.Errorf("Validate took %v on %d IDs and anchors and %v on %d: %.1f times as long", small, n, large, 4*n, ratio)
+	const n = 200
+	small, large := count(n), count(4*n)
+	if small < 2*n || large > 4*small {
+		t.Errorf("Validate's repeat checks read %d keys of %d IDs and %d anchors, and %d of %d and %d; want at least each key, and at most four times as many on four times the keys", small, n, n, large, 4*n, 4*n)
 	}
 }
