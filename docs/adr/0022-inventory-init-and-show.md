@@ -116,10 +116,11 @@ The architect's forks, recommended (and ruled) option first:
    by it) and appends it to `registry/verify.log` as its one sample line (ADR 0021). `show`, C6
    and every later `verify` run read the sample from that line and never recompute it; a record
    proposed later is never in it.
-7. **(F8; M4)** The blind phase lasts until every blind-sample ID has a `blind_rederive` line
-   in `verify.log`, whatever its verdict. What may reach the person during it is stated once,
-   in the spec's decision 22 (`docs/03-spec.md`, row 22), and the stage 02 and 03 contracts
-   and AGENTS.md point there; this decision doesn't restate it. `show --staging` enforces it:
+7. **(F8; M4)** The blind phase runs from the first staged proposal until `verify.log` holds
+   the sample line and every ID in it has a `blind_rederive` line, whatever its verdict, as
+   the spec's decision 22 (`docs/03-spec.md`, row 22) defines it. What may reach the person
+   during it is stated once, in that row, and the stage 02 and 03 contracts and AGENTS.md
+   point there; this decision doesn't restate it. `show --staging` enforces it:
    it prints no staged record until the sample line exists and every ID in it has its line,
    and until then exits 1 naming only the sample's counts, having read no staged file.
 8. **(F14; M2)** `registry.StagedIDs` (ADR 0021) is the one definition of a staged proposal file
@@ -152,15 +153,23 @@ test plan. The implementer's, against main as it stands after ADRs 0020 and 0021
   and so is a symlink, refused rather than replaced, since a corpus file is read and written
   only as a regular file (as `StoreOnce`, `Update` and `show`'s gate hold). A directory sync
   that fails once the file has landed is reported as such: `StoreOnce` returns stored true and
-  `Replace` written true, with an error saying the file is written; `Update`'s `Wrote`,
-  `inventory --init` and `fetch` report the file. `show` keeps its record IDs in the order its
-  directories list them, so nothing it prints rests on a map's order.
+  `Replace` written true, with an error saying the file is written, and `Update`'s `Wrote`
+  names the file. Every caller prints its line for a file by one rule, `l0.Said` (the confirm
+  round's fix): "wrote" or "stored" whenever the file landed, then the error, "unchanged" only
+  when nothing failed. So `inventory --init`, `parse`, `meta set` and `fetch` (raw XML,
+  `meta.yaml`, `--date`, and `--verify`'s `meta.yaml` with any govinfo mismatch it reached,
+  and its granule) report a file that landed; the cache's error for one says it is written,
+  not that the cache can't keep it. The umask reaches the directories a command creates;
+  `meta.yaml`'s directory, read first, is reached through a test seam (`update`, `storeOnce`
+  in `internal/ecfr`). `show` keeps its record IDs in the order its directories list them, so
+  nothing it prints rests on a map's order.
 
 ## Spec changes
 - `docs/03-spec.md`, decisions table, a new row 22: decision items 1 to 9 above in one
   paragraph, with their credits, then the link; the row is the one statement of the
-  blind-phase rule (decision 7), which names what may reach the person and how an agent reports
-  `check` until the blind phase ends.
+  blind-phase rule (decision 7), which defines when the blind phase starts and ends, names what
+  may reach the person in it, in its own words (a per-unit count, an unplaced code), and how an
+  agent reports `check` until it ends.
 - `docs/03-spec.md` header, "Amended": "2026-12-06 by ADR 0021" → "2026-12-06 by ADRs 0021 and
   0022".
 - `docs/03-spec.md` "Granularity": "one inventory file per section" → "one inventory file per
@@ -250,5 +259,9 @@ the R8 acceptance item; decisions 2, 4, 16, 20 and 21.
   - the gate's fix pass: `4332804` (item 2), `fd64677` (item 3) and `4196729` (item 4), tests;
     `ed684e2` red and `dfe833f` green (item 5); `179f3bb` red and `9cd9e5f` green (item 6);
     `0cce38c` and `6f34730` (item 7), tests; `f12cafd` red and `013e1bc` green (item 7, help
-    text); `94828ba` (item 4's wording); and the commit that adds this list, the blind-phase
-    rule stated once (item 1) and this record (item 8).
+    text); `94828ba` (item 4's wording); `58f330a`, the blind-phase rule stated once (item 1)
+    and this record (item 8);
+  - the confirm round's fixes (five LOWs): `c5251ad` red and `798c0e5` green (LOWs 1 to 3: one
+    rule, `l0.Said`, for what a caller prints of a file that landed); `b9eeac5`, plan step
+    12's `TestValidateIsLinear` counted rather than timed; and the commit that adds this line,
+    the blind phase's start and spec row 22's terms (LOWs 4 and 5).
