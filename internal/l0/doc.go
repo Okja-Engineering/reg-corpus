@@ -77,7 +77,9 @@
 //     it removed (Wrote.Removed), not a hash it removed with its date.
 //     StoreOnce, given a path, stores a file that is not there and never
 //     replaces one; Replace, which does replace the file at a path its
-//     caller names, is called on sources/ only by Update (since plan step
+//     caller names (only a regular file by that exact name, never a name
+//     in another case, a symlink or a directory, as StoreOnce checks it:
+//     regularAt), is called on sources/ only by Update (since plan step
 //     14 it is exported for plan step 19's verify.log, under registry/, a
 //     convention its callers keep, not a check), so raw XML is never
 //     overwritten, meta.yaml is only what internal/meta renders, and a

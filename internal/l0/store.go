@@ -51,20 +51,11 @@ const TempPattern = ".fetch-*"
 // symlink there, even to the same bytes, or a directory, is a *Conflict, so
 // nothing is read, or found unchanged, through a link.
 func StoreOnce(root, p string, body []byte) (stored bool, err error) {
-	dir := path.Dir(p)
-	if err := RealDirs(root, dir); err != nil {
+	if err := RealDirs(root, path.Dir(p)); err != nil {
 		return false, err
 	}
-	ents, err := readDir(root, dir)
-	if err != nil {
+	if err := regularAt(root, p); err != nil {
 		return false, err
-	}
-	e, err := exactly(ents, dir, path.Base(p))
-	if err != nil {
-		return false, err
-	}
-	if e != nil && !e.Type().IsRegular() {
-		return false, Conflictf("%s is not a regular file (a symlink or a directory, say); a file is stored, and compared, only as one", p)
 	}
 	full := filepath.Join(root, filepath.FromSlash(p))
 	have, err := os.ReadFile(full)
@@ -94,11 +85,14 @@ func StoreOnce(root, p string, body []byte) (stored bool, err error) {
 // meta.yaml and the source's derived files (raw XML is stored once,
 // StoreOnce); plan step 19's verify, under registry/'s lock (TryLock), for
 // verify.log. Every directory on the way to p must still be a real one
-// (RealDirs): the caller checked that before writing anything, so if it no
-// longer holds, the way changed while files were being written, and an
-// earlier file may be written. Every error names p ("writing p: ..."), not
-// only the temporary file, and is never a *Conflict (which means nothing
-// was written), not even RealDirs'.
+// (RealDirs), and p itself missing or a regular file, by its exact name
+// (regularAt, StoreOnce's check): it never writes over a name in another
+// case, a symlink, a directory or another special file. The caller checked
+// that before writing anything, so if it no longer holds, what is there
+// changed while files were being written, and an earlier file may be
+// written. Every error names p ("writing p: ..."), not only the temporary
+// file, and is never a *Conflict (which means nothing was written), not
+// even RealDirs' or regularAt's.
 func Replace(root, p string, body []byte) error {
 	if err := replaceAt(root, p, body); err != nil {
 		return fmt.Errorf("writing %s: %v", p, err)
@@ -109,6 +103,9 @@ func Replace(root, p string, body []byte) error {
 // replaceAt is Replace, its errors as they come.
 func replaceAt(root, p string, body []byte) error {
 	if err := RealDirs(root, path.Dir(p)); err != nil {
+		return err
+	}
+	if err := regularAt(root, p); err != nil {
 		return err
 	}
 	full := filepath.Join(root, filepath.FromSlash(p))
@@ -182,6 +179,29 @@ func link(tmp, full, p string, body []byte) (stored bool, err error) {
 		return false, fmt.Errorf("%s exists but can't be read: %w", p, err)
 	}
 	return false, compare(p, have, body)
+}
+
+// regularAt is the one check of the file itself at slash path p under
+// root, which StoreOnce and Replace make before they write: found by exact
+// name among its directory's entries (exactly), so a name that differs from
+// p's only in case, whatever it is, is a *Conflict; and missing, or a
+// regular file: a symlink (even to a regular file), a directory or another
+// special file there is a *Conflict, so a file is never compared, or
+// written, through a link or over anything but a file.
+func regularAt(root, p string) error {
+	dir := path.Dir(p)
+	ents, err := readDir(root, dir)
+	if err != nil {
+		return err
+	}
+	e, err := exactly(ents, dir, path.Base(p))
+	if err != nil {
+		return err
+	}
+	if e != nil && !e.Type().IsRegular() {
+		return Conflictf("%s is not a regular file (a symlink or a directory, say); a file is stored, compared and replaced only as one", p)
+	}
+	return nil
 }
 
 // RealDirs is the one check of the way to a corpus file. It returns a
