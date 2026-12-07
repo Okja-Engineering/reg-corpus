@@ -23,9 +23,10 @@ document order, then of Supplement I's comments on it (supplement-i/41),
 in document order, for a person to sign off by hand with reviewed: {by,
 on}, or na: <reason> and reviewed (R3; plan step 14, ADR 0022). Run from
 the corpus root, by a person: an agent never runs it (AGENTS.md, R11). It
-reads each stored source and checks it as regcorpus text does before
-writing anything; a cite-only section (1024.30, 1024.31) has no
-inventory.
+reads the inventoried section's and its comments' stored sources and
+checks them as regcorpus text does before writing anything; a cite-only
+section (1024.30, 1024.31) has no inventory, and its source isn't
+checked.
 
 It never overwrites an inventory, whose entries a person writes: a file
 already there with the same bytes is left as it is ("unchanged"), and one
@@ -34,15 +35,19 @@ first. It creates registry/ if missing, takes registry/'s lock, as
 regcorpus verify does, and stores each file once, never half-written,
 through real directories only, by its exact name.
 
-Exit 0: written, or unchanged; a line on stdout per file. Exit 1, with
-nothing written: a file is there with other bytes, a symlink or a
+Exit 0: written, or unchanged; a line on stdout per file, as it is
+stored. Exit 1: a file is there with other bytes, a symlink or a
 directory is where it goes, a name differs from it only in case, a
 symlink or a file is where registry/ or registry/inventory/ should be, a
 stored source refuses (run regcorpus text on one of its anchors to see
 why), or another regcorpus verify or inventory --init holds registry/'s
-lock. Exit 2: a usage error (no --init, an argument, a flag but --init
-and -h), not the corpus root, a file that can't be read or written, or a
-write to stdout that fails. -h or --help prints this and exits 0.
+lock. A refusing source or a held lock stops it before anything is
+written; files are stored one by one, so one refused leaves it as it was
+and a file stored before it stored, its line printed. Exit 2: a usage
+error (no --init, an argument, a flag but --init and -h), not the corpus
+root, a file that can't be read or written (one stored before only its
+directory's sync failed has its line printed), or a write to stdout that
+fails. -h or --help prints this and exits 0.
 `
 
 // never is what follows a refusal of a file inventory --init would write.

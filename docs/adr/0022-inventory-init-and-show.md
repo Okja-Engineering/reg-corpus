@@ -76,7 +76,8 @@ The architect's forks, recommended (and ruled) option first:
    the operative anchors of the section and of Supplement I's comments on it. `regcorpus
    inventory --init` writes it with one empty entry (`<anchor>: {}`) per operative anchor, the
    section's in document order, then its comments', as `lookup.Index.Operative` lists them after
-   every stored source passes the one stored-source check.
+   the inventoried section's and its comments' stored sources pass the one stored-source check
+   (a cite-only section's source isn't checked).
 2. **(F3, F6)** `--init` never overwrites. It renders every file first, then creates `registry/`
    if missing, takes `l0.TryLock` on it (held: exit 1), and stores each file through
    `l0.StoreOnce`, reporting its result: the same bytes already there, exit 0, "unchanged";
