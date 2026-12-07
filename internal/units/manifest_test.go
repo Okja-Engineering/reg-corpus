@@ -12,8 +12,8 @@ import (
 	"github.com/okja-engineering/reg-corpus/internal/units"
 )
 
-const sha1 = "1111111111111111111111111111111111111111111111111111111111111111"
-const sha2 = "2222222222222222222222222222222222222222222222222222222222222222"
+const sha1 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const sha2 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
 func modelLine() units.Line {
 	return units.Line{

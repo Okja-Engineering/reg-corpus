@@ -65,6 +65,10 @@ func TestParseUnits(t *testing.T) {
 	}
 }
 
+// b2ii is every comment on 1024.41(b)(2)(ii), with its sub-items.
+var b2ii = []string{"1024-41-b-2-ii-interp-1", "1024-41-b-2-ii-interp-2", "1024-41-b-2-ii-interp-2-i", "1024-41-b-2-ii-interp-2-ii",
+	"1024-41-b-2-ii-interp-2-iii", "1024-41-b-2-ii-interp-2-iv", "1024-41-b-2-ii-interp-3"}
+
 // Each form of unit resolves to its content, in document order; what
 // isn't a unit says why.
 func TestLayoutUnit(t *testing.T) {
@@ -76,8 +80,8 @@ func TestLayoutUnit(t *testing.T) {
 	}{
 		{"1024-41-a", "", false, []string{"1024-41-a"}},
 		{"1024-41-c-2-v", "", false, []string{"1024-41-c-2-v", "1024-41-c-2-v-A", "1024-41-c-2-v-A-1", "1024-41-c-2-v-A-2", "1024-41-c-2-v-A-3", "1024-41-c-2-v-B"}},
-		{"1024-41-b-2-ii-interp", "1024-41-b-2-ii", true, []string{"1024-41-b-2-ii-interp-1", "1024-41-b-2-ii-interp-2", "1024-41-b-2-ii-interp-3"}},
-		{"1024-41-b-1-interp-1", "1024-41-b-1", true, []string{"1024-41-b-1-interp-1"}},
+		{"1024-41-b-2-ii-interp", "1024-41-b-2-ii", true, b2ii},
+		{"1024-41-b-1-interp-1", "1024-41-b-1", true, []string{"1024-41-b-1-interp-1", "1024-41-b-1-interp-1-i", "1024-41-b-1-interp-1-ii"}},
 	} {
 		u, err := l.Unit(tc.id)
 		if err != nil {
@@ -116,7 +120,7 @@ func TestLayoutContext(t *testing.T) {
 		t.Errorf("CommentsOn(c-2-v) = %v", got)
 	}
 	reg, _ = l.Unit("1024-41-b-2-ii")
-	if got := l.CommentsOn(reg); !slices.Equal(got, []string{"1024-41-b-2-ii-interp-1", "1024-41-b-2-ii-interp-2", "1024-41-b-2-ii-interp-3"}) {
+	if got := l.CommentsOn(reg); !slices.Equal(got, b2ii) {
 		t.Errorf("CommentsOn(b-2-ii) = %v", got)
 	}
 	com, _ := l.Unit("1024-41-k-interp")
@@ -191,8 +195,8 @@ func TestLayoutCheck(t *testing.T) {
 		{"an anchor in two units", func(es []units.Entry) []units.Entry { return append(es, units.Entry{Unit: "1024-41-a"}) },
 			[]string{"1024-41-a: U03"}},
 		{"a comment in two units", func(es []units.Entry) []units.Entry {
-			return append(es, units.Entry{Unit: "1024-41-b-2-ii-interp-2"})
-		}, []string{"1024-41-b-2-ii-interp-2: U03"}},
+			return append(es, units.Entry{Unit: "1024-41-b-2-ii-interp-1"})
+		}, []string{"1024-41-b-2-ii-interp-1: U03"}},
 		{"an xref that names no anchor, and one in its own unit", func(es []units.Entry) []units.Entry {
 			es[i].Xrefs = []string{"1024-30-d", "1024-41-zz", "1024-41-a", "1024-31-day"}
 			return es
