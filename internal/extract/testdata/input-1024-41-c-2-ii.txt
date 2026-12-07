@@ -1,0 +1,132 @@
+# Schema
+### L1 record
+```yaml
+id: RX-41-ACK-01
+rev: 1
+prompt_version: extract-v1         # or `manual`; extract-v<N> (decision 20)
+kind: obligation                   # obligation | anchor_rule
+status: active                     # active | superseded | withdrawn
+superseded_by: []                  # one or more IDs; required when superseded
+title: Acknowledge receipt of a loss mitigation application
+modality: obligation               # obligation | prohibition | permission
+duty_holder: servicer
+action:  { summary: <label>, cite: <anchor>, text: "<verbatim>" }
+trigger: { cite: <anchor>, text: "<verbatim>" }   # optional (decision 20)
+deadline:                          # optional: omit when the text sets no time
+  amount: 5
+  day_type: excluding_weekends_holidays   # calendar | excluding_weekends_holidays | entity_business_day | qualitative
+  # day_type_cite: <anchor>        # on a calendar deadline only, and required there: 1024-31-day (decision 20)
+  anchor_event: application_received
+  direction: after                 # after | before
+  bound: ceiling                   # ceiling ("within", "no later than") | floor ("no earlier than", "at least")
+  inclusive: true                  # false for "more than" / "less than"
+  cite: <anchor>
+  text: "<verbatim>"
+# compound form, used instead of the above:
+#   deadline: { combine: earliest_of | by_condition, parts: [<deadline>, …], cite: <anchor>, text: "<verbatim>" }
+#   parts: two or more simple deadlines, never compound (decision 20)
+#   each by_condition part adds `when: { cite: <anchor>, text: "<verbatim>" }`
+contents: []                       # required contents of a notice; each { cite, text }
+conditions: []
+exceptions: []
+release_conditions: []             # prohibitions: what ends them; each { cite, text }
+verification:                      # at fetched: level only (decision 20)
+  level: text-verified             # text-verified | second-reviewed (registry); fetched (staging only)
+  by: <name>
+  on: <YYYY-MM-DD>
+  method: proposal_review          # proposal_review | blind_rederive
+  source_hashes: { <anchor>: <node sha256> }   # every anchor the record cites, day_type_cite included (decision 20)
+```
+
+**Anchor events (fixed list; adding one takes a spec change):**
+- `application_received`
+- `application_complete`
+- `application_facially_complete`
+- `acknowledgment_notice_provided`
+- `determination_notice_provided`
+- `offer_provided`
+- `appeal_made`
+- `foreclosure_sale_date`
+- `first_notice_or_filing`
+- `delinquency_start`
+- `servicing_transfer_date`
+
+**Qualitative deadlines** ("promptly", "reasonable date") use `day_type: qualitative` with no amount; `direction`, `bound` and `inclusive` are optional on them (decision 20).
+
+**Anchor rules:**
+```yaml
+id: RX-41-FACIAL-01
+kind: anchor_rule
+effect: { summary: <label>, cite: <anchor>, text: "<verbatim>" }
+substitution: { from: application_complete, to: application_facially_complete }   # optional; pure event swaps only
+applies_to: [<record IDs>]
+conditions: [{ cite: <anchor>, text: "<verbatim>" }]
+```
+
+# Golden records
+## RX-41-B3-01.yaml: an anchor rule, written by a person; never propose one
+```yaml
+# A test fixture, not a record of the regulation: a golden anchor rule for
+# internal/extract's tests only. Its quote is verbatim from 1024.41's
+# committed L0, and its labels name no duty.
+id: RX-41-B3-01
+rev: 1
+prompt_version: manual
+kind: anchor_rule
+status: active
+title: Fixture golden anchor rule
+effect:
+  summary: fixture effect
+  cite: 1024-41-b-3
+  text: "such determination shall be made as of the date a complete loss mitigation application is received"
+applies_to: [RX-41-D-01]
+verification:
+  level: fetched
+```
+
+## RX-41-D-01.yaml
+```yaml
+# A test fixture, not a record of the regulation: a golden record for
+# internal/extract's tests only. Its quotes are verbatim from 1024.41's
+# committed L0, and its labels name no duty.
+id: RX-41-D-01
+rev: 1
+prompt_version: manual
+kind: obligation
+status: active
+title: Fixture golden obligation
+modality: obligation
+duty_holder: test party
+action:
+  summary: fixture action
+  cite: 1024-41-d
+  text: "a servicer shall state in the notice sent to the borrower"
+contents:
+  - cite: 1024-41-d
+    text: "the specific reason or reasons for the servicer's determination"
+verification:
+  level: fetched
+```
+
+# Unit 1024-41-c-2-ii
+1024-41-c-2-ii
+(ii) Reasonable time. Notwithstanding paragraph (c)(2)(i) of this section, if a servicer has exercised reasonable diligence in obtaining documents and information to complete a loss mitigation application, but a loss mitigation application remains incomplete for a significant period of time under the circumstances without further progress by a borrower to make the loss mitigation application complete, a servicer may, in its discretion, evaluate an incomplete loss mitigation application and offer a borrower a loss mitigation option. Any such evaluation and offer is not subject to the requirements of this section and shall not constitute an evaluation of a single complete loss mitigation application for purposes of paragraph (i) of this section.
+
+# Context: ancestors
+1024-41-c
+(c) Evaluation of loss mitigation applications—
+
+1024-41-c-2
+(2) Incomplete loss mitigation application evaluation—
+
+# Context: cross-references
+1024-41-c-2-i
+(i) In general. Except as set forth in paragraphs (c)(2)(ii), (iii), and (v) of this section, a servicer shall not evade the requirement to evaluate a complete loss mitigation application for all loss mitigation options available to the borrower by offering a loss mitigation option based upon an evaluation of any information provided by a borrower in connection with an incomplete loss mitigation application.
+
+1024-41-i
+(i) Duplicative requests. A servicer must comply with the requirements of this section for a borrower's loss mitigation application, unless the servicer has previously complied with the requirements of this section for a complete loss mitigation application submitted by the borrower and the borrower has been delinquent at all times since submitting the prior complete application.
+
+# Context: comments on this unit
+1024-41-c-2-ii-interp-1
+1. Significant period of time. A significant period of time under the circumstances may include consideration of the timing of the foreclosure process. For example, if a borrower is less than 50 days before a foreclosure sale, an application remaining incomplete for 15 days may be a more significant period of time under the circumstances than if the borrower is still less than 120 days delinquent on a mortgage loan obligation.
+
