@@ -1,0 +1,24 @@
+# A gate-test fixture, not a record of the regulation: the base record the
+# pre-commit hook's and CI's gate tests (.githooks/pre-commit_test.sh,
+# .github/c6_test.sh) commit, which C6 must pass (ADR 0021). Its quote is
+# verbatim from 1024.30's committed L0, and its labels name no duty. If L0
+# changes, update this file (and its sha256 in the tests); never the hook.
+id: RX-41-TEST-01
+rev: 1
+prompt_version: manual
+kind: obligation
+status: active
+title: Gate test fixture
+modality: obligation
+duty_holder: test party
+action:
+  summary: gate test action
+  cite: 1024-30-d
+  text: "A confirmed successor in interest shall be considered a borrower"
+verification:
+  level: text-verified
+  by: tester
+  on: 2026-11-21
+  method: proposal_review
+  source_hashes:
+    1024-30-d: c9c17c1f9c30b4c9c77c4d9987524a25a84c7ee40d0294d4d093cb82bbffc073

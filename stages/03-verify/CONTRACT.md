@@ -28,12 +28,31 @@ for a record into `registry/`. A person also signs off the inventory, by hand (R
   (`level`, `by`, `on`, `method`, `source_hashes`).
 - One appended line per verification in `registry/verify.log`:
   `ID, rev, record sha256, by, on, method` (R2a). The log is append-only.
+  A blind re-derivation's line adds a seventh field, the person's verdict,
+  `agree` or `disagree`, and is appended whether the proposal is accepted or
+  rejected; a rejected proposal's line names its staged ID and rev, with an
+  empty record sha256 (ADR 0020). A proposal rejected in review is logged the
+  same way, its `proposal_review` line with an empty record sha256, and a blind
+  re-derivation's verdict may be `not_blind`, which the rate leaves out. The
+  blind sample is one line, `blind_sample, by, on, N, ID, …`: at most one,
+  before every `blind_rederive` line, listing each ID a `blind_rederive` line
+  names; each sample ID's first line is its `blind_rederive` line (ADR 0021).
+  `by` is the person's name, 1 to 80 characters, each a visible letter or
+  mark, an ASCII digit, `.`, `'` or `-`, with one
+  space between words and none at either end, so no field of the line
+  holds a comma; `verification.by` and `reviewed.by` follow the same rule
+  (ADR 0020).
+- What happens to a rejected proposal's staged file, and whether its ID can
+  be proposed again, is defined by plan step 19, whose design is in progress
+  (ADR 0020).
 - `reviewed: {by, on}` on every inventory entry, a person's sign-off that every
   duty in that anchor has a record or an `na` with a reason (R3).
-- The blind re-derive disagreement rate (R2/R3 acceptance). The blind records
-  are those logged with `method: blind_rederive`; the person compares each
-  re-derivation with the proposal during `verify`. How `verify` records a
-  disagreement is built in plan step 19; `check --complete` reports the rate.
+- The blind re-derive disagreement rate (R2/R3 acceptance). During `verify`,
+  the person compares each blind re-derivation with the proposal, and
+  `verify` (plan step 19) logs the verdict on that re-derivation's line.
+  `check --complete` reports the rate: per ID, the verdict of its first blind
+  line; the IDs whose first blind line says `disagree`, over the IDs with a
+  blind line (ADR 0020).
 
 ## Check that ends it
 - Per record and per commit: `regcorpus check --corpus` exits 0 (C6). CI, the
@@ -41,19 +60,26 @@ for a record into `registry/`. A person also signs off the inventory, by hand (R
   commit: both with `--tree`, the hook on the commit with main's checker, and
   CI on the pushed commit or, for a pull request, GitHub's test merge commit,
   with origin/main's checker (the base's only while origin/main has none).
-  `make check` runs the branch's own checker on the working tree, leaving out
-  files git ignores. Exit 0 means every registry rule built so far passes.
-  Today that is the registry-state rule: each file in `registry/records/` is
-  named `RX-*.yaml` and has a `verify.log` line whose ID and sha256 match it.
-  With it runs a layout rule that the spec's C6 list doesn't name (a C6
-  addition, recorded as a finding in PR #1): no top-level name outside ASCII;
-  every entry under `registry/` (or any ASCII case variant of that name) is a
-  regular file or directory; and nothing else is there but `verify.log`,
-  `topics.yaml` and `inventory/*.yaml`, spelled exactly. The other C6 rules
-  arrive in plan step 13, and the skill's 8-word rule in plan step 23.
+  `make check` runs the branch's own checker on the working tree, every file in
+  it, as `show` and `verify` read it (ADR 0021). Delete stray files (Finder's
+  .DS_Store, editor swap or backup files) before committing; `make check` names
+  the rule. Exit 0 means every per-commit rule passes: `C6 schema`, `quotes`,
+  `values`, `lead-ins`, `hashes` (every L0 source, and each record's
+  `source_hashes`), `registry-state` and `references` on `registry/` and the
+  inventory, and a proposal's structure in `staging/` (its schema, file name,
+  `id` and level); `check --staging` adds the rest on proposals (ADR 0021).
+  With them runs a layout rule that the spec's C6 list doesn't name (a C6
+  addition, recorded as a finding in PR #1), with the top-level name rule: no
+  top-level name outside ASCII or folding to `registry`, `staging` or
+  `sources`; every entry under `registry/` (or any ASCII case variant of that
+  name) is a regular file or directory; and nothing else is there but
+  `verify.log`, `topics.yaml` and `inventory/*.yaml`, spelled exactly. Not
+  built yet: the skill's 8-word rule in plan step 23, topic rules in plan step
+  20, ID continuity after accept.
 - For the stage as a whole: `regcorpus check --corpus --complete` exits 0 (R2/R3;
   plan step 13). Exit 0 means every operative anchor is cited or `na`, every
-  inventory entry is `reviewed`, and every active record is in a topic. So it
+  operative anchor has an inventory entry and it is `reviewed`, and every
+  active record is in a topic. So it
   also needs `registry/inventory/` (plan step 14) and `registry/topics.yaml`
   with `regcorpus topics` (plan step 20).
 
@@ -69,7 +95,7 @@ for a record into `registry/`. A person also signs off the inventory, by hand (R
 - An agent must not print, open or summarize a blind-sample proposal until
   `verify.log` holds that ID's `blind_rederive` line: the re-derivation must not
   see the proposal.
-- Otherwise an agent may run `regcorpus check --staging` (plan step 16),
+- Otherwise an agent may run `regcorpus check --staging` (plan step 13),
   `regcorpus show --staging <ID>` (plan step 15) and `regcorpus check --corpus`
   to prepare and to report.
 

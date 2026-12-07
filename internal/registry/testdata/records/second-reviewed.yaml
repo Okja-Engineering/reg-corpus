@@ -1,0 +1,17 @@
+# A second-reviewed record, with text-verified's fields.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+id: RX-41-TEST-16
+rev: 1
+prompt_version: extract-v1
+kind: obligation
+status: active
+title: Test second reviewed
+modality: obligation
+duty_holder: test party
+action: { summary: test action, cite: 9999-99-some-term, text: "alpha bravo charlie delta" }
+verification:
+  level: second-reviewed
+  by: Test Person
+  on: 2026-12-04
+  method: proposal_review
+  source_hashes: { 9999-99-some-term: 4123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef }

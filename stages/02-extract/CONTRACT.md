@@ -25,17 +25,17 @@ Preconditions, all before any extraction starts (stage 05):
 - `units.yaml` and `prompts/extract-v1.md` are approved by a person.
 
 ## Outputs
-- `staging/RX-*.yaml`: proposed records in the fixed schema, at
+- `staging/<ID>.yaml`: proposed records in the fixed schema, at
   `verification.level: fetched`, each naming the `prompt_version` that produced
   it, or `manual` if a person wrote it (R2a). Nothing is written to `registry/`.
+  `staging/` holds nothing else but `.gitkeep`, a regular file (C6; ADR 0021).
 - The whole set: every unit in `units.yaml` is extracted before verification
   (stage 03) starts, because the blind sample is drawn from the full set.
 
 ## Check that ends it
-- `regcorpus check --staging` exits 0 (R2a; built in plan step 16). Exit 0 means
+- `regcorpus check --staging` exits 0 (R2a; built in plan step 13). Exit 0 means
   C6 passes on every staged record and no two staged records share the same
   `action` cite and text.
-- Until it exists, report that the check is not built and name plan step 16.
 
 ## Who may run it
 - An agent may propose records into `staging/` only, using the approved prompt.

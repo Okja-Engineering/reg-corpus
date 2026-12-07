@@ -1,0 +1,12 @@
+# An anchor rule with effect and substitution.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+id: RX-41-TESTRULE-01
+rev: 1
+prompt_version: manual
+kind: anchor_rule
+status: active
+title: Test rule with substitution
+effect: { summary: test effect, cite: 9999-99-a-1, text: "alpha bravo charlie delta" }
+substitution: { from: application_complete, to: application_facially_complete }
+applies_to: [RX-41-TEST-01, RX-41-TEST-02]
+verification: { level: fetched }

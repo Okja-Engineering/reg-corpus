@@ -1,0 +1,5 @@
+# The form `inventory --init` writes: an empty entry per anchor, in file order.
+# Synthetic: anchor IDs that exist nowhere (9999-99-...).
+9999-99-a-2-i: {}
+9999-99-a-1: {}
+9999-99-a-interp-1: {}

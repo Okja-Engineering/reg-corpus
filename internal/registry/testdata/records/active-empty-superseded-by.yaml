@@ -1,0 +1,17 @@
+# An active record with superseded_by: [], as the spec's block shows it, and the other
+# empty collections: each is the key omitted.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+id: RX-41-TEST-14
+rev: 1
+prompt_version: extract-v1
+kind: obligation
+status: active
+superseded_by: []
+title: Test active
+modality: obligation
+duty_holder: test party
+action: { summary: test action, cite: 9999-99-a-1, text: "alpha bravo charlie delta" }
+contents: []
+conditions: []
+exceptions: []
+verification: { level: fetched, source_hashes: {} }

@@ -1,0 +1,19 @@
+# A qualitative term that also has direction and bound.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+id: RX-41-TEST-07
+rev: 1
+prompt_version: extract-v1
+kind: obligation
+status: active
+title: Test qualitative with direction
+modality: obligation
+duty_holder: test party
+action: { summary: test action, cite: 9999-99-a-1, text: "alpha bravo charlie delta" }
+deadline:
+  day_type: qualitative
+  anchor_event: first_notice_or_filing
+  direction: before
+  bound: ceiling
+  cite: 9999-99-a-2-i
+  text: "echo foxtrot golf hotel"
+verification: { level: fetched }

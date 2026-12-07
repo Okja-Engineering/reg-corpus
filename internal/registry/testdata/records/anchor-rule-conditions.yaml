@@ -1,0 +1,14 @@
+# An anchor rule with effect and conditions only.
+# Synthetic: placeholder words and anchor IDs that exist nowhere (9999-99-...).
+id: RX-41-TESTRULE-02
+rev: 1
+prompt_version: manual
+kind: anchor_rule
+status: active
+title: Test rule with conditions
+effect: { summary: test effect, cite: 9999-99-a-2-i, text: "alpha bravo charlie delta" }
+applies_to: [RX-41-TEST-03]
+conditions:
+  - { cite: 9999-99-a-interp-1, text: "echo foxtrot golf hotel" }
+  - { cite: [9999-99-a-1, 9999-99-a-2-i], text: "india juliet kilo lima" }
+verification: { level: fetched }

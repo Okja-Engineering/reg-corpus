@@ -3,6 +3,7 @@ package anchors
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -105,6 +106,35 @@ func Operative(n *parse.Node) (bool, error) {
 		}
 	}
 	return rest != "", nil
+}
+
+// condition is the words that make a lead-in conditional, whole words in
+// any case (spec "Definitions"; ADR 0021, F5).
+var condition = regexp.MustCompile(`(?i)\b(if|unless|except|provided that|notwithstanding)\b`)
+
+// ConditionalLeadIn reports whether n is a conditional lead-in (spec
+// "Definitions"; ADR 0021, F5): an operative anchor (Operative) with at
+// least one child that is an anchor, whose whole own text, normalized as
+// one string (Normalize, so a no-break space or a run of spaces is one
+// space), holds "if", "unless", "except", "provided that" or
+// "notwithstanding" as whole words, in any case: "modification",
+// "exceptions" and "iffy" hold none. Its label and heading are part of
+// that text. A node that is no anchor (a comment heading, 1024.31's
+// introductory paragraph) is none. An error is Operative's or
+// Normalize's, which a derived tree's anchors never give.
+func ConditionalLeadIn(n *parse.Node) (bool, error) {
+	if !n.Kind.Anchor() || !slices.ContainsFunc(n.Children, func(c *parse.Node) bool { return c.Kind.Anchor() }) {
+		return false, nil
+	}
+	ok, err := Operative(n)
+	if err != nil || !ok {
+		return false, err
+	}
+	text, err := Normalize(n.Text)
+	if err != nil {
+		return false, fmt.Errorf("anchors: node %s: %w", strings.Join(n.Path, "-"), err)
+	}
+	return condition.MatchString(text), nil
 }
 
 // lead is the start of n's own text, verbatim, that the operative test

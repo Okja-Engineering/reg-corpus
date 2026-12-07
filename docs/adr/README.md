@@ -45,3 +45,5 @@ the sentences that now describe the past, and leaves them as written.
 | [0016](0016-supplement-i-comments-are-a-sliced-source.md) | Supplement I's 41() comments are one sliced source; their headings resolve against 1024.41 and are not anchors | Accepted |
 | [0017](0017-cite-only-sections-and-definitions-anchored-by-term.md) | 1024.30 and 1024.31 are cite-only L0; 1024.31's definitions are anchored by their terms | Accepted |
 | [0018](0018-verified-on-binds-its-text.md) | `verified_on` is bound to the text it vouched for; `--verify` compares the citation note; `meta set` and a section's `--latest` check the raw root | Accepted |
+| [0020](0020-records-parse-strictly-into-closed-types.md) | Records and inventory parse strictly into closed types; the schema's open points settled | Accepted |
+| [0021](0021-c6-runs-one-rule-table.md) | C6 runs one rule table over one snapshot: per-commit, `--staging` and `--complete` | Accepted |

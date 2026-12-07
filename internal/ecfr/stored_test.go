@@ -454,7 +454,7 @@ func TestTextRefusesAnUnboundDateLast(t *testing.T) {
 					t.Errorf("text %v: exit %d, stdout %q, stderr %q; want 1, nothing printed, %q and no %q", args, code, stdout, stderr, tc.want, tc.not)
 				}
 			}
-			if _, err := corpus(root).Anchor(tc.id); errors.Is(err, lookup.ErrNoAnchor) != tc.miss {
+			if _, err := Corpus(root).Anchor(tc.id); errors.Is(err, lookup.ErrNoAnchor) != tc.miss {
 				t.Errorf("Anchor(%q): %v; want ErrNoAnchor %t", tc.id, err, tc.miss)
 			}
 			if !equalTrees(before, tree(t, root)) {

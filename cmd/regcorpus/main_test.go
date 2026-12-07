@@ -17,7 +17,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/okja-engineering/reg-corpus/internal/anchors"
-	"github.com/okja-engineering/reg-corpus/internal/check"
 	"github.com/okja-engineering/reg-corpus/internal/ecfr"
 	"github.com/okja-engineering/reg-corpus/internal/meta"
 	"github.com/okja-engineering/reg-corpus/internal/verify"
@@ -50,17 +49,25 @@ func read(t *testing.T, f *os.File) string {
 	return string(b)
 }
 
-// corpus returns a corpus root; with unlogged it holds a record that has no
-// verify.log line.
+// corpus returns a corpus root holding this checkout's L0 (sources/, which
+// holds only committed files); with unlogged it holds the gate fixture, a
+// record C6 passes but for its verify.log line.
 func corpus(t *testing.T, unlogged bool) string {
 	t.Helper()
 	root := t.TempDir()
+	if err := os.CopyFS(filepath.Join(root, "sources"), os.DirFS(filepath.Join("..", "..", "sources"))); err != nil {
+		t.Fatal(err)
+	}
 	fs := map[string]string{
 		"go.mod":                            "module github.com/okja-engineering/reg-corpus\n",
 		"stages/01-fetch-parse/CONTRACT.md": "x\n",
 	}
 	if unlogged {
-		fs["registry/records/RX-41-TEST-01.yaml"] = "id: RX-41-TEST-01\n"
+		b, err := os.ReadFile(filepath.Join("..", "..", "internal", "check", "testdata", "gate", "RX-41-TEST-01.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fs["registry/records/RX-41-TEST-01.yaml"] = string(b)
 	}
 	for p, body := range fs {
 		full := filepath.Join(root, filepath.FromSlash(p))
@@ -150,7 +157,8 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 	run([]string{"help"}, in, out, errf)
 	u := read(t, out)
 	for _, want := range []string{
-		"check --corpus [--root DIR] [--tree TREE-ISH]",
+		"check --corpus [--complete] [--root DIR] [--tree TREE-ISH]",
+		"check --staging [--root DIR] [--tree TREE-ISH]",
 		"fetch [--date YYYY-MM-DD | --verify | --latest] [section ...]",
 		"--verify: compare each stored section with a fresh fetch and the",
 		"--latest: exit 1 when eCFR's latest version of any stored",
@@ -443,7 +451,7 @@ func TestEveryCommandWritesThroughTheSink(t *testing.T) {
 	// direct is the function each command name runs, as this test reads
 	// the dispatch.
 	direct := map[string]func(args []string, stdout, stderr io.Writer) int{
-		"check": check.Main,
+		"check": ecfr.CheckMain,
 		"fetch": ecfr.Main,
 		"meta":  ecfr.MetaMain,
 		"parse": ecfr.ParseMain,
