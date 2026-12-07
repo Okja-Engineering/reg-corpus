@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/okja-engineering/reg-corpus/internal/lookup"
+	"github.com/okja-engineering/reg-corpus/internal/units"
 )
 
 // modulePath is the module a corpus root's go.mod declares.
@@ -41,8 +42,9 @@ const (
 	inventoryDir = "registry/inventory"
 	stagingDir   = "staging"
 	sourcesName  = "sources"
-	unitsFile    = "stages/02-extract/units.yaml"
-	extractedLog = "stages/02-extract/extracted.yaml"
+	// stage 02's two manifests, whose paths internal/units names
+	unitsFile    = units.UnitsPath
+	extractedLog = units.ManifestPath
 )
 
 // manifests are plan step 16's two manifests, which the snapshot reads in

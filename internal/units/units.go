@@ -159,18 +159,6 @@ func (l *Layout) add(t *parse.Tree) error {
 // none.
 func (l *Layout) Node(id string) *parse.Node { return l.nodes[id] }
 
-// Operative is every operative anchor of the inventoried sections and their
-// comments, in document order.
-func (l *Layout) Operative() []string {
-	var out []string
-	for _, id := range l.order {
-		if l.operative[id] {
-			out = append(out, id)
-		}
-	}
-	return out
-}
-
 // Unit resolves id: a regulation anchor with its subtree, a comment with
 // its sub-items, or a paragraph's ID and "-interp", every comment on it.
 // It is no unit when it names no anchor or no paragraph with a comment
