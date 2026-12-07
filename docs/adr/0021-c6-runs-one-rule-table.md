@@ -22,7 +22,9 @@
   - The rulings are recorded on this ADR's PR (Links). No call here is the owner's own.
 - **Amended:** 2026-12-06 by ADR 0022. The problem table's K04 text, "inventory file missing; a
   person runs `regcorpus inventory --init`, which plan step 14 builds", describes C6 before plan
-  step 14: since then the text ends at "`regcorpus inventory --init`".
+  step 14: since then the text ends at "`regcorpus inventory --init`". 2026-12-06 by ADR 0023:
+  plan step 16 fills the reserved U and M rows of `C6 extraction` (decision 1), which the sync
+  test now holds, and their lines are in the closed form, the manifests' paths with them.
 
 ## Context
 Plan step 13 splits C6 into per-commit and `--complete`, and (moved here from plan step 16)
@@ -118,8 +120,8 @@ The architect's forks, each with its options, the ruled or recommended one first
    runs one ordered table of rules: `C6 schema`, `C6 quotes`, `C6 values`, `C6 lead-ins`,
    `C6 hashes`, `C6 registry-state`, `C6 references`, `C6 duplicates`; with `--complete`,
    `C6 coverage`, `C6 reviewed` and `C6 topics`. Every violation has a code from the table
-   below. The rule name `C6 extraction`, `--staging` only, and its codes U01 to U05 and M01 to
-   M05 are reserved for plan step 16, which fills them in (ADR 0023).
+   below. `--staging` also runs `C6 extraction`, its codes U01 to U05 and M01 to M05, which
+   plan step 16 fills in (ADR 0023).
 2. **(F3) Modes.** `--corpus` is per-commit: the top-level name rule, L0, every rule on
    `registry/` and the inventory, and a proposal's structure (schema, `staging/` layout and file
    names, `id` equal to the file stem, level `fetched`, no `verify.log` line already naming its
@@ -402,8 +404,9 @@ tests hold the staged column: every fine code maps to itself with "—" or to a 
 members' conditions name at least two different enum values; and records that differ in one
 enum value, each making a member's condition true, print the same rule, path and staged code.
 
-The reserved U and M rows are outside the sync test until plan step 16 fills them; Round 4 F1
-applies to them then. Of them only M04 (a staged record listed under no manifest line) is about a
+The U and M rows, filled by plan step 16 (ADR 0023), are in the sync test; every line about
+`units.yaml` or the manifest is in the closed form, since the manifest lists staged IDs and
+`unplaced` codes. Of them only M04 (a staged record listed under no manifest line) is about a
 staged record: its condition, a `prompt_version` other than `manual`, names no enum value, and
 hand-written records are outside the blind sample's population (the steps 16–19 rulings, F7), so
 it tells nothing about a sample member.

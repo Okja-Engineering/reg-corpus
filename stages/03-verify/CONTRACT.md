@@ -100,6 +100,12 @@ for a record into `registry/`. A person also signs off the inventory, by hand (R
   the person is shown only what the spec's decision 22 allows: the
   re-derivation must not see the proposal, nor another proposal on the same
   paragraph (ADR 0022).
+- Extraction and verification run on one integration branch, whose PR into
+  main opens only once every blind-sample ID has its blind line. Until then no
+  person opens that branch's diff, `staging/`,
+  `stages/02-extract/extracted.yaml` or their notifications; no hunter,
+  reviewer or fixer reads them; and no agent edits a model proposal, which
+  changes only through the person's edit in `verify` (decision 23).
 - Otherwise an agent may run `regcorpus check --staging` (plan step 13),
   `regcorpus show --staging <ID>` (plan step 15), which enforces that rule,
   and `regcorpus check --corpus` to prepare and to report, reporting `check`

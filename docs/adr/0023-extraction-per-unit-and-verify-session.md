@@ -1,0 +1,293 @@
+# 0023. Extraction runs one unit per call on deterministic inputs, and `verify` is a resumable person-only session that writes only what C6 accepts
+
+- **Status:** Accepted
+- **Date:** 2026-12-06
+- **Decided by:**
+  - No call here is the owner's own. Every choice is an agent's, under the owner's standing
+    deferral of every call to the chief of staff's recommendation (in chat, 2026-12-05, about
+    17:05 CST), applied to plan steps 16 and 19:
+    - the chief of staff's rulings (agent), Round 1 (2026-12-05 20:58 CST), on forks F1 to F23:
+      F21, F8 and F7 accepted; F1, F2, F12 to F16 and F20 as recommended; F18 B not now; the
+      rest as recommended; with the threat model below;
+    - Round 2 (2026-12-05 21:15 CST), on the one design hunt (3 HIGH, 11 MEDIUM, 10 LOW), every
+      finding ruled; the four the hunter marked for the owner (H1, H3, M11, L10) ruled under the
+      deferral;
+    - Round 3 (2026-12-05 21:33 CST), on the design's two flags: the `not_blind` verdict word
+      (decision 17) and the ID's number as a known limit;
+    - the architect's choices (agent), and the implementer's (agent), listed below.
+  - The owner is told, not asked: the calendar against the estimate (L10); the F21 commitment and
+    F8's cost, as a stage 03 instruction before extraction starts (Round 1).
+  - Threat model (Round 1): in scope, an agent writing under `registry/` or running `verify`; a
+    staged proposal's fields reaching the person before a blind-sample record's blind line; a
+    crash that corrupts the registry; `verify` writing a record C6 refuses. Out of scope:
+    deliberate tampering by the owner (a known limit).
+- **Built:** in two PRs. Plan step 16's (decisions 1 to 6 and 16) carries this ADR; the items
+  marked "built in plan step 19" are that step's PR's.
+
+## Context
+Plan step 16 writes the extraction inputs (`units.yaml`, `prompts/extract-v1.md`, six golden
+records) and starts extraction; plan step 19 builds `regcorpus verify`, the only path into
+`registry/`. The spec leaves open:
+
+- What exactly a unit is beyond "a paragraph with its whole subtree", how cross-references are
+  found, and what a comment unit sees of the paragraph it interprets (R2a Input).
+- Which model, how it is invoked, what it writes, and who writes a record's envelope and ID.
+- How anyone knows extraction is complete before stage 03 draws the sample "from the full set".
+- How a blind re-derivation is presented and captured, what the person sees before the proposal
+  opens, and which surfaces may show anything staged before every sample ID has its blind line.
+- How `verify` writes safely (atomic, ordered, one writer at a time) and knows C6 will accept it.
+- How it refuses `script`, `expect` and `unbuffer`, which each give the child a real terminal.
+- The order after the blind sample: ascending ID puts an anchor rule before the records its
+  `applies_to` names, which C6 references refuses.
+- The owner's time: about 70 proposals and 7 records written by hand from 69 units, 163
+  operative anchors to sign off; the decision is due 2026-12-20, fallback 1 on 2026-12-18.
+
+## Options considered
+Each fork's options and the reasons for the choice are in the design's forks file (Links).
+
+- **F1 units:** (A) one size rule, operative nodes never split, 500 words; (B) top-level
+  paragraphs; (C) every operative anchor; (D) by hand.
+- **F2 context:** (A) regulation units see their comments, comment units the paragraph they
+  interpret, and propose commentary-only duties; (B) R2a's list as written; (C) a paragraph and
+  its comments in one call.
+- **F3 envelope:** (A) the writer; (B) the model.
+- **F4 repair:** (A) one repair turn; (B) none; (C) until clean.
+- **F5 invocation:** (A) Opus 5.5 via `claude -p`, no tools, safe mode, Go for the deterministic
+  pieces and a shell driver; (B) Go calling `claude`; (C) inputs assembled by hand; (D) both
+  models.
+- **F6 completeness:** (A) a manifest and `C6 extraction` in `--staging`; (B) the person
+  confirms; (C) nothing.
+- **F7 population:** (A) `manual` records excluded; (B) every staged ID.
+- **F8 blind screen:** (A) the unit only; (B) the unit and the action's anchor; (C) the ID only.
+- **F9 capture:** (A) a full record in `$EDITOR`, a mechanical comparison, the person's verdict,
+  "take mine"; (B) notes; (C) a questionnaire.
+- **F10 screen:** (A) one per record grouped by anchor, with unquoted spans; (B) one per field;
+  (C) A with a forced cursor walk.
+- **F11 edit:** (A) the whole record at the field's line; (B) a spliced field.
+- **F12 order:** (A) blind by hash, then by unit in document order, manual obligations, anchor
+  rules after their targets; (B) ascending ID.
+- **F13 rejection:** (A) a line for either method, empty sha256, staged file removed; (B) no line
+  in review; (C) keep the file.
+- **F14 commit:** (A) record, log, staged removal, recovery by removal; (B) journal and
+  roll-forward; (C) log first.
+- **F15 C6:** (A) `check.Run` with an overlay; (B) a local subset; (C) write, check, undo.
+- **F16 wrappers:** (A) terminal, `CLAUDECODE`, ancestors, fail closed; (B) terminal only; (C) A
+  plus interpreters.
+- **F17 queue:** (A) `regcorpus pending`; (B) prose only.
+- **F18 inventory:** (A) by hand, with `inventory --status`; (B) sign-off inside `verify`;
+  (C) no aid.
+- **F19 date:** (A) UTC; (B) local.
+- **F20 record:** (A) one ADR; (B) two.
+- **F21 branch flow:** (A) one integration branch, PR to main after the blind phase; (B) the usual
+  PR, ack on evidence; (C) uncommitted `staging/`.
+- **F22 goldens:** (A) copied into `staging/` and verified; (B) examples only.
+- **F23 UI:** (A) lines through the sink, raw mode for keys; (B) a full-screen TUI.
+
+## Decision
+Every fork's A (F8's B), as ruled in Rounds 1 to 3.
+
+### Extraction (plan step 16)
+1. **(F1)** `stages/02-extract/units.yaml` lists 69 units in review order. A unit is a node with
+   its whole subtree: in 1024.41, an operative node, a leaf, or a subtree of 500 words or fewer,
+   else split along its children; in Supplement I, every comment on one paragraph when 500 words
+   or fewer (`<paragraph ID>-interp`), else each comment with its sub-items. A unit holds at
+   least one anchor: a comment heading with no comment gets no unit and no call. Every operative
+   anchor of 1024.41 and its comments is in exactly one unit, and no anchor in two; each unit
+   root's ancestors are non-operative. The comments on a paragraph the rule split come straight
+   after the last regulation unit of its subtree and that unit's comments. Each unit lists
+   `xrefs`, anchor IDs found by a closed set of citation forms, approved by the person. A
+   generator drafts the file; a test holds the committed file to the invariants.
+2. **(F2)** A unit's call gets R2a's inputs and, for a regulation unit, the comments on its
+   paragraphs; for a comment unit, the paragraph it interprets with its whole subtree. A comment
+   unit's call proposes only duties its comments state that the paragraph doesn't.
+3. **(F5)** One call per unit to Opus 5.5 (`claude-opus-5-5`) through `claude -p`, with no tools,
+   `--safe-mode`, no MCP, a fresh temp directory, nothing persisted; the system prompt is the
+   prompt file and the user message `regcorpus extract --input <unit>`'s output.
+   `stages/02-extract/run.sh` drives it, one unit at a time. It prints totals only, never a
+   record ID, per-unit count or `unplaced` code, and its commits carry the fixed message
+   `Stage 02: extraction run (extract-v1)`.
+4. **(F3, F4)** The model writes record bodies only: no `name` and no envelope key, `kind`
+   included. `regcorpus extract --stage <unit>` takes the lock on `staging/`, refuses a record
+   holding either (Y01), derives each ID from the action's first cite (`RX-41-<NameFor(anchor)>-
+   <NN>`, decision 16; Y02 when that is no anchor of 1024.41 or its comments), refuses an action
+   whose name already has a record in `registry/records/` or a `verify.log` line (Y03; no
+   re-proposal), and sets `kind: obligation`, `rev: 1`, `status: active`, the prompt version and
+   `verification: {level: fetched}`. It renders with `registry.MarshalRecord`, asks C6
+   (`--staging`, on the would-be tree with the new files and the would-be manifest) and writes
+   nothing on any problem, printing each by the record's place `records[i]`, never a staged path
+   or ID; else it stores each file once and the unit's manifest line. One repair call per unit
+   gets those lines. One extraction uses one model, one CLI version and one prompt: `--stage`
+   refuses a run whose model, CLI or prompt hash differs from the manifest's earlier lines.
+5. **(F6)** `stages/02-extract/extracted.yaml` records per unit the prompt and its hash, one
+   input hash per attempt, the model, the CLI version, the UTC date, the IDs and `unplaced`
+   codes, never a field; or, for a unit that failed twice and was written by hand,
+   `hand_written: true`. `check --staging` gains `C6 extraction` (U01–U05, M01–M05; ADR 0021's
+   table), its lines in the closed form.
+6. **(F22, H3)** Six golden records in `stages/02-extract/golden/`, written by a person from the
+   skeleton `regcorpus extract --template` prints, `prompt_version: manual`, at `fetched`,
+   tested for the six shapes and C6's staged content rules, and copied into `staging/` before
+   extraction starts. Every hand-written anchor rule names only golden obligations until its turn
+   in `verify`, after the blind phase; plan step 17's (c)(2)(iv) rule is written after the blind
+   phase ends; a test on the committed staging set holds it.
+
+### Verification (built in plan step 19)
+7. **(F16)** `verify` refuses (exit 2, nothing written or created) without a terminal, with
+   `CLAUDECODE` set, or with an ancestor whose executable's base name is `script`, `expect`,
+   `unbuffer`, `tclsh*` or `claude`, or whose argv holds `claude-code`; the process table is read
+   with comm as the rest of the line after the second field; failing to read it refuses. A
+   seatbelt beside the R11 guard.
+8. **(F14)** `verify` refuses a checkout where the local `origin/main` isn't an ancestor of HEAD,
+   printing the remedy; it holds `l0.TryLock("registry")` for the session, as `inventory --init`
+   does; a first run answered `n` leaves nothing created.
+9. **(F7, F8, F9)** The first run passes the full stage 02 gate once (its lines as codes, no
+   staged path), draws the sample over staged records not written by hand, and writes the sample
+   line. Each sample ID, in hash order: the person sees the unit, its context and the action's
+   anchor IDs, writes a record in `$EDITOR` from a skeleton holding only those anchors' texts,
+   sees a field-by-field comparison, gives the verdict (agree when the proposal records what
+   theirs records, field for field, a quote's span aside), and accepts, edits, takes their own
+   (`manual`) or rejects: one line with the verdict. The blind state lives in `.verify/`, which
+   is git-ignored and not a cache; while a sample ID lacks its blind line and that state is
+   missing, `verify` refuses, and the only way on is to log the affected records as not blind
+   (Y06; decision 17). Until every sample ID has its blind line, `pending` lists only the
+   sample's items. Its text changes (M7) to stage 03's contract, plan step 19 and R2a's `verify`
+   bullets are made by plan step 19's PR; the stage 02 blind-sample bullet and the F21 line
+   (Spec changes) are made now, before extraction starts.
+10. **(F10, F11, F12, F23)** Then, once every sample ID has its line: by unit in `units.yaml`'s
+    order, records by ID; then hand-written obligations; then anchor rules after their
+    `applies_to` (one naming a rejected obligation is on the list with Y05, blocking nothing).
+    One screen per record, each cited anchor's verbatim text with the fields that quote it and
+    the spans no field quotes; single keys; the editor at the field's line; lines through the
+    sink, no ANSI. Later runs check registry-mode C6, the staged file under review and the lock,
+    not the whole staged set.
+11. **(F13)** A rejection writes `ID, rev, , by, on, <method>[, verdict]` and removes the staged
+    file (ADR 0021's P01 accepts the empty sha256 on `proposal_review`).
+12. **(F15, F14; H2)** Each commit is pre-checked with `check.Run` on the would-be tree; any
+    violation at the record or `verify.log` writes nothing. Then the record (`StoreOnce`, never
+    an overwrite, synced with its directory), then the whole log replaced atomically, then the
+    staged file removed. At start, temp files are removed, and a record with no line and no
+    committed version at HEAD, or a staged file with a line, is listed and removed on the
+    person's yes; a record with a matching line, or one HEAD holds, is never removed. `on` is
+    the UTC date (F19).
+13. **(F17)** `regcorpus pending [--json]` prints the queue `verify` walks.
+14. **(F18)** The inventory is signed off by hand; `regcorpus inventory --status` lists each
+    unsigned operative anchor with the records citing it.
+15. **C6** (built in plan step 13): G16, a staged record whose ID and rev a `verify.log` line
+    names.
+
+### Both
+16. **The record ID's name (H1; the architect's mapping):** `NameFor` takes the anchor ID's
+    segments after `1024-41-`, upper-cases each, and joins them with `-`, gluing a segment that
+    starts with a digit to the one before (`1024-41-c-2-v-A-1` → `C2-V-A1`;
+    `1024-41-b-1-interp-1-i` → `B1-INTERP1-I`). All 182 anchors of 1024.41 and its comments, the
+    163 operative ones included, map to distinct names the ID rule accepts (`TestNameFor`).
+    `extract --template` uses it, so hand-written records follow the one ID rule.
+17. **The not-blind line (M2; Round 3, Flag 1; built in plan step 19):** a sample record whose
+    blind state was lost is logged `ID, rev, <sha256 or empty>, by, on, blind_rederive,
+    not_blind`; `ParseLog` accepts the word, and `--complete`'s rate counts it outside both its
+    numerator and its denominator.
+
+### The writers' refusal codes
+Closed and value-free, in no C6 table (Y is a prefix no table uses):
+
+| Code | Who | Refuses when |
+|---|---|---|
+| Y01 | `extract --stage` | a record of the model's output holds `name` or an envelope key (`kind` included) |
+| Y02 | `extract --stage` | its action's first cite is not an anchor of 1024.41 or its comments |
+| Y03 | `extract --stage` | its action's name already has a record in `registry/records/` or a `verify.log` line |
+| Y04 | `verify` (plan step 19) | a sample ID has neither a staged file nor a line; remedy: restore the file from HEAD |
+| Y05 | `verify`, `pending` (plan step 19) | a staged anchor rule's `applies_to` names a rejected obligation: on the to-do list; blocks nothing |
+| Y06 | `verify` (plan step 19) | the log has a sample line, a sample ID lacks its blind line, and the blind state is missing |
+
+### The architect's choices (agent)
+- `extract --input`'s message parts and headings; the manifest's keys; `unplaced`'s four codes.
+- `NameFor` (decision 16); the place of a split paragraph's comments (decision 1); `.verify/`
+  for the blind state, drafts, `seen` marks and timing; `records[i]` in the repair turn.
+- `by` defaults to the sample line's, else `git config user.name` checked with the exported
+  name rule, confirmed once a run (plan step 19).
+- `l0.Lock`, `l0.TryLock` and `l0.Replace` exported (plan step 15 did it); `extract --stage`
+  locks `staging/`.
+- `verify <ID>` kept, refused when the order doesn't allow that record now (plan step 19).
+
+### The implementer's choices (agent), plan step 16
+- `units.yaml` and the manifest are read by a package of their own, `internal/units`, which
+  `internal/check` (`C6 extraction`) and `internal/extract` both import; in `internal/extract`
+  it would make an import cycle, since `extract --stage` calls `check.Run`.
+- U03 is any anchor in two units' content, not only an operative one, so C6 and `TestUnits`
+  hold one "no overlap". U02 and U03 name the anchor ID, M02 the unit ID; U05 and M01 give one
+  closed line per problem; M04 is for a set `prompt_version` other than `manual` (an empty one is
+  G03's).
+- The generator's `xrefs` leave out anchors the message already gives (the unit's content, its
+  ancestors, the comments on it, the paragraph it interprets).
+- Step 10's CLI version lock is not on main: `--stage` pins the model, CLI version and prompt
+  hash to the manifest's earlier lines instead (decision 4), and `run.sh` records
+  `claude --version`.
+- `--input` fences each golden in a yaml code block, so its comments don't read as the message's
+  headings, and leaves out a context part with no anchor. Goldens are held to C6's schema,
+  quotes, values, lead-ins and references rules; `--input` refuses with no golden.
+- `output.schema.json` lists a record's body keys and closes the object, so the CLI holds the
+  model to them; Y01 stays the writer's check.
+- New exports: `lookup.Index.Trees`, `registry.Text`, `registry.EnvelopeKeys`, `check.Text`.
+
+## Spec changes
+- `docs/03-spec.md`: header "Amended" gains ADR 0023; the decisions table gains row 23.
+- R2a **Input**: "A unit is a paragraph with its whole subtree, e.g. (c)(3)(i) with (A)–(F)." →
+  decision 1's unit rule; after "the golden records." the context of decision 2.
+- R2a **Output**: "proposed records in the fixed schema" → "proposed obligations in the fixed
+  schema, whose ID and envelope `regcorpus extract --stage` writes, never the model; anchor rules
+  are written by a person (decision 23)".
+- R2a **Gate**, `check --staging`: gains "and when extraction is incomplete: a unit of
+  `units.yaml` with no line in `stages/02-extract/extracted.yaml`, or a proposal no line lists
+  (decision 23)". Its `verify` bullets change in plan step 19's PR.
+- R2a **Contract**: gains "The model's input for a unit is `regcorpus extract --input <unit>`'s
+  output, and the manifest records each attempt's sha256 (decision 23)."
+- `docs/04-plan.md`: step 16 names what it builds; step 17's anchor rules; step 18 after step
+  19 merges; the file map gains `internal/units/`, `internal/extract/` and stage 02's files. Step
+  19's text changes in its PR.
+- `stages/02-extract/CONTRACT.md`: Inputs (decision 2's context; the goldens staged before
+  extraction), Outputs (the manifest), "Check that ends it" (`C6 extraction`), "Who may run it"
+  (`run.sh`; the anchor-rule rule; the blind-sample bullet of M7; the F21 line).
+- `stages/03-verify/CONTRACT.md`: the F21 line. The rest of decision 9's changes there are plan
+  step 19's.
+- `docs/adr/0021-c6-runs-one-rule-table.md`: an "Amended" line; the U and M rows filled.
+- `AGENTS.md`: the 02 row's "agent proposes into `staging/` only" → "agent runs `run.sh`;
+  proposes into `staging/` only".
+- `docs/adr/README.md`: the index row.
+
+## Consequences
+- The stage 02 gate means "complete": `check --staging` fails until every unit has a manifest
+  line. `verify` runs that gate once, at the draw; later starts aren't blocked by staged files
+  other than the one under review.
+- Every staged proposal already passes C6's content rules; the person reviews meaning.
+- C6 is asked, not copied: `extract --stage` (and `verify`, plan step 19) call `check.Run`, so a
+  rule added to C6 binds both writers at once.
+- The extraction story is reviewed as code only; its staged content is checked by C6 (F21, M11).
+- Owner time: about 3.5 hours in stage 02 and 13–16 hours central in stage 03 (9 to 24), with
+  fallback 1 as the plan's answer if the ETA passes 2026-12-18.
+- **Known limits:**
+  - The seatbelts (the guard, `verify`'s attended check) stop shortcuts, not attackers. A
+    process detached from its ancestors (reparented to PID 1: `nohup` with `setsid`, a command
+    sent to an already-running tmux or screen server, `at` or `launchd`, `ssh localhost`) that
+    also lacks `CLAUDECODE` gets past the attended check.
+  - C6 can't tell who wrote a record and a matching line; the person's own tampering (editing
+    `.verify/`, the log or records by hand) is out of scope.
+  - **The H1 channel is closed:** a staged record's ID carries no model text (its name is its
+    action anchor's), and no tool surface shows a staged ID, per-unit count or `unplaced` code
+    before every sample ID has its blind line (`pending`, the driver, `verify`'s gate output,
+    commit messages). What remains: the action's anchor is shown before the proposal (F8); the
+    ID's number above 01 says another record shares that anchor, a count and never a field
+    (Round 3, Flag 2).
+  - A lost `.verify/` costs the affected sample records their blindness: they are logged not
+    blind (decision 17).
+  - A blind re-derivation made after earlier proposals were seen can be shaped by them (the
+    sample is verified first, in hash order, to keep that small); one person verifies, seeds and
+    grades (the spec's self-verification risk).
+
+## Requirement IDs
+R2, R2a (Input, Golden records, Output, Gate, Contract), R3 (sign-off aid), R5 (C6 per-commit),
+R10 (`pending` for the walk test), R11 (the attended check beside the guard); the R2/R3
+decision-gate acceptance (the blind rate); decisions 1, 2, 4 and 9; ADRs 0019 to 0022.
+
+## Links
+- The design (revision 1), its forks and the rulings (Rounds 1 to 3): the team folder for plan
+  steps 16 and 19 (not committed), with `h1-name-check.sh`, kept as `TestNameFor`.
+- Plan step 16's PR (this ADR's), and plan step 19's: added as they open.
