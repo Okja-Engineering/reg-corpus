@@ -30,8 +30,9 @@ used any change is a new file, `extract-v2.md`.
 
 1. An agent copies `golden/*.yaml` into `staging/` unchanged, so `--stage`'s numbering and
    duplicate check see them.
-2. `make build`, then `stages/02-extract/run.sh` (every unit with no manifest line) or
-   `run.sh <unit> ...`. It prints totals only, and the IDs of units that failed twice.
+2. `make build`, then `stages/02-extract/run.sh <unit>` for one unit first (a call the CLI
+   refuses counts as a failed attempt), then `run.sh` (every unit with no manifest line). It
+   prints totals only, and the IDs of units that failed twice.
 3. The agent commits with the fixed message `Stage 02: extraction run (extract-v1)`.
 4. A unit that failed twice: the person writes its records (`prompt_version: manual`, from
    `--template`), and the agent adds the unit's line, `- unit: <unit>` with `hand_written: true`.
