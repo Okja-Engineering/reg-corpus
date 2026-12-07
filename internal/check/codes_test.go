@@ -112,9 +112,18 @@ func TestText(t *testing.T) {
 			t.Errorf("Text(%s) = %q, %v", c.code, got, ok)
 		}
 	}
-	for _, i := range registry.Issues() {
-		if got, ok := Text(i.Code); !ok || got != i.Msg {
-			t.Errorf("Text(%s) = %q, %v", i.Code, got, ok)
+	rows, _ := adrTables(t) // registry's rows: its own sync test holds them to its table
+	words := regexp.MustCompile(`^not one of the [a-z_.]+ words$`)
+	for c, r := range rows {
+		if strings.ContainsAny(c[:1], checkPrefixes) {
+			continue
+		}
+		got, ok := Text(c)
+		if words.MatchString(r[0]) && ok && strings.HasPrefix(got, "not one of ") {
+			continue // registry spells out "the <field> words"
+		}
+		if !ok || got != r[0] {
+			t.Errorf("Text(%s) = %q, %v; ADR %q", c, got, ok, r[0])
 		}
 	}
 	if got, ok := Text("Y01"); ok || got != "" {

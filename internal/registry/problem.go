@@ -112,6 +112,20 @@ type issue struct{ code, msg string }
 // E, Z and P rows.
 var issues []issue
 
+// Text is the message of the problem table's row with code code, and
+// whether the table has one: a writer that prints a staged record's
+// problem by its code and closed path (plan step 16's extract --stage, for
+// its repair turn; ADR 0023) prints the rule with it, never the file's
+// values.
+func Text(code string) (string, bool) {
+	for _, i := range issues {
+		if i.code == code {
+			return i.msg, true
+		}
+	}
+	return "", false
+}
+
 // problem declares a row of the problem table.
 func problem(code, msg string) issue {
 	i := issue{code, msg}

@@ -116,6 +116,24 @@ var unitsCodes = map[string]issue{
 	"M01": mSchema, "M02": mNoLine, "M03": mBadLine, "M04": mUnlisted, "M05": mListed,
 }
 
+// Text is the text of the code a line printed, and whether there is one:
+// a row of check's table, a coarse code, or a row of internal/registry's.
+// A writer that prints a closed line (extract --stage's repair turn; ADR
+// 0023) prints the rule's text with it; the table's text holds no value.
+func Text(code string) (string, bool) {
+	for _, i := range issues {
+		if i.code == code {
+			return i.text, true
+		}
+	}
+	for _, c := range coarses {
+		if c.code == code {
+			return c.text, true
+		}
+	}
+	return registry.Text(code)
+}
+
 // A coarse code (ADR 0021, decision 4): what a fine code whose condition
 // names an enum value prints as on a staged record, with the rule it
 // prints under and where.

@@ -36,6 +36,11 @@ var keyNames = func() []string {
 	return slices.Compact(out)
 }()
 
+// EnvelopeKeys returns the keys every record has, kind among them, in the
+// spec block's order, in a fresh slice: what extract --stage refuses in a
+// model's output, title aside, since the writer sets them (ADR 0023).
+func EnvelopeKeys() []string { return keys(newDecoder().envelopeFields(&Record{})) }
+
 // KeyNames returns every key the decoder reads, in any object, sorted,
 // each once, in a fresh slice: the alphabet of a staged record's closed
 // path (ADR 0021, decision 4), exactly the keys the decoder accepts.
