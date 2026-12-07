@@ -276,7 +276,8 @@ func TestShowJSON(t *testing.T) {
 	}
 }
 
-// TestShowRev: ID@rev prints the stored revision; another is exit 1, and
+// TestShowRev: ID@rev prints the stored revision; another, below or above
+// it, is exit 1, and
 // neither stream holds the stored one's number (7); an argument that is
 // neither an ID nor ID@rev is a usage error.
 func TestShowRev(t *testing.T) {
@@ -285,10 +286,12 @@ func TestShowRev(t *testing.T) {
 	if code, stdout, _ := show(c, obl1+"@7"); code != 0 || stdout != plain {
 		t.Errorf("@7: exit %d; want the record", code)
 	}
-	code, stdout, stderr := show(c, obl1+"@2")
-	want := "regcorpus show: registry/records/" + obl1 + ".yaml holds another revision than 2; the corpus keeps one revision of a record, and an earlier one is in git history or a release\n"
-	if code != 1 || stdout != "" || stderr != want || strings.Contains(stdout+stderr, "7") {
-		t.Errorf("@2: exit %d, stdout %q, stderr %q; want 1, %q", code, stdout, stderr, want)
+	for _, rev := range []string{"2", "8"} { // below and above the stored 7
+		code, stdout, stderr := show(c, obl1+"@"+rev)
+		want := "regcorpus show: registry/records/" + obl1 + ".yaml holds another revision than " + rev + "; the corpus keeps one revision of a record, and an earlier one is in git history or a release\n"
+		if code != 1 || stdout != "" || stderr != want || strings.Contains(stdout+stderr, "7") {
+			t.Errorf("@%s: exit %d, stdout %q, stderr %q; want 1, %q", rev, code, stdout, stderr, want)
+		}
 	}
 	for _, arg := range []string{"rx-41-showobl-01", obl1 + "@", obl1 + "@0", obl1 + "@07", "1024-41-a"} {
 		if code, stdout, stderr := show(c, arg); code != 2 || stdout != "" || !strings.HasPrefix(stderr, "regcorpus show: ") || !strings.Contains(stderr, "usage: regcorpus show") {
@@ -486,7 +489,9 @@ func TestShowStagingAnchorRules(t *testing.T) {
 }
 
 // TestShowRefuses: a record file in the store that doesn't parse, the
-// record's id not its file's name, a cite that doesn't resolve, a stored
+// record's id not its file's name, the record or another a symlink (each
+// read only as a regular file), a cite that doesn't resolve, the record's
+// or an applying anchor rule's (no rule that applies is dropped), a stored
 // source that refuses, an entry the staged-file rule refuses (with
 // --staging, the gate open), and registry/, registry/records/ or staging/
 // a symlink, each exit 1 with nothing printed and no record's content in
@@ -505,6 +510,14 @@ func TestShowRefuses(t *testing.T) {
 			[]string{obl2}, "regcorpus show: registry/records/" + obl2 + ".yaml doesn't parse: "},
 		{"its id is not its name", map[string]string{"registry/records/" + obl2 + ".yaml": obligation(rule4, 1, "Show misnamed", "1024-30-d", false, verified)}, nil,
 			[]string{obl2}, "regcorpus show: registry/records/" + obl2 + ".yaml: its id is not " + obl2 + ", its file's name; run regcorpus check\n"},
+		{"another record whose id is not its name", map[string]string{"registry/records/RX-41-SHOWBAD-01.yaml": anchorRule(rule4, "active", "Show misnamed rule", obl2, verified)}, nil,
+			[]string{obl2}, "regcorpus show: cannot list the anchor rules that apply: registry/records/RX-41-SHOWBAD-01.yaml: its id is not RX-41-SHOWBAD-01, its file's name; run regcorpus check\n"},
+		{"an applying rule's cite that doesn't resolve", map[string]string{"registry/records/" + rule1 + ".yaml": strings.Replace(anchorRule(rule1, "active", "Show rule one", obl1, verified), "1024-30-d", "1024-30-zz", 1)}, nil,
+			[]string{obl1}, "regcorpus show: registry/records/" + rule1 + ".yaml: anchor 1024-30-zz: "},
+		{"the record a symlink", nil, func(t *testing.T, root string) { moveAndLink(t, root, "registry/records/"+obl1+".yaml") },
+			[]string{obl1}, "regcorpus show: registry/records/" + obl1 + ".yaml is not a regular file; run regcorpus check\n"},
+		{"another record a symlink", nil, func(t *testing.T, root string) { moveAndLink(t, root, "registry/records/"+rule2+".yaml") },
+			[]string{obl1}, "regcorpus show: cannot list the anchor rules that apply: registry/records/" + rule2 + ".yaml is not a regular file; run regcorpus check\n"},
 		{"a cite that doesn't resolve", map[string]string{"registry/records/" + obl2 + ".yaml": obligation(obl2, 1, "Show unresolved", "1024-41-zz", false, verified)}, nil,
 			[]string{obl2}, "regcorpus show: registry/records/" + obl2 + ".yaml: anchor 1024-41-zz: "},
 		{"a stored source that refuses", nil, func(t *testing.T, root string) {
