@@ -107,7 +107,7 @@ var (
 	mNoLine    = problem("M02", ruleExtraction, "a unit with no manifest line")
 	mBadLine   = problem("M03", ruleExtraction, "a manifest line for no unit, or two for one")
 	mUnlisted  = problem("M04", ruleExtraction, "a staged record whose prompt_version isn't manual, listed under no manifest line")
-	mListed    = problem("M05", ruleExtraction, "an ID listed under two manifest lines")
+	mListed    = problem("M05", ruleExtraction, "an ID listed twice in the manifest, under two lines or under one")
 )
 
 // unitsCodes are units/'s codes for units.yaml and the manifest, by code.

@@ -383,7 +383,7 @@ path or field holding what `strconv.Quote` would escape prints quoted; `<…>` i
 | M02 | a unit with no manifest line | — | n/a |
 | M03 | a manifest line for no unit, or two for one | — | n/a |
 | M04 | a staged record whose `prompt_version` isn't `manual`, listed under no manifest line | — | M04 |
-| M05 | an ID listed under two manifest lines | — | n/a |
+| M05 | an ID listed twice in the manifest, under two lines or under one | — | n/a |
 
 **Staged codes** (each names no enum value; its members' conditions span two or more):
 

@@ -82,6 +82,9 @@ func TestExtractionLines(t *testing.T) {
 			[]string{"C6 extraction: staging/" + id1 + ".yaml: <document>: M04"}},
 		{"an ID under two lines", merge(stagedFiles(ext), map[string]string{extractedLog: modelLine("1024-41-a", id1) + modelLine("1024-41-b", id1) + handWritten(without("1024-41-a")[1:]...)}), nil,
 			[]string{manifestLine + "[1].ids[0]: M05"}},
+		// The same defect, an ID listed twice, under one line (M05's text says so).
+		{"an ID twice under one line", merge(stagedFiles(ext), map[string]string{extractedLog: modelLine("1024-41-a", id1, id1) + handWritten(without("1024-41-a")...)}), nil,
+			[]string{manifestLine + "[0].ids[1]: M05"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := corpus(t, tc.files)
