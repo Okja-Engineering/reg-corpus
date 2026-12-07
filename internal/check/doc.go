@@ -8,9 +8,12 @@
 //     the structure of staging/ (schema, file names, id, level fetched, and
 //     no verify.log line already naming a proposal's ID and rev).
 //   - --staging (the check that ends stage 02, R2a): the top-level names,
-//     registry/ and registry/records/ as real directories, L0, and every rule
+//     registry/ and registry/records/ as real directories, L0, every rule
 //     on staged records: schema, quotes, values, lead-ins, references,
-//     prompt_version, duplicates.
+//     prompt_version, duplicates; and, since plan step 16 (ADR 0023),
+//     C6 extraction (extraction.go): units.yaml's invariants (U01 to U05,
+//     through internal/units) and the manifest's (M01 to M05), so the
+//     gate means stage 02 is complete.
 //   - --corpus --complete (the decision gate): --corpus, then every
 //     operative anchor of an inventoried section cited by an active record or
 //     na (C6 coverage) and reviewed (C6 reviewed), C6 topics, and a report
@@ -36,7 +39,11 @@
 // closed form, "C6 <rule>: staging/<ID>.yaml: <path>: <code>", its path
 // from registry.KeyNames, indices, "<key N>" or "<document>" and its code a
 // staged code (a W code where a fine one would name an enum value), so it
-// carries nothing of the proposal.
+// carries nothing of the proposal. A line about units.yaml or the
+// extraction manifest is closed too (ADR 0023): its path an index, a
+// key, or a unit's or anchor's ID, and its code; the manifest lists staged
+// IDs and unplaced codes. Text gives any code's text, for a writer that
+// prints a closed line with it (extract --stage's repair turn).
 //
 // The corpus is read from a git tree (LoadTree: the commit's raw blobs; the
 // pre-commit hook and CI), its sources/ copied, refusing, to a temporary
@@ -56,6 +63,5 @@
 // record in no topic (plan step 20; until then --complete prints one C6
 // topics line and can't pass); an ID from the previous release missing
 // (with the release work, after accept); the skill's 8-word rule (plan step
-// 23); C6 extraction on stages/02-extract's manifests (plan step 16, which
-// the snapshot already reads); the consumer checks C1–C5 (plan step 22).
+// 23); the consumer checks C1–C5 (plan step 22).
 package check

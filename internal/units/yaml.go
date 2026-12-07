@@ -78,12 +78,18 @@ func mapping(item *yaml.Node) (map[string]*yaml.Node, bool) {
 	return m, true
 }
 
-// str is n's value as a non-empty string scalar, or false.
+// str is n's value, as written, when it is a non-empty scalar YAML reads
+// as a string, a date, or a number (a date written plain, 2026-12-09, or a
+// sha256 of digits), or false: never a null or a boolean.
 func str(n *yaml.Node) (string, bool) {
-	if n == nil || !plain(n) || n.Kind != yaml.ScalarNode || n.ShortTag() != "!!str" || n.Value == "" {
+	if n == nil || !plain(n) || n.Kind != yaml.ScalarNode || n.Value == "" {
 		return "", false
 	}
-	return n.Value, true
+	switch n.ShortTag() {
+	case "!!str", "!!timestamp", "!!int", "!!float":
+		return n.Value, true
+	}
+	return "", false
 }
 
 // strs is n's items as strings, each checked by ok, the problems at

@@ -303,7 +303,7 @@ func closedForm() *regexp.Regexp {
 		names = append(names, regexp.QuoteMeta(n))
 	}
 	seg := `(?:` + strings.Join(names, "|") + `|<key [1-9][0-9]*>)`
-	return regexp.MustCompile(`^C6 (schema|quotes|values|lead-ins|hashes|registry-state|references|duplicates): ` +
+	return regexp.MustCompile(`^C6 (schema|quotes|values|lead-ins|hashes|registry-state|references|duplicates|extraction): ` +
 		`(staging/RX-41-[A-Z][A-Z0-9]*(-[A-Z][A-Z0-9]*)*-[0-9]{2,}\.yaml: (<document>|` + seg + `(\[[0-9]+\])*(\.` + seg + `(\[[0-9]+\])*)*)` +
 		`|staging: ([A-Za-z0-9._-]{1,80}|<entry [1-9][0-9]*>|<document>)): ([A-Z][0-9]{2})$`)
 }

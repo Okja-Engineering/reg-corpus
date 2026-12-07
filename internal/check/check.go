@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -38,7 +39,7 @@ type Violation struct {
 }
 
 func (v Violation) String() string {
-	if isStaged(v.Path) {
+	if closed(v.Path) {
 		field := v.Field
 		if field == "" {
 			field = registry.Document
@@ -60,6 +61,11 @@ func (v Violation) String() string {
 // the closed form.
 func isStaged(p string) bool { return p == stagingDir || strings.HasPrefix(p, stagingDir+"/") }
 
+// closed reports whether a line about p is in the closed form: p is
+// staging/ or under it, or one of stage 02's manifests, whose manifest
+// lists staged IDs and unplaced codes (ADR 0023, decision 5).
+func closed(p string) bool { return isStaged(p) || slices.Contains(manifests, p) }
+
 // quoteIfNeeded returns s, or s quoted when strconv.Quote would escape any of it.
 func quoteIfNeeded(s string) string {
 	if q := strconv.Quote(s); q[1:len(q)-1] != s {
@@ -72,7 +78,7 @@ func quoteIfNeeded(s string) string {
 // About a staged file it is in the closed form: staged's code, rule and
 // path.
 func violation(i issue, path, field, detail string) Violation {
-	if isStaged(path) {
+	if closed(path) {
 		code, rule, at := staged(i.code, i.rule, field)
 		return Violation{Rule: rule, Path: path, Field: at, Code: code}
 	}
@@ -157,7 +163,11 @@ can't be read, or a temporary directory can't be made).
   --staging         the gate that ends stage 02 (R2a): top-level names, L0,
                     registry/ and registry/records/ real directories, and
                     every rule on staged records: schema, quotes, values,
-                    lead-ins, references, prompt_version, duplicates
+                    lead-ins, references, prompt_version, duplicates; and
+                    C6 extraction: stages/02-extract/units.yaml covers
+                    every operative anchor once, and its manifest,
+                    extracted.yaml, has one line per unit, listing every
+                    proposal not written by hand (U01-U05, M01-M05)
   --root DIR        the corpus root (default "."); with --tree, any
                     directory in its git repository
   --tree TREE-ISH   check this git tree's committed bytes instead of the
@@ -165,14 +175,16 @@ can't be read, or a temporary directory can't be made).
 
 A line about a file under staging/ is "C6 <rule>: staging/<ID>.yaml:
 <path>: <code>", its path keys, indices or <key N> and its code from ADR
-0021's table, so it shows nothing of the proposal; any other line gives
-the problem's text. The working tree is read as it is, files git ignores
-included (delete stray files such as .DS_Store before committing).
+0021's table, so it shows nothing of the proposal; a line about
+units.yaml or extracted.yaml is closed too, its path an index, a key, or
+a unit's or anchor's ID; any other line gives the problem's text. The
+working tree is read as it is, files git ignores included (delete stray
+files such as .DS_Store before committing).
 
 Not built yet: a topic mapping an ID that doesn't exist (plan step 20); an
 ID from the previous release missing (with the release work, after
-accept); the skill's 8-word rule (plan step 23); C6 extraction (plan step
-16); the consumer checks C1-C5 (plan step 22).
+accept); the skill's 8-word rule (plan step 23); the consumer checks
+C1-C5 (plan step 22).
 `
 
 // Main runs `regcorpus check` with args (excluding the subcommand name) on
