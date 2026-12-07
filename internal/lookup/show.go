@@ -73,12 +73,12 @@ store that doesn't parse, isn't a regular file, or whose id isn't its
 file's name; an anchor a record cites that doesn't resolve, or whose
 source refuses, as regcorpus text would refuse it; registry/,
 registry/records/ or staging/ a symlink or a file, or named in another
-case beside such an entry; with --staging, the gate above, a verify.log
-that doesn't parse, or an entry of staging/ the rule above refuses. Exit
-2: a usage error (no ID, more than one, an argument that is neither <ID>
-nor <ID>@rev, a flag but --staging, --json and -h), no
-sources/ecfr/title-12/ (not the corpus root), a file that can't be read,
-or a write to stdout that fails.
+case beside such an entry; with --staging, the gate above, a
+registry/verify.log that isn't a regular file or doesn't parse, or an
+entry of staging/ the rule above refuses. Exit 2: a usage error (no ID,
+more than one, an argument that is neither <ID> nor <ID>@rev, a flag but
+--staging, --json and -h), no sources/ecfr/title-12/ (not the corpus
+root), a file that can't be read, or a write to stdout that fails.
 `
 
 // Where show reads records: the registry and staging/ (stages 02 and 03),
