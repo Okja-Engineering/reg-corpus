@@ -181,6 +181,13 @@ func removeLeftovers(root string) error {
 	return nil
 }
 
+// clock is the time --stage dates a manifest line by, and lockDir how it
+// takes a directory's lock; tests set them (export_test.go).
+var (
+	clock   = time.Now
+	lockDir = l0.Lock
+)
+
 // lockStaging creates staging/ under root if it is missing, a real
 // directory, and takes its lock, waiting while another holder has it.
 func lockStaging(root string) (func(), error) {
@@ -191,7 +198,7 @@ func lockStaging(root string) (func(), error) {
 	if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
 		return nil, err
 	}
-	return l0.Lock(dir)
+	return lockDir(dir)
 }
 
 // stage writes one call's proposals (Main's usage).
@@ -266,7 +273,7 @@ func (c *cmd) staged(s stageArgs) (int, error) {
 	var paths []string
 	line := units.Line{
 		Unit: s.unit, Prompt: promptVersion, PromptSHA256: promptSHA, Inputs: s.inputs,
-		Model: s.model, CLI: s.cli, On: time.Now().UTC().Format("2006-01-02"), IDs: []registry.ID{}, Unplaced: []units.Unplaced{},
+		Model: s.model, CLI: s.cli, On: clock().UTC().Format("2006-01-02"), IDs: []registry.ID{}, Unplaced: []units.Unplaced{},
 	}
 	for i, raw := range *out.Records {
 		var obj map[string]json.RawMessage

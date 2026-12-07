@@ -12,6 +12,7 @@ package extract_test
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/okja-engineering/reg-corpus/internal/check"
 	"github.com/okja-engineering/reg-corpus/internal/ecfr"
+	"github.com/okja-engineering/reg-corpus/internal/extract"
 	"github.com/okja-engineering/reg-corpus/internal/l0"
 	"github.com/okja-engineering/reg-corpus/internal/registry"
 	"github.com/okja-engineering/reg-corpus/internal/units"
@@ -66,8 +68,6 @@ func stage(t *testing.T, root, unit, out string, hashes ...string) (int, string,
 
 func itoa(n int) string { return string(rune('0' + n)) }
 
-func today() string { return time.Now().UTC().Format("2006-01-02") }
-
 func promptSHA() string {
 	h := sha256.Sum256([]byte(prompt))
 	return hex.EncodeToString(h[:])
@@ -89,6 +89,9 @@ func manifest(t *testing.T, root string) []units.Line {
 
 func TestStageWrites(t *testing.T) {
 	root := fixture(t, nil)
+	// The clock reads just before midnight UTC, in another zone: the line
+	// is dated by the UTC date --stage read, whenever the test runs.
+	extract.SetClock(t, func() time.Time { return time.Date(2026, 12, 9, 19, 59, 59, 0, time.FixedZone("EST", -5*3600)) })
 	code, out, errOut := stage(t, root, "1024-41-d", output(`[]`, body))
 	if code != 0 || out != "staged 1 record\n" || errOut != "" {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
@@ -110,7 +113,7 @@ func TestStageWrites(t *testing.T) {
 	}
 	want := units.Line{
 		Unit: "1024-41-d", Prompt: "extract-v1", PromptSHA256: promptSHA(), Inputs: []string{h1},
-		Model: model, CLI: cli, On: today(), IDs: []registry.ID{"RX-41-D-02"},
+		Model: model, CLI: cli, On: "2026-12-10", IDs: []registry.ID{"RX-41-D-02"},
 	}
 	if got := manifest(t, root); len(got) != 1 || !same(got[0], want) {
 		t.Errorf("manifest %+v, want %+v", got, want)
@@ -225,25 +228,48 @@ func TestStageRefuses(t *testing.T) {
 	}
 }
 
+// TestStageWaitsForTheLock holds staging/'s lock while --stage runs: the
+// writer says when it asks for the lock and when it has it, so the test
+// knows it is waiting, and the order of events shows it took the lock only
+// after the test released it. No timing window; the writer's goroutine
+// touches no t.
 func TestStageWaitsForTheLock(t *testing.T) {
 	root := fixture(t, nil)
 	unlock, err := l0.Lock(filepath.Join(root, "staging"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	events := make(chan string, 3)
+	extract.SetLock(t, func(dir string) (func(), error) {
+		events <- "asked"
+		u, err := l0.Lock(dir)
+		events <- "locked"
+		return u, err
+	})
+	from := filepath.Join(t.TempDir(), "out.json")
+	if err := os.WriteFile(from, []byte(output(`[]`, body)), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan int)
 	go func() {
-		code, _, _ := stage(t, root, "1024-41-d", output(`[]`, body))
-		done <- code
+		done <- extract.Main(ecfr.Corpus, root, []string{"--stage", "1024-41-d", "--attempt", "1", "--inputs", h1,
+			"--model", model, "--cli", cli, "--from", from}, io.Discard, io.Discard)
 	}()
 	select {
-	case <-done:
-		t.Fatal("ran while staging/ was locked")
-	case <-time.After(300 * time.Millisecond):
+	case e := <-events:
+		if e != "asked" {
+			t.Fatalf("first event %q, want asked", e)
+		}
+	case code := <-done:
+		t.Fatalf("exit %d without asking for staging/'s lock", code)
 	}
+	events <- "released"
 	unlock()
 	if code := <-done; code != 0 {
 		t.Errorf("exit %d after the lock was released", code)
+	}
+	if a, b := <-events, <-events; a != "released" || b != "locked" {
+		t.Errorf("events after asking: %q, %q; want released, then locked", a, b)
 	}
 }
 
