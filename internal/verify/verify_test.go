@@ -1,10 +1,12 @@
 // Tests for the interactive-terminal requirement of `regcorpus verify`
-// (R2a: requires an interactive terminal; R11: a person runs it).
+// (R2a: requires an interactive terminal; R11: a person runs it), and that
+// the package has no network code.
 package verify
 
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -98,5 +100,27 @@ func TestMainInATerminalIsNotImplementedYet(t *testing.T) {
 	}
 	if strings.Contains(errb.String(), refusal) {
 		t.Fatal("refused a terminal")
+	}
+}
+
+// TestVerifyHasNoNetworkCode: stage 03's writers are offline by
+// construction, as internal/lookup is: neither internal/verify nor anything
+// it imports is net, net/http or internal/ecfr.
+func TestVerifyHasNoNetworkCode(t *testing.T) {
+	gobin, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatalf("go is required: %v", err)
+	}
+	out, err := exec.Command(gobin, "list", "-deps", ".").Output()
+	if err != nil {
+		t.Fatalf("go list -deps: %v", err)
+	}
+	if !strings.Contains(string(out), "github.com/okja-engineering/reg-corpus/internal/verify\n") {
+		t.Fatalf("go list -deps listed %q; want internal/verify's dependencies", out)
+	}
+	for _, d := range strings.Fields(string(out)) {
+		if d == "net/http" || d == "net" || d == "github.com/okja-engineering/reg-corpus/internal/ecfr" {
+			t.Errorf("internal/verify depends on %s", d)
+		}
 	}
 }

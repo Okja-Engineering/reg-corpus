@@ -217,6 +217,48 @@ func TestShowPrintsARecord(t *testing.T) {
 	}
 }
 
+// TestShowPlainBytes: show's plain output, byte for byte, for a record with
+// no anchor rule: the header line, the record as canonical block YAML
+// (indented two spaces, a list two more under its key, the date-shaped on
+// quoted), an empty line, the anchor block, an empty line and "anchor
+// rules: none". Only the anchor's own text and sha256 come from the corpus.
+func TestShowPlainBytes(t *testing.T) {
+	c := withComments(showRoot(t, nil))
+	a, err := c.Anchor("1024-30-d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `RX-41-SHOWOBL-02@1 registry/records/RX-41-SHOWOBL-02.yaml
+id: RX-41-SHOWOBL-02
+rev: 1
+prompt_version: extract-v1
+kind: obligation
+status: active
+title: Show obligation two
+modality: obligation
+duty_holder: test party
+action:
+  summary: Show obligation two action
+  cite:
+    - 1024-30-d
+  text: alpha bravo charlie delta Show obligation two
+verification:
+  level: text-verified
+  by: Test Person
+  on: "2026-12-06"
+  method: proposal_review
+
+1024-30-d
+` + a.Text + `
+sha256: ` + a.SHA256 + `
+
+anchor rules: none
+`
+	if code, stdout, stderr := show(c, obl2); code != 0 || stdout != want || stderr != "" {
+		t.Errorf("exit %d, stderr %q, stdout:\n%s\nwant exit 0, stdout:\n%s", code, stderr, stdout, want)
+	}
+}
+
 // showJSON is --json's object.
 type showJSON struct {
 	Path    string          `json:"path"`

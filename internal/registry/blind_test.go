@@ -78,6 +78,17 @@ func TestBlindSampleOrder(t *testing.T) {
 	}
 }
 
+// TestBlindSampleSkipsNil: a nil record in the set is neither drawn nor
+// counted.
+func TestBlindSampleSkipsNil(t *testing.T) {
+	rs := proposals(10, "extract-v1")
+	want := registry.BlindSample(rs)
+	s := registry.BlindSample(append(append([]*registry.Record{nil}, rs...), nil))
+	if s.SetSize != 10 || !slices.Equal(s.IDs, want.IDs) {
+		t.Errorf("sample %v of %d; want %v of 10", s.IDs, s.SetSize, want.IDs)
+	}
+}
+
 // TestBlindSampleLeavesOutManualRecords: a record written by hand is never
 // in the sample nor counted in the set, whatever its hash.
 func TestBlindSampleLeavesOutManualRecords(t *testing.T) {
