@@ -170,6 +170,7 @@ func TestUsageListsCommandsAndWhatIsNotBuilt(t *testing.T) {
 		`meta set <section> version_fr_citations "<vol> FR <page>" ...`,
 		"parse <section> ...",
 		"inventory --init",
+		"show [--staging] [--json] <ID>[@rev]",
 		"text [--json] <anchor>",
 		"verify <ID>",
 		"not implemented yet (plan step 19)",
@@ -239,6 +240,9 @@ func TestDispatch(t *testing.T) {
 		{"inventory help", []string{"inventory", "-h"}, 0, "usage: regcorpus inventory --init\n", ""},
 		{"inventory no --init", []string{"inventory"}, 2, "", "regcorpus inventory: no --init"},
 		{"inventory not a corpus", []string{"inventory", "--init"}, 2, "", "regcorpus inventory: . is not a corpus root"},
+		{"show help", []string{"show", "-h"}, 0, "usage: regcorpus show [--staging] [--json] <ID>[@rev]\n", ""},
+		{"show no ID", []string{"show"}, 2, "", "regcorpus show: no ID"},
+		{"show not a corpus", []string{"show", "RX-41-TEST-01"}, 2, "", "regcorpus show: . is not a corpus root"},
 		{"text help", []string{"text", "-h"}, 0, "usage: regcorpus text [--json] <anchor>\n", ""},
 		{"text no anchor", []string{"text"}, 2, "", "regcorpus text: no anchor"},
 		{"text not a corpus", []string{"text", "1024-41-b-2-i-B"}, 2, "", "regcorpus text: . is not a corpus root"},
@@ -408,6 +412,38 @@ func derivedSource(t *testing.T, edit func(string) string) func(*testing.T) stri
 	}
 }
 
+// showRecord is a record in registry/records/ for show to print (plan step
+// 15): placeholder words, its cite an anchor of 1024.41, which a
+// derivedSource root holds.
+const showRecord = `id: RX-41-TEST-01
+rev: 1
+prompt_version: manual
+kind: obligation
+status: active
+title: Show test fixture
+modality: obligation
+duty_holder: test party
+action: { summary: test action, cite: 1024-41-b-2-i, text: "alpha bravo charlie delta" }
+verification: { level: text-verified, by: Test Person, on: 2026-12-06, method: proposal_review }
+`
+
+// withRecord returns a maker of make's roots, each holding showRecord at
+// registry/records/RX-41-TEST-01.yaml.
+func withRecord(make func(*testing.T) string) func(*testing.T) string {
+	return func(t *testing.T) string {
+		t.Helper()
+		root := make(t)
+		dir := filepath.Join(root, "registry", "records")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "RX-41-TEST-01.yaml"), []byte(showRecord), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return root
+	}
+}
+
 // committedComments is supplement-i/41's committed files, Supplement I's
 // comments on 1024.41 (plan step 8, ADR 0016), by name in its directory:
 // a paragraph of 1024.41 prints the IDs of the comments on it, read from
@@ -464,6 +500,7 @@ func TestEveryCommandWritesThroughTheSink(t *testing.T) {
 		"inventory": ecfr.InventoryMain,
 		"meta":      ecfr.MetaMain,
 		"parse":     ecfr.ParseMain,
+		"show":      ecfr.ShowMain,
 		"text":      ecfr.TextMain,
 	}
 	fake := func(_ []string, stdout, stderr io.Writer) int {
@@ -500,6 +537,7 @@ func TestEveryCommandWritesThroughTheSink(t *testing.T) {
 	payloadTree := derivedSource(t, func(raw string) string {
 		return strings.Replace(raw, "(B) Notify the borrower", "(B) Notify"+textPayload.raw+" the borrower", 1)
 	})
+	recorded := withRecord(tree)
 	faked := map[string]bool{}
 	for _, tc := range []struct {
 		name string
@@ -570,6 +608,18 @@ func TestEveryCommandWritesThroughTheSink(t *testing.T) {
 		{name: "parse: a stored source", args: []string{"parse", "1024.41"}, root: stored, lines: true},
 		{name: "parse: a payload name in the raw XML", args: []string{"parse", "1024.41"}, root: badName, stderr: namePayload},
 		{name: "parse: the sinks", args: []string{"parse"}, fake: true, stdout: argPayload, stderr: argPayload},
+
+		{name: "show -h", args: []string{"show", "-h"}, lines: true},
+		{name: "show: no ID", args: []string{"show"}},
+		{name: "show: two IDs", args: []string{"show", "RX-41-TEST-01", "RX-41-TEST-02"}},
+		{name: "show: a payload flag", args: []string{"show", "-" + argPayload.raw, "RX-41-TEST-01"}, stderr: argPayload},
+		{name: "show: a payload ID", args: []string{"show", argPayload.raw}, stderr: quotedPayload},
+		{name: "show: not the corpus root", args: []string{"show", "RX-41-TEST-01"}},
+		{name: "show: no such record", args: []string{"show", "RX-41-TEST-02"}, root: recorded},
+		{name: "show: a record", args: []string{"show", "RX-41-TEST-01"}, root: recorded, lines: true},
+		{name: "show: --json", args: []string{"show", "--json", "RX-41-TEST-01"}, root: recorded, lines: true},
+		{name: "show: --staging, withheld", args: []string{"show", "--staging", "RX-41-TEST-01"}, root: recorded},
+		{name: "show: the sinks", args: []string{"show"}, fake: true, stdout: argPayload, stderr: argPayload},
 
 		{name: "text -h", args: []string{"text", "-h"}, lines: true},
 		{name: "text: no anchor", args: []string{"text"}},
@@ -674,6 +724,9 @@ func TestAStdoutThatCantBeWrittenExits2(t *testing.T) {
 		{"help", []string{"help"}, nil, 0},
 		{"inventory -h", []string{"inventory", "-h"}, nil, 0},
 		{"inventory --init", []string{"inventory", "--init"}, tree, 0},
+		{"show -h", []string{"show", "-h"}, nil, 0},
+		{"show", []string{"show", "RX-41-TEST-01"}, withRecord(tree), 0},
+		{"show --json", []string{"show", "--json", "RX-41-TEST-01"}, withRecord(tree), 0},
 		{"text -h", []string{"text", "-h"}, nil, 0},
 		{"text", []string{"text", "1024-41-b-2-i-B"}, tree, 0},
 		{"text --json", []string{"text", "--json", "1024-41-b-2"}, tree, 0},
@@ -741,6 +794,7 @@ func TestBuiltBinaryExitCodes(t *testing.T) {
 		{"parse unknown section", []string{"parse", "1024.99"}, 2, "", `regcorpus parse: unknown section "1024.99"`},
 		{"text no anchor", []string{"text"}, 2, "", "regcorpus text: no anchor"},
 		{"inventory no --init", []string{"inventory"}, 2, "", "regcorpus inventory: no --init"},
+		{"show no ID", []string{"show"}, 2, "", "regcorpus show: no ID"},
 		{"verify < /dev/null", []string{"verify", "RX-41-TEST-01"}, 2, "", "regcorpus verify requires an interactive terminal"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

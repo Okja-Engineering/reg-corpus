@@ -56,6 +56,18 @@ func FuzzParseRecord(f *testing.F) {
 		if !reflect.DeepEqual(back, r) {
 			t.Fatalf("round trip differs:\n%#v\n%#v", back, r)
 		}
+		// MarshalRecord's invariant (plan step 15; ADR 0022): its block
+		// YAML reads back as the record too.
+		y, err := registry.MarshalRecord(*r)
+		if err != nil {
+			t.Fatalf("MarshalRecord: %v", err)
+		}
+		if back, err = registry.ParseRecord(y); err != nil {
+			t.Fatalf("ParseRecord(MarshalRecord): %v\n%s", err, y)
+		}
+		if !reflect.DeepEqual(back, r) {
+			t.Fatalf("MarshalRecord's round trip differs:\n%#v\n%#v", back, r)
+		}
 	})
 }
 
