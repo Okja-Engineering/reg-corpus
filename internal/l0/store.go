@@ -49,7 +49,10 @@ const TempPattern = ".fetch-*"
 // so what StoreOnce reports storing, or finding with the same bytes, is the
 // name git records. What is at p is compared only as a regular file: a
 // symlink there, even to the same bytes, or a directory, is a *Conflict, so
-// nothing is read, or found unchanged, through a link.
+// nothing is read, or found unchanged, through a link. stored true with an
+// error is a file linked into place whose directory's sync then failed
+// (landed): p holds body, and the error says so; the caller reports the
+// file as stored.
 func StoreOnce(root, p string, body []byte) (stored bool, err error) {
 	if err := RealDirs(root, path.Dir(p)); err != nil {
 		return false, err
@@ -92,15 +95,17 @@ func StoreOnce(root, p string, body []byte) (stored bool, err error) {
 // changed while files were being written, and an earlier file may be
 // written. Every error names p ("writing p: ..."), not only the temporary
 // file, and is never a *Conflict (which means nothing was written), not
-// even RealDirs' or regularAt's.
+// even RealDirs' or regularAt's. It returns whether p was written: an error
+// before the rename is "writing p: ..." and written false; one after it,
+// the directory's sync, says p is written (landed), with written true.
 func Replace(root, p string, body []byte) (written bool, err error) {
 	if err := replaceAt(root, p, body); err != nil {
 		return false, fmt.Errorf("writing %s: %v", p, err)
 	}
-	return true, nil
+	return true, landed(filepath.Join(root, filepath.FromSlash(p)), p)
 }
 
-// replaceAt is Replace, its errors as they come.
+// replaceAt is Replace up to the rename, its errors as they come.
 func replaceAt(root, p string, body []byte) error {
 	if err := RealDirs(root, path.Dir(p)); err != nil {
 		return err
@@ -114,10 +119,19 @@ func replaceAt(root, p string, body []byte) error {
 		return err
 	}
 	defer os.Remove(tmp)
-	if err := os.Rename(tmp, full); err != nil {
-		return err
+	return os.Rename(tmp, full)
+}
+
+// landed syncs the directory of full, the file at slash path p just linked
+// or renamed into place, so it is on disk before the caller goes on: a
+// record before its verify.log line (plan step 19). Its error says p is
+// written, since it is, and that a crash may yet lose it: not "writing p",
+// which says it isn't.
+func landed(full, p string) error {
+	if err := syncDir(filepath.Dir(full)); err != nil {
+		return fmt.Errorf("%s is written, but %w, so a crash may yet lose it", p, err)
 	}
-	return syncDir(filepath.Dir(full))
+	return nil
 }
 
 // syncDirFile syncs an open directory: a variable only so that a test can
@@ -125,17 +139,15 @@ func replaceAt(root, p string, body []byte) error {
 // reaches.
 var syncDirFile = (*os.File).Sync
 
-// syncDir syncs the directory dir, so an entry just linked or renamed into
-// it is on disk before the caller goes on: a record before its verify.log
-// line (plan step 19).
+// syncDir syncs the directory dir; any error, opening it included, is
+// "syncing dir: ...".
 func syncDir(dir string) error {
 	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	err = syncDirFile(d)
-	if cerr := d.Close(); err == nil {
-		err = cerr
+	if err == nil {
+		err = syncDirFile(d)
+		if cerr := d.Close(); err == nil {
+			err = cerr
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("syncing %s: %w", dir, err)
@@ -174,7 +186,7 @@ func writeTemp(dir string, body []byte) (string, error) {
 func link(tmp, full, p string, body []byte) (stored bool, err error) {
 	err = os.Link(tmp, full)
 	if err == nil {
-		return true, syncDir(filepath.Dir(full))
+		return true, landed(full, p)
 	}
 	if !errors.Is(err, fs.ErrExist) {
 		return false, fmt.Errorf("storing %s: a file is placed by hard link so it never overwrites one, and the link failed (a filesystem without hard links, such as FAT or exFAT, can't hold the corpus): %w", p, err)

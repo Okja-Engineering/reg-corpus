@@ -343,7 +343,9 @@ const (
 // It returns that meta.yaml and which files it replaced. Every *Conflict is
 // found before the first write, so a *Conflict means nothing was written. An
 // error while writing is never a *Conflict, names the file it was writing,
-// and the files replaced before it are in Wrote; a re-run writes the rest.
+// and the files replaced before it are in Wrote, as is that file when it
+// was replaced and only its directory's sync failed (Replace's written; the
+// error says so); a re-run writes the rest.
 // A missing source directory has no meta.yaml: a *Conflict, as Stored gives
 // for one.
 func Update(root string, s Source, set func(m *meta.Meta, raw []byte, st State) (*Derived, error)) (b []byte, w Wrote, err error) {
@@ -409,15 +411,14 @@ func Update(root string, s Source, set func(m *meta.Meta, raw []byte, st State) 
 		todo = append(todo, file{metaName, b, &w.Meta})
 	}
 	for _, f := range todo {
-		if _, err := Replace(root, path.Join(s.Dir, f.name), f.body); err != nil {
-			return b, w, err
+		if *f.wrote, err = Replace(root, path.Join(s.Dir, f.name), f.body); err != nil {
+			break
 		}
-		*f.wrote = true
 	}
 	if w.Meta {
 		w.Nulled, w.Removed = nulled, removed
 	}
-	return b, w, nil
+	return b, w, err
 }
 
 // Stale names, by slash path, each of s's derived files, tree.json then

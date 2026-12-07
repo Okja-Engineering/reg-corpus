@@ -104,9 +104,14 @@ func InventoryMain(c lookup.Corpus, args []string, stdout, stderr io.Writer) int
 		return fail(err)
 	}
 	defer unlock()
-	var out []string
 	for _, f := range files {
 		stored, err := l0.StoreOnce(c.Root, f.path, f.body)
+		switch {
+		case stored: // with an error too, when only the directory's sync failed
+			fmt.Fprintf(stdout, "%s: wrote %d entries, every operative anchor of %s, each empty for a person to sign off (R3)\n", f.path, f.n, f.of)
+		case err == nil:
+			fmt.Fprintf(stdout, "%s: unchanged, %d entries\n", f.path, f.n)
+		}
 		var conflict *l0.Conflict
 		switch {
 		case errors.As(err, &conflict):
@@ -114,14 +119,7 @@ func InventoryMain(c lookup.Corpus, args []string, stdout, stderr io.Writer) int
 			return 1
 		case err != nil:
 			return fail(err)
-		case stored:
-			out = append(out, fmt.Sprintf("%s: wrote %d entries, every operative anchor of %s, each empty for a person to sign off (R3)\n", f.path, f.n, f.of))
-		default:
-			out = append(out, fmt.Sprintf("%s: unchanged, %d entries\n", f.path, f.n))
 		}
-	}
-	for _, l := range out {
-		io.WriteString(stdout, l)
 	}
 	return 0
 }

@@ -360,23 +360,23 @@ func (f fetcher) latest(ctx context.Context, s Source, asOf Date) ([]string, err
 		}
 	}
 	stored, err := l0.StoreOnce(f.root, raw, body)
-	if err != nil {
+	if err != nil && !stored { // stored with an error: only the directory's sync failed
 		return nil, err
 	}
 	prefix := s.Name + " " + string(date) + ": "
 	lines := []string{prefix + storedLine(stored, raw, body)}
-	if st.Meta != nil {
-		return lines, nil
+	if err != nil || st.Meta != nil {
+		return lines, err
 	}
 	m, err := meta.Marshal(fetchedMeta(s, date, Date(f.now().UTC().Format(time.DateOnly)), asOf, body))
 	if err != nil {
 		return lines, err
 	}
 	metaPath := s.stored().MetaPath()
-	if _, err := l0.StoreOnce(f.root, metaPath, m); err != nil {
+	if stored, err = l0.StoreOnce(f.root, metaPath, m); err != nil && !stored {
 		return lines, err
 	}
-	return append(lines, prefix+"wrote "+metaPath), nil
+	return append(lines, prefix+"wrote "+metaPath), err
 }
 
 // fetchedMeta is the meta.yaml fetch writes for s's raw file body, eCFR's
@@ -399,10 +399,10 @@ func (f fetcher) pointInTime(ctx context.Context, s Source, date Date) ([]string
 	}
 	p := path.Join(cacheDir, s.Dir, string(date)+".xml")
 	stored, err := storeCache(f.root, p, body)
-	if err != nil {
+	if err != nil && !stored {
 		return nil, err
 	}
-	return []string{s.Name + " " + string(date) + ": " + storedLine(stored, p, body)}, nil
+	return []string{s.Name + " " + string(date) + ": " + storedLine(stored, p, body)}, err
 }
 
 // cacheError is a file .cache/ couldn't keep. The cache is disposable and
@@ -421,10 +421,11 @@ func (e *cacheError) Error() string {
 // storeCache keeps body at slash path p under .cache/, --date's point in
 // time or --verify's granule, as fetch stores a raw file (l0.StoreOnce:
 // once, never over another file, through real directories, by exact name,
-// compared only as a regular file). Any failure is a *cacheError.
+// compared only as a regular file). Any failure is a *cacheError; stored
+// true with one is a file stored whose directory's sync then failed.
 func storeCache(root, p string, body []byte) (stored bool, err error) {
 	if stored, err = l0.StoreOnce(root, p, body); err != nil {
-		return false, &cacheError{p, err}
+		return stored, &cacheError{p, err}
 	}
 	return stored, nil
 }

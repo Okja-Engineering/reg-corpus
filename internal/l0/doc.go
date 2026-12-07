@@ -16,7 +16,9 @@
 // TryLock (ErrLocked) and Replace are exported for the writers under
 // registry/: inventory --init takes TryLock on registry/, as plan step 19's
 // verify will, which writes verify.log through Replace. StoreOnce and
-// Replace sync the directory after the link or rename. Their messages name
+// Replace sync the directory after the link or rename; when only that sync
+// fails, the file is written, StoreOnce's stored and Replace's written say
+// so, and so does the error. Their messages name
 // a corpus file, not fetch or L0.
 //
 //   - Every directory on the way must be a real one below the root, not a

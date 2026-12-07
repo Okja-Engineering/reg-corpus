@@ -99,14 +99,16 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 		mismatch = findingf("the govinfo %s edition's normalized text differs from the stored text, so verified_on is null, written (exit 1)", govinfo.EditionYear)
 	}
 	kept, err := storeCache(f.root, g.path, g.body)
+	if err == nil || kept { // kept with an error: only the directory's sync failed
+		verb = "unchanged"
+		if kept {
+			verb = "stored"
+		}
+		say("govinfo: %s %s", verb, g.path)
+	}
 	if err != nil {
 		return lines, errors.Join(mismatch, err) // each reported, the larger code winning (Main)
 	}
-	verb = "unchanged"
-	if kept {
-		verb = "stored"
-	}
-	say("govinfo: %s %s", verb, g.path)
 	return lines, mismatch
 }
 
