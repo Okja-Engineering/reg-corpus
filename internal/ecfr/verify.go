@@ -67,7 +67,7 @@ func (f fetcher) verify(ctx context.Context, s Source) ([]string, error) {
 	say := func(format string, a ...any) { lines = append(lines, s.Name+": "+fmt.Sprintf(format, a...)) }
 	today := meta.Date(f.now().UTC().Format(time.DateOnly))
 	var g *granule
-	b, w, err := l0.Update(f.root, s.stored(), func(m *meta.Meta, raw []byte, st l0.State) (*l0.Derived, error) {
+	b, w, err := update(f.root, s.stored(), func(m *meta.Meta, raw []byte, st l0.State) (*l0.Derived, error) {
 		stored, err := storedVersion(f.root, s, raw, st, say)
 		if err != nil {
 			return nil, err

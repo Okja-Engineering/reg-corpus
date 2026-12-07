@@ -38,6 +38,13 @@ func unreadableDirs(t *testing.T, root string, run func()) {
 	}
 }
 
+// landedInCache reports whether stderr says the cache file at slash path p
+// is written and its directory's sync failed, and never that the cache
+// can't keep it, which stdout's "stored" would contradict.
+func landedInCache(stderr, p string) bool {
+	return strings.Contains(stderr, p+" is written, but syncing ") && !strings.Contains(stderr, "can't keep")
+}
+
 // TestFetchReportsAFileWhoseSyncFailed: plain fetch's raw XML, --date's
 // point-in-time copy and --verify's granule, each stored in a directory
 // fetch creates and then can't open to sync, are reported stored on
@@ -66,8 +73,8 @@ func TestFetchReportsAFileWhoseSyncFailed(t *testing.T) {
 		})
 		cached := ".cache/ecfr/title-12/1024.41/2025-05-15.xml"
 		stored := "1024.41 2025-05-15: stored " + cached + " (sha256 " + sha(xmlBody("1024.41", "2025-05-15")) + ")\n"
-		if code != 2 || stdout != stored || !strings.Contains(stderr, cached+" is written, but syncing ") {
-			t.Errorf("exit %d, stdout %q, stderr %q; want 2, %q, and %s written", code, stdout, stderr, stored, cached)
+		if code != 2 || stdout != stored || !landedInCache(stderr, cached) {
+			t.Errorf("exit %d, stdout %q, stderr %q; want 2, %q, and %s written, kept by the cache", code, stdout, stderr, stored, cached)
 		}
 	})
 	t.Run("--verify's granule", func(t *testing.T) {
@@ -79,8 +86,8 @@ func TestFetchReportsAFileWhoseSyncFailed(t *testing.T) {
 		var stdout, stderr string
 		unreadableDirs(t, root, func() { code, stdout, stderr = verifyAt(t, root, c, "2026-11-25", "1024.41") })
 		cached := cache41(l0.SHA256Hex(repoFile(t, granule41)))
-		if code != 2 || !strings.HasSuffix(stdout, "1024.41: govinfo: stored "+cached+"\n") || !strings.Contains(stderr, cached+" is written, but syncing ") {
-			t.Errorf("exit %d, stdout %q, stderr %q; want 2, the granule stored, and %s written", code, stdout, stderr, cached)
+		if code != 2 || !strings.HasSuffix(stdout, "1024.41: govinfo: stored "+cached+"\n") || !landedInCache(stderr, cached) {
+			t.Errorf("exit %d, stdout %q, stderr %q; want 2, the granule stored, and %s written, kept by the cache", code, stdout, stderr, cached)
 		}
 	})
 }

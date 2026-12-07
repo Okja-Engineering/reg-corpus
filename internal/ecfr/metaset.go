@@ -173,7 +173,7 @@ func parseSetting(key string, vals []string) (setting, error) {
 // then the date set to null or the stray hash removed, not a hash removed
 // with its date (ruleTail; ADR 0018).
 func (st setting) apply(root string, s Source) (string, error) {
-	b, w, err := l0.Update(root, s.stored(), func(m *meta.Meta, raw []byte, _ l0.State) (*l0.Derived, error) {
+	b, w, err := update(root, s.stored(), func(m *meta.Meta, raw []byte, _ l0.State) (*l0.Derived, error) {
 		rawPath := s.stored().RawPath(m.SourceVersionDate)
 		if err := storedRoot(s, rawPath, raw); err != nil {
 			return nil, err

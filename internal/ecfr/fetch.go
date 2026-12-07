@@ -195,6 +195,16 @@ fail differently the larger code wins (2 over 1), and each failure is
 printed.
 `
 
+// update and storeOnce are internal/l0's writers as fetch and meta set call
+// them: variables only so that a test can make one report a meta.yaml that
+// landed and whose directory's sync then failed, which nothing else
+// reaches, since each command reads that directory first (l0's own tests
+// fail the sync itself).
+var (
+	update    = l0.Update
+	storeOnce = l0.StoreOnce
+)
+
 // fetcher runs `regcorpus fetch` in a corpus root.
 type fetcher struct {
 	root   string
@@ -359,7 +369,7 @@ func (f fetcher) latest(ctx context.Context, s Source, asOf Date) ([]string, err
 			return nil, err
 		}
 	}
-	stored, err := l0.StoreOnce(f.root, raw, body)
+	stored, err := storeOnce(f.root, raw, body)
 	if err != nil && !stored { // stored with an error: only the directory's sync failed
 		return nil, err
 	}
@@ -373,7 +383,7 @@ func (f fetcher) latest(ctx context.Context, s Source, asOf Date) ([]string, err
 		return lines, err
 	}
 	metaPath := s.stored().MetaPath()
-	if stored, err = l0.StoreOnce(f.root, metaPath, m); err != nil && !stored {
+	if stored, err = storeOnce(f.root, metaPath, m); err != nil && !stored {
 		return lines, err
 	}
 	return append(lines, prefix+"wrote "+metaPath), err
@@ -424,7 +434,7 @@ func (e *cacheError) Error() string {
 // compared only as a regular file). Any failure is a *cacheError; stored
 // true with one is a file stored whose directory's sync then failed.
 func storeCache(root, p string, body []byte) (stored bool, err error) {
-	if stored, err = l0.StoreOnce(root, p, body); err != nil {
+	if stored, err = storeOnce(root, p, body); err != nil {
 		return stored, &cacheError{p, err}
 	}
 	return stored, nil
