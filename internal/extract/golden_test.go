@@ -65,12 +65,17 @@ func shapes(rs []*registry.Record) []string {
 	return out
 }
 
+// noGolden reports whether ents, golden/'s entries, hold no golden yet.
+func noGolden(ents []os.DirEntry) bool {
+	return !slices.ContainsFunc(ents, func(e os.DirEntry) bool { return strings.HasSuffix(e.Name(), ".yaml") })
+}
+
 func TestGoldens(t *testing.T) {
 	ents, err := os.ReadDir(filepath.Join(repo, "stages", "02-extract", "golden"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(ents, func(e os.DirEntry) bool { return strings.HasSuffix(e.Name(), ".yaml") }) {
+	if noGolden(ents) {
 		t.Skip("stages/02-extract/golden/ holds no record yet: the person writes and commits the six (stage 02)")
 	}
 	gs, err := extract.Goldens(ecfr.Corpus, repo)
@@ -103,6 +108,37 @@ func TestGoldensFixture(t *testing.T) {
 	}
 	if got, want := shapes(rs), []string{shapeContents, shapeAnchorRule}; !slices.Equal(got, want) {
 		t.Errorf("shapes %q, want %q", got, want)
+	}
+	// A golden is held to C6's content rules only, never its staged
+	// copy's state: a verify.log line naming it (G16, C6 registry-state)
+	// refuses no golden.
+	logged := fixture(t, map[string]string{"registry/verify.log": goldenD + ", 1, , tester, 2026-11-21, proposal_review\n"})
+	if _, err := extract.Goldens(ecfr.Corpus, logged); err != nil {
+		t.Errorf("a golden a verify.log line names: %v", err)
+	}
+}
+
+// TestGoldensSkip: TestGoldens skips only while golden/ holds no entry
+// but .gitkeep; a misnamed file is a golden it then refuses.
+func TestGoldensSkip(t *testing.T) {
+	for _, tc := range []struct {
+		names []string
+		skip  bool
+	}{
+		{nil, true}, {[]string{".gitkeep"}, true},
+		{[]string{".gitkeep", "RX-41-D-51.yml"}, false}, {[]string{"notes.txt"}, false}, {[]string{"RX-41-D-51.yaml"}, false},
+	} {
+		dir := t.TempDir()
+		for _, n := range tc.names {
+			write(t, dir, map[string]string{n: "x\n"})
+		}
+		ents, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := noGolden(ents); got != tc.skip {
+			t.Errorf("%q: skip %v, want %v", tc.names, got, tc.skip)
+		}
 	}
 }
 
