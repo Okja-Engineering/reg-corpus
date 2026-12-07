@@ -98,6 +98,30 @@ func TestCodeTableIsADR0021s(t *testing.T) {
 	}
 }
 
+// TestText (plan step 16; ADR 0023): Text gives each code's text, check's
+// own (fine and coarse) and internal/registry's, so a writer can print a
+// closed line with the rule it breaks; nothing for an unknown code.
+func TestText(t *testing.T) {
+	for _, i := range issues {
+		if got, ok := Text(i.code); !ok || got != i.text {
+			t.Errorf("Text(%s) = %q, %v", i.code, got, ok)
+		}
+	}
+	for _, c := range coarses {
+		if got, ok := Text(c.code); !ok || got != c.text {
+			t.Errorf("Text(%s) = %q, %v", c.code, got, ok)
+		}
+	}
+	for _, i := range registry.Issues() {
+		if got, ok := Text(i.Code); !ok || got != i.Msg {
+			t.Errorf("Text(%s) = %q, %v", i.Code, got, ok)
+		}
+	}
+	if got, ok := Text("Y01"); ok || got != "" {
+		t.Errorf("Text(Y01) = %q, %v", got, ok)
+	}
+}
+
 func TestNoCodeReadsAsARequirement(t *testing.T) {
 	for _, i := range issues {
 		if strings.HasPrefix(i.code, "R") || strings.HasPrefix(i.code, "C") {

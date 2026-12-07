@@ -161,6 +161,29 @@ func TestKeyNamesAreTheDecodersKeys(t *testing.T) {
 	}
 }
 
+// TestTextAndEnvelope (plan step 16; ADR 0023): Text gives each row's
+// message by its code, and nothing for a code the table hasn't;
+// EnvelopeKeys is the envelope's keys, as the decoder reads them, in a
+// fresh slice.
+func TestTextAndEnvelope(t *testing.T) {
+	for _, i := range registry.Issues() {
+		if got, ok := registry.Text(i.Code); !ok || got != i.Msg {
+			t.Errorf("Text(%s) = %q, %v; want %q", i.Code, got, ok, i.Msg)
+		}
+	}
+	if got, ok := registry.Text("Q01"); ok || got != "" {
+		t.Errorf("Text(Q01) = %q, %v", got, ok)
+	}
+	got := registry.EnvelopeKeys()
+	if !slices.Equal(got, registry.Keys()["envelope"]) {
+		t.Errorf("EnvelopeKeys() = %v", got)
+	}
+	got[0] = "changed"
+	if registry.EnvelopeKeys()[0] == "changed" {
+		t.Error("EnvelopeKeys returns its own slice")
+	}
+}
+
 // TestClosedPath: a problem's path as a staged record's line prints it,
 // from KeyNames, [i] and <key N> only.
 func TestClosedPath(t *testing.T) {
