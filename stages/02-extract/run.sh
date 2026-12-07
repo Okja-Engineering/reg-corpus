@@ -49,12 +49,13 @@ if [ $# = 0 ]; then
 fi
 
 call() { # DIR N: attempt N's call, its message input-N.txt, its result out-N.json
+  # Its stderr stays in DIR too: what the CLI says may quote the model's output.
   ( cd "$1" && env -u CLAUDECODE "$claude_bin" -p \
       --model "$model" --effort high \
       --safe-mode --tools "" --strict-mcp-config --no-session-persistence \
       --system-prompt-file "$prompt" \
       --output-format json --json-schema "$schema" \
-      < "input-$2.txt" > "out-$2.json" ) || true # a failed call is a refused attempt
+      < "input-$2.txt" > "out-$2.json" 2> "err-$2.txt" ) || true # a failed call is a refused attempt
 }
 
 stage() { # UNIT DIR N HASHES: --stage attempt N; its count on stdout, problems in DIR
