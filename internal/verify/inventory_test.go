@@ -303,6 +303,29 @@ func TestInventoryInitTakesTheLock(t *testing.T) {
 	absent(t, root, "registry/inventory")
 }
 
+// TestInventoryInitWriteFails: a file that can't be written (here
+// registry/inventory/ is read-only, so no temporary file can be made beside
+// it) exits 2, naming the file, and is never reported written or
+// unchanged.
+func TestInventoryInitWriteFails(t *testing.T) {
+	root := corpusRoot(t)
+	ro := full(root, "registry/inventory")
+	mkdir(t, ro)
+	if err := os.Chmod(ro, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(ro, 0o755) })
+	if f, err := os.CreateTemp(ro, "probe"); err == nil {
+		f.Close()
+		t.Skip("a mode 0555 directory is writable (running as root?)")
+	}
+	code, stdout, stderr := initAt(t, root, "--init")
+	if code != 2 || stdout != "" || !strings.HasPrefix(stderr, "regcorpus inventory: storing "+invPath+": ") {
+		t.Errorf("exit %d, stdout %q, stderr %q; want 2 and an error storing %s", code, stdout, stderr, invPath)
+	}
+	absent(t, root, invPath)
+}
+
 // TestInventoryUsage: usage errors and not the corpus root exit 2, -h
 // prints the usage and exits 0; none of them creates registry/.
 func TestInventoryUsage(t *testing.T) {
@@ -319,6 +342,7 @@ func TestInventoryUsage(t *testing.T) {
 		{"no --init", nil, true, 2, "", "regcorpus inventory: no --init; inventory takes --init\nusage: regcorpus inventory --init\n"},
 		{"--init=false", []string{"--init=false"}, true, 2, "", "regcorpus inventory: no --init"},
 		{"an argument", []string{"--init", "1024.41"}, true, 2, "", "regcorpus inventory: 1 argument; inventory --init takes none\nusage:"},
+		{"two arguments", []string{"--init", "1024.41", "1024.30"}, true, 2, "", "regcorpus inventory: 2 arguments; inventory --init takes none\nusage:"},
 		{"an unknown flag", []string{"--init", "--all"}, true, 2, "", "regcorpus inventory: flag provided but not defined: -all\nusage:"},
 		{"not the corpus root", []string{"--init"}, false, 2, "", "regcorpus inventory: "},
 	} {
