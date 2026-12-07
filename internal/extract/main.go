@@ -18,6 +18,8 @@ const usage = `usage: regcorpus extract --input <unit>
        regcorpus extract --stage <unit> --attempt <n> --inputs <sha256>[,<sha256>...]
                          --model <id> --cli <version> --from <file>
        regcorpus extract --template <anchor> [<anchor> ...]
+       regcorpus extract --pending --model <id> [<unit> ...]
+       regcorpus extract --total
 
 Stage 02's extraction tools (R2a; plan step 16, ADR 0023), run from the
 corpus root. None calls a model: stages/02-extract/run.sh does, one call
@@ -35,45 +37,68 @@ every comment on a paragraph of it) or "# Context: the paragraph these
 comments interpret" (a comment unit: that paragraph's whole subtree). The
 same files give the same bytes. It writes nothing.
 
---stage <unit> writes one call's proposals: it takes staging/'s lock
+--stage <unit> writes one call's proposals. It takes staging/'s lock
 (waiting while another --stage holds it), removes leftover .fetch-* files
-in staging/ and stages/02-extract/, and reads <file>, the claude CLI's
---output-format json result, whose structured_output is {"records": [...],
-"unplaced": [...]}. A record holding name or an envelope key (id, rev,
-prompt_version, kind, status, superseded_by, verification) is refused
-(Y01), as is one whose action's first cite is no anchor of 1024.41 or its
-comments (Y02), or whose name, from that anchor (RX-41-<name>-NN), already
-has a record in registry/records/ or a line in registry/verify.log (Y03).
-Each other record gets the envelope: id RX-41-<name>-NN, NN the next number
-free in staging/; rev 1; kind obligation; status active; prompt_version
+in staging/ and stages/02-extract/, and checks the run's state (below:
+a stop). It reads <file>, the claude CLI's --output-format json result: a
+success (subtype success, is_error false) whose modelUsage names --model,
+with structured_output {"records": [...], "unplaced": [...]}. A record
+holding name or an envelope key (id, rev, prompt_version, kind, status,
+superseded_by, verification) is refused (Y01), as is one whose action's
+first cite is no anchor of 1024.41 or its comments (Y02), or whose name,
+from that anchor (RX-41-<name>-NN), already has a record in
+registry/records/ or a line in registry/verify.log (Y03). Every anchor of
+the unit's content is cited by a record or listed once in unplaced, which
+holds no other anchor (Y07, Y08). Each other record gets the envelope: id
+RX-41-<name>-NN, NN the next number below 51 past the name's staged and
+manifest-listed IDs; rev 1; kind obligation; status active; prompt_version
 extract-v1; verification {level: fetched}. It then runs check --staging's
 rules on staging/ and stages/02-extract/extracted.yaml as they would be,
 the unit's manifest line added (prompt, its sha256, the --inputs hashes,
 one per attempt, model, cli, today's date, the IDs and the unplaced
-anchors' codes). Any problem with these files, or a refusal: it writes
-nothing, prints each problem on stderr as "records[i]: <field>: <code>:
-<rule text>" by the record's place in the output, or as a manifest line,
-never a staged path, an ID or a value, and exits 1. Else it stores each
-record in staging/, never overwriting, then the manifest, and prints
-"staged N records". --model and --cli must be those of the manifest's
-earlier lines, and prompts/extract-v1.md's sha256 too: one extraction
-uses one model, one CLI and one prompt.
+anchors' codes). On any problem it writes nothing: a problem of the
+model's output prints on stderr as "records[i]: <field>: <code>: <rule
+text>" by the record's place in the output, or as a manifest line, never
+a staged path, an ID or a value (exit 1). Else it stores each record in
+staging/, never overwriting, then the manifest, and prints "staged N
+records". --model and prompts/extract-v1.md's sha256 must be those of the
+manifest's earlier lines: one extraction uses one model and one prompt;
+--cli is recorded, not pinned.
 
 --template <anchor> ... prints a skeleton for a record a person writes
 (prompt_version: manual): the envelope, its id from the first anchor
-(which must be of 1024.41 or its comments) and the next number free in
-staging/; every key of an obligation, the closed word lists and the
-anchor events as comments; then each anchor's own text as a comment. No
-field of the body is filled. It writes nothing.
+(which must be of 1024.41 or its comments) numbered from 51, past any
+number of 51 or more of its name in staging/, registry/records/ or
+registry/verify.log, whatever else is staged; every key of an obligation,
+the closed word lists and the anchor events as comments; then each
+anchor's own text as a comment. No field of the body is filled. It writes
+nothing.
 
-Exit 0: printed, or staged. Exit 1: a refusal: a unit not in units.yaml;
-units.yaml failing its invariants (C6 extraction's U codes); a golden
-record that doesn't parse, isn't manual, isn't at fetched, isn't named for
-its ID, or fails C6's content rules, or no golden record; a stored source
-that refuses; an anchor that resolves to none; --stage's problems, a
-manifest line already there for the unit, or an output that isn't the
-CLI's JSON result with structured_output. Exit 2: usage, not the corpus
-root, or a file that can't be read or written. -h or --help prints this.
+--pending --model <id> [<unit> ...] checks the run's state for <id>, as
+--stage does before a call, and prints each <unit>, or with none, every
+unit of units.yaml with no manifest line, in its order, one per line.
+stages/02-extract/run.sh calls the model for these.
+
+--total prints how many records the manifest's lines list, once every
+unit of units.yaml has a line, and nothing before (a total over some units
+is a unit's count by subtraction). Nothing either when there is no
+manifest.
+
+Exit 0: printed, or staged. Exit 1: --stage's refusal of the model's
+output: an output that isn't a success the --model answered with
+structured_output, or a record or unplaced list with a problem; run.sh
+makes one repair call. Exit 3: a stop, the corpus's or the run's state,
+which no model call fixes; run.sh stops. It prints the reason, never a
+staged path, ID or value: a unit not in units.yaml, or one that already
+has a manifest line (M03); units.yaml failing its invariants (C6
+extraction's U codes); an earlier manifest line that doesn't parse (M01),
+or another model or prompt sha256; no prompt; a golden record that
+doesn't parse, isn't manual, isn't at fetched, isn't named for its ID, or
+fails C6's content rules, no golden record, or one not in staging/ byte
+for byte; a stored source that refuses; a C6 problem in staging/ that no
+record of the output causes; a name past NN 50; a stored file that
+refuses the write. Exit 1 too: an anchor that names none. Exit 2: usage, not the corpus root, or a file that can't be read or
+written. -h or --help prints this.
 `
 
 // refusal is a command refused for what it was given, the model's output

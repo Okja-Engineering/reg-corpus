@@ -11,10 +11,15 @@
 //     envelope, asks C6 about the would-be staging/ and manifest
 //     (check.Run), and writes them only when C6 has nothing to say; else it
 //     prints each problem by the record's place in the output, with no
-//     staged path, ID or field value, for the driver's one repair turn.
+//     staged path, ID or field value, for the driver's one repair turn
+//     (exit 1). The corpus's or the run's state, which no call fixes, is a
+//     stop (exit 3): ready checks it under staging/'s lock before the
+//     output is read.
 //   - --template <anchor> ... prints a skeleton for a record a person
-//     writes: the envelope, every key, the closed word lists and the
-//     anchors' own texts, as comments; no field filled.
+//     writes: the envelope, numbered from 51, every key, the closed word
+//     lists and the anchors' own texts, as comments; no field filled.
+//   - --pending and --total: the units the driver calls the model for,
+//     once ready passes; the records total, once every unit has a line.
 //
 // Goldens checks stages/02-extract/golden/, which --input gives every
 // call. units.yaml and the manifest are internal/units' (C6 extraction
