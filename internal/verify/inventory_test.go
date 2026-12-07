@@ -249,6 +249,41 @@ func TestInventoryInitRefuses(t *testing.T) {
 	}
 }
 
+// TestCheckCompleteReadsTheInventory (R3 acceptance): `check --corpus
+// --complete` on a root with no inventory says the file is missing (K04);
+// after --init it reads the file: no K04, no anchor without an entry
+// (K02), and each operative anchor is "not reviewed" (K03) until a person
+// signs it off.
+func TestCheckCompleteReadsTheInventory(t *testing.T) {
+	root := corpusRoot(t)
+	// What check takes for a corpus root, beside sources/.
+	put(t, full(root, "go.mod"), []byte("module github.com/okja-engineering/reg-corpus\n"))
+	mkdir(t, full(root, "stages"))
+	check := func() (int, string) {
+		var out, errb strings.Builder
+		args := []string{"--corpus", "--complete", "--root", root}
+		code := ecfr.CheckMain(args, &out, &errb)
+		t.Logf("regcorpus check %s\nexit %d\nstdout:\n%sstderr:\n%s", strings.Join(args, " "), code, out.String(), errb.String())
+		return code, out.String()
+	}
+	missing := "C6 reviewed: " + invPath + ": inventory file missing; a person runs regcorpus inventory --init\n"
+	if code, stdout := check(); code != 1 || !strings.Contains(stdout, missing) || strings.Contains(stdout, ": not reviewed\n") {
+		t.Fatalf("before --init: exit %d; want 1 and %q", code, missing)
+	}
+	if code, _, _ := initAt(t, root, "--init"); code != 0 {
+		t.Fatalf("--init: exit %d", code)
+	}
+	code, stdout := check()
+	if code != 1 || strings.Contains(stdout, "inventory file missing") || strings.Contains(stdout, ": no inventory entry\n") {
+		t.Errorf("after --init: exit %d; want 1, no K04 and no K02 line", code)
+	}
+	for _, a := range operative(t, root) {
+		if want := "C6 reviewed: " + invPath + ": " + a + ": not reviewed\n"; !strings.Contains(stdout, want) {
+			t.Errorf("after --init: no line %q", want)
+		}
+	}
+}
+
 // TestInventoryInitTakesTheLock: while another writer holds registry/'s
 // lock (verify, or another inventory --init), --init exits 1 at once,
 // writing nothing (the cross-ruling from plan steps 16 and 19).
