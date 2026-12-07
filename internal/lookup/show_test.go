@@ -386,6 +386,53 @@ func TestShowStagingGate(t *testing.T) {
 	}
 }
 
+// TestShowGateConditions: the gate's own conditions. One blind-sample ID
+// with no blind_rederive line is enough to withhold; the gate is judged
+// before staging/ is listed, so while it is shut no stream names a staged
+// entry, even one the staged-file rule refuses; and verify.log is read only
+// as a regular file: a symlink to a log that would open the gate, or a
+// directory, refuses, and nothing staged is printed.
+func TestShowGateConditions(t *testing.T) {
+	two := []string{"RX-41-SHOWBLIND-01", "RX-41-SHOWBLIND-02"}
+	hidden := "RX-41-SHOWHIDDEN-01" // a staged ID outside the sample
+	notRegular := "regcorpus show: registry/verify.log is not a regular file; run regcorpus check\n"
+	for _, tc := range []struct {
+		name   string
+		files  map[string]string
+		edit   func(t *testing.T, root string)
+		stderr string
+	}{
+		{"one sample ID without its line", map[string]string{"registry/verify.log": sampleLine(20, two...) + blindLine(two[0], true)}, nil,
+			"regcorpus show: withheld: 1 of 2 blind-sample IDs have no blind_rederive line in registry/verify.log; show --staging prints no staged record until every one has (stage 03)\n"},
+		{"a misnamed staged entry, the gate shut", map[string]string{"staging/" + hidden + ".yml": "x\n"}, nil,
+			"regcorpus show: withheld: registry/verify.log has no blind-sample line yet (stage 03 has not started); show --staging prints no staged record until every blind-sample ID has its blind_rederive line (stages 02 and 03)\n"},
+		{"verify.log a symlink to an open log", map[string]string{"elsewhere/verify.log": openLog}, func(t *testing.T, root string) {
+			if err := os.Symlink(filepath.Join(root, "elsewhere", "verify.log"), filepath.Join(root, "registry", "verify.log")); err != nil {
+				t.Fatal(err)
+			}
+		}, notRegular},
+		{"verify.log a directory", nil, func(t *testing.T, root string) {
+			if err := os.Mkdir(filepath.Join(root, "registry", "verify.log"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}, notRegular},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := showRoot(t, tc.files)
+			if tc.edit != nil {
+				tc.edit(t, root)
+			}
+			code, stdout, stderr := show(withComments(root), "--staging", stg1)
+			if code != 1 || stdout != "" || stderr != tc.stderr {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 1, %q", code, stdout, stderr, tc.stderr)
+			}
+			if strings.Contains(stdout+stderr, sentinel) || strings.Contains(stdout+stderr, hidden) {
+				t.Errorf("a staged record or ID reached a stream: %q", stdout+stderr)
+			}
+		})
+	}
+}
+
 // TestShowSampleIsFixed (M3): with the gate open, a proposal staged after
 // the sample line, whose ID's sha256 is lower than the sample ID's, so a
 // recomputed sample would take it, never enters the sample: the gate stays
