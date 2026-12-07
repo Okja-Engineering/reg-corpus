@@ -20,6 +20,9 @@
   - The architect made the design's choices under those rulings (Implementation, below); the
     implementer made the build's (marked there).
   - The rulings are recorded on this ADR's PR (Links). No call here is the owner's own.
+- **Amended:** 2026-12-06 by ADR 0022. The problem table's K04 text, "inventory file missing; a
+  person runs `regcorpus inventory --init`, which plan step 14 builds", describes C6 before plan
+  step 14: since then the text ends at "`regcorpus inventory --init`".
 
 ## Context
 Plan step 13 splits C6 into per-commit and `--complete`, and (moved here from plan step 16)
@@ -366,7 +369,7 @@ path or field holding what `strconv.Quote` would escape prints quoted; `<…>` i
 | K01 | neither cited by an active record nor `na` | — | n/a |
 | K02 | no inventory entry | — | n/a |
 | K03 | not `reviewed` | — | n/a |
-| K04 | inventory file missing; a person runs `regcorpus inventory --init`, which plan step 14 builds | — | n/a |
+| K04 | inventory file missing; a person runs `regcorpus inventory --init` | — | n/a |
 | K05 | not judged while L0 or this inventory file refuses (another line says why) | — | n/a |
 | T01 | not checked: `topics.yaml`'s schema and the topic rules arrive in plan step 20 | — | n/a |
 | U01–U05 | reserved: `C6 extraction` (`units.yaml`), `--staging` only; plan step 16 fills them in (ADR 0023) | step 16 states it | step 16 states it |

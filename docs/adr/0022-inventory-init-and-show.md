@@ -185,6 +185,8 @@ test plan. The implementer's, against main as it stands after ADRs 0020 and 0021
   blind-sample record on `verify`'s own screen (ADR 0022)"; and "`regcorpus show --staging
   <ID>` (plan step 15)" → "… (plan step 15), which enforces that".
 - `docs/adr/README.md`: the index row.
+- `docs/adr/0021-c6-runs-one-rule-table.md`: the problem table's K04 text drops "which plan
+  step 14 builds", now built, and an "Amended" header line says so; C6's message follows.
 - No other lines. ADR 0020's item 11 already says `MarshalRecord` arrives with step 15's `show`;
   ADR 0021 already gives the sample line's grammar and the strict `staging/` rule. AGENTS.md
   already says a person runs `inventory --init`.
