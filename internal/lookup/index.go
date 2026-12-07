@@ -245,8 +245,8 @@ func (ix *Index) Operative(name string) ([]string, error) {
 // step 16: the extraction units are subtrees of the two; ADR 0023). A
 // name not in the table is ErrNoSource (a slice of Supplement I is
 // reached only through its section); a refusal of the section or its
-// comments ErrRefused, and no trees. The trees are the index's own:
-// callers read them and never change them.
+// comments ErrRefused, and no trees. The trees are copies, the caller's
+// own: changing one changes nothing the index holds.
 func (ix *Index) Trees(name string) (section, comments *parse.Tree, err error) {
 	if ix.root != nil {
 		return nil, nil, refused("every source", ix.root)
@@ -265,12 +265,37 @@ func (ix *Index) Trees(name string) (section, comments *parse.Tree, err error) {
 		if e.err != nil {
 			return nil, nil, refused(src.Name, e.err)
 		}
-		trees = append(trees, e.l.d.Tree)
+		trees = append(trees, cloneTree(e.l.d.Tree))
 	}
 	if len(trees) == 2 {
 		comments = trees[1]
 	}
 	return trees[0], comments, nil
+}
+
+// cloneTree is a deep copy of t.
+func cloneTree(t *parse.Tree) *parse.Tree {
+	c := *t
+	if t.Note != nil {
+		note := *t.Note
+		c.Note = &note
+	}
+	c.Children = cloneNodes(t.Children)
+	return &c
+}
+
+func cloneNodes(ns []*parse.Node) []*parse.Node {
+	if ns == nil {
+		return nil
+	}
+	out := make([]*parse.Node, len(ns))
+	for i, n := range ns {
+		c := *n
+		c.Path = slices.Clone(n.Path)
+		c.Children = cloneNodes(n.Children)
+		out[i] = &c
+	}
+	return out
 }
 
 // Inventoried is the names of the table's inventoried sections, in table
