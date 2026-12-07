@@ -1,11 +1,17 @@
 // stages/02-extract/run.sh, the driver (ADR 0023, decision 4; design 4.2,
 // 13.1 #6), run with a fake CLAUDE_BIN that records its arguments, working
 // directory, environment and stdin and replies with a canned result: a
-// clean run (with no argument, the units with no manifest line); a repair
-// (attempt 2's message is attempt 1's, the previous output and the
+// clean run (with no argument, the units extract --pending lists); a
+// repair (attempt 2's message is attempt 1's, the previous output and the
 // problems; both hashes recorded); two failures (no line; the unit's ID
-// reported); and output that holds totals only. And output.schema.json:
-// the shape of the output the prompt asks for, its keys the schema's.
+// reported); output that holds totals only, a records count only once
+// every unit has a line; a run-state stop, before any call or after one,
+// with --stage's reason and no repair call; a CLI that fails with no
+// result, or times out, or a run.sh that gets SIGTERM: the CLI's process
+// group killed, exit 2; exit 2 for a missing CLI or schema or a failed
+// --version; the nested call's environment a whitelist; and no raw output
+// left behind. And output.schema.json: the shape of the output the prompt
+// asks for, its keys the schema's.
 package extract_test
 
 import (
@@ -17,8 +23,11 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/okja-engineering/reg-corpus/internal/registry"
 	"github.com/okja-engineering/reg-corpus/internal/units"
@@ -27,11 +36,18 @@ import (
 const (
 	runSh      = "stages/02-extract/run.sh"
 	schemaJSON = "stages/02-extract/output.schema.json"
-	// fakeClaude records each call in $FAKE_DIR and replies with
-	// $FAKE_DIR/reply-<n>.
+	// fakeClaude records each call in FAKEDIR (written in when the fake is
+	// made: run.sh passes the nested call no variable of its caller's) and
+	// replies with FAKEDIR/reply-<n>. Files there steer it: version-fails;
+	// hook-<n>, a script it runs; hang-<n>, a call that never ends (it
+	// starts a child, notes both PIDs, and waits); exit-<n>, an exit code
+	// with no reply.
 	fakeClaude = `#!/bin/sh
-if [ "$1" = "--version" ]; then echo "9.9.9 (Claude Code)"; exit 0; fi
-d=$FAKE_DIR
+d=FAKEDIR
+if [ "$1" = "--version" ]; then
+  [ -f "$d/version-fails" ] && exit 1
+  echo "9.9.9 (Claude Code)"; exit 0
+fi
 n=$(( $(cat "$d/count" 2>/dev/null || echo 0) + 1 ))
 echo "$n" > "$d/count"
 printf '%s\n' "$@" > "$d/args-$n"
@@ -40,6 +56,13 @@ ls -A > "$d/ls-$n"
 env > "$d/env-$n"
 cat > "$d/stdin-$n"
 echo "a CLI warning naming NONCE7f3a9c" >&2
+[ -f "$d/hook-$n" ] && sh "$d/hook-$n"
+if [ -f "$d/hang-$n" ]; then
+  sleep 300 &
+  echo $! > "$d/child-$n"; echo $$ > "$d/pid-$n"; : > "$d/started-$n"
+  wait
+fi
+[ -f "$d/exit-$n" ] && exit "$(cat "$d/exit-$n")"
 cat "$d/reply-$n"
 `
 )
@@ -53,10 +76,10 @@ func build(t *testing.T, dir string) {
 	}
 }
 
-// driver runs run.sh with args in a fixture root holding files, the fake
-// CLI replying replies in turn; it returns the root, the fake's directory,
-// the exit code and the output.
-func driver(t *testing.T, files map[string]string, replies []string, args ...string) (root, fake string, code int, stdout, stderr string) {
+// prepare is a fixture root holding files, run.sh and the schema, and
+// regcorpus built; and the fake CLI's directory, the fake replying
+// replies in turn.
+func prepare(t *testing.T, files map[string]string, replies []string) (root, fake string) {
 	t.Helper()
 	root = fixture(t, files)
 	for _, p := range []string{runSh, schemaJSON} {
@@ -71,26 +94,48 @@ func driver(t *testing.T, files map[string]string, replies []string, args ...str
 	}
 	build(t, root)
 	fake = t.TempDir()
-	write(t, fake, map[string]string{"claude": fakeClaude})
+	write(t, fake, map[string]string{"claude": strings.Replace(fakeClaude, "FAKEDIR", "'"+fake+"'", 1)})
 	if err := os.Chmod(filepath.Join(fake, "claude"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for i, r := range replies {
-		write(t, fake, map[string]string{"reply-" + itoa(i+1): r})
+		write(t, fake, map[string]string{"reply-" + strconv.Itoa(i+1): r})
 	}
+	return root, fake
+}
+
+// command is run.sh in root with args, CLAUDE_BIN the fake, CLAUDECODE
+// and env set too; run from outside root (run.sh finds the root from its
+// own path).
+func command(t *testing.T, root, fake string, env []string, args ...string) *exec.Cmd {
 	cmd := exec.Command(filepath.Join(root, filepath.FromSlash(runSh)), args...)
-	cmd.Dir = t.TempDir() // run.sh finds the root from its own path
-	cmd.Env = append(os.Environ(), "CLAUDE_BIN="+filepath.Join(fake, "claude"), "FAKE_DIR="+fake, "CLAUDECODE=1")
+	cmd.Dir = t.TempDir()
+	cmd.Env = append(append(os.Environ(), "CLAUDE_BIN="+filepath.Join(fake, "claude"), "CLAUDECODE=1"), env...)
+	return cmd
+}
+
+// drive runs command and returns its exit code and output.
+func drive(t *testing.T, cmd *exec.Cmd) (code int, stdout, stderr string) {
+	t.Helper()
 	var out, errb strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
-	code = 0
 	if ee, ok := err.(*exec.ExitError); ok {
 		code = ee.ExitCode()
 	} else if err != nil {
 		t.Fatal(err)
 	}
-	return root, fake, code, out.String(), errb.String()
+	return code, out.String(), errb.String()
+}
+
+// driver runs run.sh with args in a fixture root holding files, the fake
+// CLI replying replies in turn; it returns the root, the fake's directory,
+// the exit code and the output.
+func driver(t *testing.T, files map[string]string, replies []string, args ...string) (root, fake string, code int, stdout, stderr string) {
+	t.Helper()
+	root, fake = prepare(t, files, replies)
+	code, stdout, stderr = drive(t, command(t, root, fake, nil, args...))
+	return root, fake, code, stdout, stderr
 }
 
 func read(t *testing.T, p string) string {
@@ -107,29 +152,67 @@ func sum(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
+// calls is how many calls the fake CLI took.
+func calls(t *testing.T, fake string) int {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(fake, "count"))
+	if os.IsNotExist(err) {
+		return 0
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return n
+}
+
 // totalsOnly fails t if the driver's output holds anything but totals and
 // unit IDs: a record ID, a field, a code, a value from the model's output.
 func totalsOnly(t *testing.T, out string) {
 	t.Helper()
-	for _, s := range []string{"RX-41-", nonce, "records[", "no_duty", "Q06", "action", "staged 1", "fixture"} {
+	for _, s := range []string{"RX-41-", nonce, "records[", "unplaced", "no_duty", "Q06", "action", "staged 1", "fixture"} {
 		if strings.Contains(out, s) {
 			t.Errorf("output %q holds %q", out, s)
 		}
 	}
 }
 
+// noRawOutput fails t if a call's temporary directory, which held the
+// model's raw output, is left.
+func noRawOutput(t *testing.T, fake string) {
+	t.Helper()
+	for n := 1; n <= calls(t, fake); n++ {
+		dir := strings.TrimSpace(read(t, filepath.Join(fake, "pwd-"+strconv.Itoa(n))))
+		if _, err := os.Lstat(dir); err == nil {
+			t.Errorf("call %d's directory %s is left", n, dir)
+		}
+	}
+}
+
+// gone fails t unless the process whose PID file p names has ended.
+func gone(t *testing.T, p string) {
+	t.Helper()
+	pid, err := strconv.Atoi(strings.TrimSpace(read(t, p)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 50 { // an orphan is reaped by init, soon
+		if syscall.Kill(pid, 0) != nil {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Errorf("process %d (%s) still runs", pid, filepath.Base(p))
+}
+
 // everyUnitBut is a manifest with a hand_written line for every unit of
 // units.yaml but unit.
 func everyUnitBut(t *testing.T, unit string) string {
 	t.Helper()
-	es, ps := units.ParseUnits([]byte(read(t, filepath.Join(repo, filepath.FromSlash(units.UnitsPath)))))
-	if ps != nil {
-		t.Fatal(ps)
-	}
 	var b strings.Builder
-	for _, e := range es {
-		if e.Unit != unit {
-			b.WriteString("- unit: " + e.Unit + "\n  hand_written: true\n")
+	for _, u := range unitList(t) {
+		if u != unit {
+			b.WriteString("- unit: " + u + "\n  hand_written: true\n")
 		}
 	}
 	return b.String()
@@ -138,11 +221,13 @@ func everyUnitBut(t *testing.T, unit string) string {
 func TestRunClean(t *testing.T) {
 	root, fake, code, out, errOut := driver(t, map[string]string{units.ManifestPath: everyUnitBut(t, "1024-41-d")},
 		[]string{output(`[]`, body)})
-	if code != 0 || out != "units run: 1; units staged: 1; records staged: 1\n" || errOut != "" {
+	// The last unit staged: the records count is over the whole set.
+	if code != 0 || out != "units run: 1; units staged: 1; records staged in all: 1\n" || errOut != "" {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	totalsOnly(t, out+errOut)
-	if read(t, filepath.Join(fake, "count")) != "1\n" {
+	noRawOutput(t, fake)
+	if calls(t, fake) != 1 {
 		t.Error("not one call")
 	}
 	args := strings.Split(strings.TrimSuffix(read(t, filepath.Join(fake, "args-1")), "\n"), "\n")
@@ -153,9 +238,6 @@ func TestRunClean(t *testing.T) {
 		t.Errorf("args %q, want %q then the schema", args, want)
 	} else if got := strings.Join(args[len(want):], "\n"); got != strings.TrimSuffix(read(t, filepath.Join(root, filepath.FromSlash(schemaJSON))), "\n") {
 		t.Errorf("--json-schema %q", got)
-	}
-	if strings.Contains(read(t, filepath.Join(fake, "env-1")), "CLAUDECODE=") {
-		t.Error("CLAUDECODE reached the nested CLI")
 	}
 	if pwd := strings.TrimSpace(read(t, filepath.Join(fake, "pwd-1"))); strings.HasPrefix(pwd, root) {
 		t.Errorf("the CLI ran in %s, under the root", pwd)
@@ -174,13 +256,58 @@ func TestRunClean(t *testing.T) {
 	}
 }
 
+// TestRunEnvironment: the nested call gets PATH, HOME, a few of the
+// login's variables, ANTHROPIC_API_KEY when set, and DISABLE_AUTOUPDATER;
+// no other variable of the caller's (CLAUDECODE, CLAUDE_*, another
+// ANTHROPIC_*).
+func TestRunEnvironment(t *testing.T) {
+	root, fake := prepare(t, map[string]string{units.ManifestPath: everyUnitBut(t, "1024-41-d")}, []string{output(`[]`, body)})
+	cmd := command(t, root, fake, []string{"CLAUDE_CONFIG_DIR=/nowhere", "ANTHROPIC_BASE_URL=http://example.invalid", "ANTHROPIC_API_KEY=k", "OTHER_VAR=x"})
+	if code, out, errOut := drive(t, cmd); code != 0 {
+		t.Fatalf("exit %d, %q, %q", code, out, errOut)
+	}
+	got := map[string]string{}
+	for _, l := range strings.Split(strings.TrimSpace(read(t, filepath.Join(fake, "env-1"))), "\n") {
+		if k, v, ok := strings.Cut(l, "="); ok {
+			got[k] = v
+		}
+	}
+	for k := range got {
+		if !slices.Contains([]string{"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "ANTHROPIC_API_KEY", "DISABLE_AUTOUPDATER", "PWD", "SHLVL", "_", "OLDPWD"}, k) {
+			t.Errorf("%s reached the nested CLI", k)
+		}
+	}
+	if got["DISABLE_AUTOUPDATER"] != "1" || got["ANTHROPIC_API_KEY"] != "k" || got["PATH"] == "" || got["HOME"] == "" {
+		t.Errorf("environment %v", got)
+	}
+}
+
+// TestRunPendingFromTheCLI: with no argument, the units come from extract
+// --pending: a comment in units.yaml and a flow-style hand_written line
+// are YAML, so the one unit left is the one called.
+func TestRunPendingFromTheCLI(t *testing.T) {
+	all := unitList(t)
+	manifest := "- {unit: " + all[0] + ", hand_written: true}\n" + everyUnitBut(t, "1024-41-d")[len("- unit: "+all[0]+"\n  hand_written: true\n"):]
+	u := strings.Replace(read(t, filepath.Join(repo, filepath.FromSlash(units.UnitsPath))), "- unit: 1024-41-d\n", "- unit: 1024-41-d # a note\n", 1)
+	root, fake, code, out, errOut := driver(t, map[string]string{units.ManifestPath: manifest, units.UnitsPath: u}, []string{output(`[]`, body)})
+	if code != 0 || out != "units run: 1; units staged: 1; records staged in all: 1\n" || calls(t, fake) != 1 {
+		t.Fatalf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
+	}
+	if _, msg, _ := run(t, root, "--input", "1024-41-d"); read(t, filepath.Join(fake, "stdin-1")) != msg {
+		t.Error("the call was not 1024-41-d's")
+	}
+}
+
 func TestRunRepair(t *testing.T) {
 	bad := strings.Replace(body, "not evaluated on other", "never evaluated on other", 1)
 	root, fake, code, out, errOut := driver(t, nil, []string{output(`[]`, bad), output(`[]`, body)}, "1024-41-d")
-	if code != 0 || out != "units run: 1; units staged: 1; records staged: 1\n" {
+	// Other units have no line: no records count (one unit's would be a
+	// per-unit count).
+	if code != 0 || out != "units run: 1; units staged: 1\n" {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	totalsOnly(t, out+errOut)
+	noRawOutput(t, fake)
 	in1, in2 := read(t, filepath.Join(fake, "stdin-1")), read(t, filepath.Join(fake, "stdin-2"))
 	prefix := in1 + "\n# Your previous output\n" + output(`[]`, bad) + "\n# Problems\n"
 	if !strings.HasPrefix(in2, prefix) || !strings.Contains(in2[len(prefix):], "records[0]: action.text: Q06: ") {
@@ -193,16 +320,129 @@ func TestRunRepair(t *testing.T) {
 
 func TestRunTwoFailures(t *testing.T) {
 	bad := strings.Replace(body, "not evaluated on other", "never evaluated on other", 1)
-	root, _, code, out, errOut := driver(t, nil, []string{output(`[]`, bad), output(`[]`, bad)}, "1024-41-d")
-	if code != 1 || out != "units run: 1; units staged: 0; records staged: 0\nunits that failed twice: 1024-41-d\n" {
-		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	errored := result(`"subtype":"success","is_error":true,"modelUsage":{"`+model+`":{}}`, `[]`)
+	for _, replies := range [][]string{{output(`[]`, bad), output(`[]`, bad)}, {errored, errored}} {
+		root, fake, code, out, errOut := driver(t, nil, replies, "1024-41-d")
+		if code != 1 || out != "units run: 1; units staged: 0\nunits that failed twice: 1024-41-d\n" || calls(t, fake) != 2 {
+			t.Fatalf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
+		}
+		totalsOnly(t, out+errOut)
+		noRawOutput(t, fake)
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(units.ManifestPath))); err == nil {
+			t.Error("a manifest written")
+		}
+		if _, err := os.Stat(filepath.Join(root, "staging", "RX-41-D-02.yaml")); err == nil {
+			t.Error("a record staged")
+		}
+	}
+}
+
+// TestRunStops: the run's state stops the run (exit 2) with --stage's or
+// --pending's value-free reason, and no repair call: before any call, or,
+// when it changes during one, after it.
+func TestRunStops(t *testing.T) {
+	t.Run("before any call", func(t *testing.T) {
+		_, fake, code, out, errOut := driver(t, map[string]string{units.ManifestPath: "- unit: 1024-41-d\n  hand_written: true\n"}, nil, "1024-41-d")
+		if code != 2 || out != "" || !strings.Contains(errOut, "M03") || calls(t, fake) != 0 {
+			t.Errorf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
+		}
+	})
+	t.Run("during a call", func(t *testing.T) {
+		root, fake := prepare(t, nil, []string{output(`[]`, body)})
+		write(t, fake, map[string]string{"hook-1": "rm '" + filepath.Join(root, "prompts", "extract-v1.md") + "'\n"})
+		code, out, errOut := drive(t, command(t, root, fake, nil, "1024-41-d"))
+		if code != 2 || out != "" || !strings.Contains(errOut, "prompts/extract-v1.md is missing") || calls(t, fake) != 1 {
+			t.Errorf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
+		}
+		totalsOnly(t, out+errOut)
+		noRawOutput(t, fake)
+	})
+}
+
+// TestRunCLIFails: a CLI that exits non-zero with no result (a refused
+// flag, say) stops the run, said apart from a refused output, with no
+// repair call.
+func TestRunCLIFails(t *testing.T) {
+	root, fake := prepare(t, nil, nil)
+	write(t, fake, map[string]string{"exit-1": "7"})
+	code, out, errOut := drive(t, command(t, root, fake, nil, "1024-41-d"))
+	if code != 2 || out != "" || !strings.Contains(errOut, "the claude CLI exited 7 with no result") || calls(t, fake) != 1 {
+		t.Errorf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
 	}
 	totalsOnly(t, out+errOut)
-	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(units.ManifestPath))); err == nil {
-		t.Error("a manifest written")
+	noRawOutput(t, fake)
+}
+
+// TestRunTimesOut: a call past CALL_TIMEOUT seconds is killed, its
+// process group with it, and the run stops.
+func TestRunTimesOut(t *testing.T) {
+	root, fake := prepare(t, nil, nil)
+	write(t, fake, map[string]string{"hang-1": ""})
+	code, out, errOut := drive(t, command(t, root, fake, []string{"CALL_TIMEOUT=1"}, "1024-41-d"))
+	if code != 2 || out != "" || !strings.Contains(errOut, "timed out after 1 s") || calls(t, fake) != 1 {
+		t.Errorf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
 	}
-	if _, err := os.Stat(filepath.Join(root, "staging", "RX-41-D-02.yaml")); err == nil {
-		t.Error("a record staged")
+	gone(t, filepath.Join(fake, "pid-1"))
+	gone(t, filepath.Join(fake, "child-1"))
+	noRawOutput(t, fake)
+}
+
+// TestRunTerminated: SIGTERM to run.sh kills the call's process group,
+// removes the call's directory and exits 2.
+func TestRunTerminated(t *testing.T) {
+	root, fake := prepare(t, nil, nil)
+	write(t, fake, map[string]string{"hang-1": ""})
+	cmd := command(t, root, fake, nil, "1024-41-d")
+	var out, errb strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ; i++ {
+		if _, err := os.Stat(filepath.Join(fake, "started-1")); err == nil {
+			break
+		}
+		if i == 300 {
+			cmd.Process.Kill()
+			t.Fatal("the call never started")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	err := cmd.Wait()
+	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 {
+		t.Errorf("wait: %v; want exit 2 (stdout %q, stderr %q)", err, out.String(), errb.String())
+	}
+	gone(t, filepath.Join(fake, "pid-1"))
+	gone(t, filepath.Join(fake, "child-1"))
+	noRawOutput(t, fake)
+}
+
+// TestRunToolsMissing: run.sh exits 2, with no call, when it can't start:
+// no CLI, no schema, or a CLI whose --version fails.
+func TestRunToolsMissing(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		set  func(root, fake string)
+		env  []string
+		say  string
+	}{
+		{"no CLI", nil, []string{"CLAUDE_BIN=/nonexistent/claude"}, "no claude CLI"},
+		{"no schema", func(root, _ string) { os.Remove(filepath.Join(root, filepath.FromSlash(schemaJSON))) }, nil, "output.schema.json"},
+		{"--version fails", func(_, fake string) { write(t, fake, map[string]string{"version-fails": ""}) }, nil, "--version"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, fake := prepare(t, nil, nil)
+			if tc.set != nil {
+				tc.set(root, fake)
+			}
+			code, out, errOut := drive(t, command(t, root, fake, tc.env, "1024-41-d"))
+			if code != 2 || out != "" || !strings.Contains(errOut, tc.say) || calls(t, fake) != 0 {
+				t.Errorf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
+			}
+		})
 	}
 }
 

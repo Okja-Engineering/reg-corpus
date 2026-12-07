@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/okja-engineering/reg-corpus/internal/l0"
@@ -145,7 +146,9 @@ func Main(corpus func(string) lookup.Corpus, root string, args []string, stdout,
 	input := fl.String("input", "", "")
 	var s stageArgs
 	fl.StringVar(&s.unit, "stage", "", "")
-	template := fl.Bool("template", false, "")
+	fl.Bool("template", false, "")
+	fl.Bool("pending", false, "")
+	fl.Bool("total", false, "")
 	fl.IntVar(&s.attempt, "attempt", 0, "")
 	inputs := fl.String("inputs", "", "")
 	fl.StringVar(&s.model, "model", "", "")
@@ -165,30 +168,50 @@ func Main(corpus func(string) lookup.Corpus, root string, args []string, stdout,
 	}
 	set := map[string]bool{}
 	fl.Visit(func(f *flag.Flag) { set[f.Name] = true })
-	stageOnly := []string{"attempt", "inputs", "model", "cli", "from"}
-	switch {
-	case set["input"] && !set["stage"] && !*template:
-		switch {
-		case *input == "":
-			return usageError("--input names no unit")
-		case fl.NArg() > 0:
-			return usageError("unexpected argument %q; --input takes one unit", fl.Arg(0))
-		}
-		for _, f := range stageOnly {
-			if set[f] {
-				return usageError("--%s is --stage's", f)
+	// Each mode, the other flags it takes (all of them required) and
+	// whether it takes arguments.
+	modes := []struct {
+		name  string
+		flags []string
+		args  bool
+	}{
+		{"input", nil, false},
+		{"stage", []string{"attempt", "inputs", "model", "cli", "from"}, false},
+		{"template", nil, true},
+		{"pending", []string{"model"}, true},
+		{"total", nil, false},
+	}
+	mode := -1
+	for i, m := range modes {
+		if set[m.name] {
+			if mode >= 0 {
+				return usageError("--input, --stage, --template, --pending and --total are five modes; name one")
 			}
+			mode = i
+		}
+	}
+	if mode < 0 {
+		return usageError("name --input, --stage, --template, --pending or --total")
+	}
+	m := modes[mode]
+	for _, f := range []string{"attempt", "inputs", "model", "cli", "from"} {
+		switch takes := slices.Contains(m.flags, f); {
+		case takes && !set[f]:
+			return usageError("--%s needs --%s", m.name, f)
+		case !takes && set[f]:
+			return usageError("--%s is not --%s's", f, m.name)
+		}
+	}
+	if !m.args && fl.NArg() > 0 {
+		return usageError("unexpected argument %q; --%s takes none", fl.Arg(0), m.name)
+	}
+	switch m.name {
+	case "input":
+		if *input == "" {
+			return usageError("--input names no unit")
 		}
 		return c.input(*input)
-	case set["stage"] && !set["input"] && !*template:
-		for _, f := range stageOnly {
-			if !set[f] {
-				return usageError("--stage needs --%s", f)
-			}
-		}
-		if fl.NArg() > 0 {
-			return usageError("unexpected argument %q", fl.Arg(0))
-		}
+	case "stage":
 		s.inputs = strings.Split(*inputs, ",")
 		switch {
 		case s.unit == "":
@@ -206,19 +229,16 @@ func Main(corpus func(string) lookup.Corpus, root string, args []string, stdout,
 			}
 		}
 		return c.stage(s)
-	case *template && !set["input"] && !set["stage"]:
+	case "template":
 		if fl.NArg() == 0 {
 			return usageError("--template names no anchor")
 		}
-		for _, f := range stageOnly {
-			if set[f] {
-				return usageError("--%s is --stage's", f)
-			}
-		}
 		return c.template(fl.Args())
-	case set["input"] || set["stage"] || *template:
-		return usageError("--input, --stage and --template are three modes; name one")
-	default:
-		return usageError("name --input, --stage or --template")
+	case "pending":
+		if s.model == "" {
+			return usageError("--model names no model")
+		}
+		return c.pending(s.model, fl.Args())
 	}
+	return c.total()
 }
