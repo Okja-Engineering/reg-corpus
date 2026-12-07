@@ -15,9 +15,13 @@ for a record into `registry/`. A person also signs off the inventory, by hand (R
 ### Which record is next (plan step 19)
 - **Pending:** a staged record whose `ID@rev` is not in `registry/records/` at
   that rev.
-- **Blind sample:** the ceil(10%) IDs of the full proposal set with the lowest
+- **Blind sample:** the ceil(10%) IDs of the full proposal set, records
+  written by hand (`prompt_version: manual`) left out, with the lowest
   sha256 of the ID string (UTF-8, no trailing newline; e.g.
-  `printf %s RX-41-ACK-01 | shasum -a 256`). These are verified first, in
+  `printf %s RX-41-ACK-01 | shasum -a 256`), drawn once, by the first
+  `regcorpus verify` run, which writes them to `verify.log` as one line;
+  every later reader takes the sample from that line, and a record proposed
+  later is never in it (ADR 0022). These are verified first, in
   ascending hash order, with `method: blind_rederive`: the person re-derives
   every field from the text before opening the proposal.
 - **The rest:** in ascending ID order, with `method: proposal_review`.
@@ -92,11 +96,13 @@ for a record into `registry/`. A person also signs off the inventory, by hand (R
 - An agent must not run, wrap or emulate `regcorpus verify`, and must not write
   anything under `registry/` (R11). An agent asked to verify a record names the
   next record (above) and this contract, and hands the terminal step to a person.
-- An agent must not print, open or summarize a blind-sample proposal until
-  `verify.log` holds that ID's `blind_rederive` line: the re-derivation must not
-  see the proposal.
+- No staged proposal's fields, staged IDs or per-unit counts are printed,
+  opened or summarized to the person until `verify.log` holds a
+  `blind_rederive` line for every blind-sample ID, but for the blind-sample
+  record on `verify`'s own screen: the re-derivation must not see the
+  proposal, nor another proposal on the same paragraph (ADR 0022).
 - Otherwise an agent may run `regcorpus check --staging` (plan step 13),
-  `regcorpus show --staging <ID>` (plan step 15) and `regcorpus check --corpus`
+  `regcorpus show --staging <ID>` (plan step 15), which enforces that, and `regcorpus check --corpus`
   to prepare and to report.
 
 ## Requirements
