@@ -18,11 +18,12 @@ const (
 	scopeStagedStructure              // staging/ and a proposal's schema, file name, id, level and G16
 	scopeStagedContent                // everything else on a proposal
 	scopeComplete                     // --complete's rules
+	scopeExtraction                   // stage 02's manifests, and the staged records they list (--staging)
 )
 
 var modeScopes = map[Mode][]scope{
 	ModeCorpus:   {scopeTop, scopeL0, scopeRegistry, scopeInventory, scopeStagedStructure},
-	ModeStaging:  {scopeTop, scopeRealDirs, scopeL0, scopeStagedStructure, scopeStagedContent},
+	ModeStaging:  {scopeTop, scopeRealDirs, scopeL0, scopeStagedStructure, scopeStagedContent, scopeExtraction},
 	ModeComplete: {scopeTop, scopeL0, scopeRegistry, scopeInventory, scopeStagedStructure, scopeComplete},
 }
 
@@ -59,6 +60,7 @@ var rows = []row{
 	{ruleDuplicates, scopeStagedContent, duplicates},
 	{ruleCoverage, scopeComplete, coverage},
 	{ruleTopics, scopeComplete, topics},
+	{ruleExtraction, scopeExtraction, extraction},
 }
 
 // Violations runs the rows the snapshot's mode selects and returns their

@@ -20,6 +20,7 @@ const (
 	ruleCoverage   = "C6 coverage"
 	ruleReviewed   = "C6 reviewed"
 	ruleTopics     = "C6 topics"
+	ruleExtraction = "C6 extraction"
 )
 
 // issue is one row of check's problem table (ADR 0021, "Problem codes"):
@@ -96,7 +97,42 @@ var (
 	kRefusedRv = issue{kRefused.code, ruleReviewed, kRefused.text} // K05, printed under each rule
 
 	tNotBuilt = problem("T01", ruleTopics, "not checked: topics.yaml's schema and the topic rules arrive in plan step 20")
+
+	uNotUnit   = problem("U01", ruleExtraction, "a units.yaml entry that doesn't resolve, isn't a valid unit root, or holds no anchor")
+	uUncovered = problem("U02", ruleExtraction, "an operative anchor of an inventoried section or its comments in no unit's content")
+	uTwice     = problem("U03", ruleExtraction, "an anchor in two units' content")
+	uXref      = problem("U04", ruleExtraction, "an xrefs ID that names no anchor, or one in the unit's own content")
+	uSchema    = problem("U05", ruleExtraction, "units.yaml missing or not in the schema")
+	mSchema    = problem("M01", ruleExtraction, "the manifest missing or not in the schema (either line form)")
+	mNoLine    = problem("M02", ruleExtraction, "a unit with no manifest line")
+	mBadLine   = problem("M03", ruleExtraction, "a manifest line for no unit, or two for one")
+	mUnlisted  = problem("M04", ruleExtraction, "a staged record whose prompt_version isn't manual, listed under no manifest line")
+	mListed    = problem("M05", ruleExtraction, "an ID listed twice in the manifest, under two lines or under one")
 )
+
+// unitsCodes are units/'s codes for units.yaml and the manifest, by code.
+var unitsCodes = map[string]issue{
+	"U01": uNotUnit, "U02": uUncovered, "U03": uTwice, "U04": uXref, "U05": uSchema,
+	"M01": mSchema, "M02": mNoLine, "M03": mBadLine, "M04": mUnlisted, "M05": mListed,
+}
+
+// Text is the text of the code a line printed, and whether there is one:
+// a row of check's table, a coarse code, or a row of internal/registry's.
+// A writer that prints a closed line (extract --stage's repair turn; ADR
+// 0023) prints the rule's text with it; the table's text holds no value.
+func Text(code string) (string, bool) {
+	for _, i := range issues {
+		if i.code == code {
+			return i.text, true
+		}
+	}
+	for _, c := range coarses {
+		if c.code == code {
+			return c.text, true
+		}
+	}
+	return registry.Text(code)
+}
 
 // A coarse code (ADR 0021, decision 4): what a fine code whose condition
 // names an enum value prints as on a staged record, with the rule it

@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["records", "unplaced"],
+  "properties": {
+    "records": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "modality", "duty_holder", "action"],
+        "properties": {
+          "title": {"type": "string"},
+          "modality": {"type": "string"},
+          "duty_holder": {"type": "string"},
+          "action": {"type": "object"},
+          "trigger": {"type": "object"},
+          "deadline": {"type": "object"},
+          "contents": {"type": "array", "items": {"type": "object"}},
+          "conditions": {"type": "array", "items": {"type": "object"}},
+          "exceptions": {"type": "array", "items": {"type": "object"}},
+          "release_conditions": {"type": "array", "items": {"type": "object"}}
+        }
+      }
+    },
+    "unplaced": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["anchor", "code"],
+        "properties": {
+          "anchor": {"type": "string"},
+          "code": {"type": "string", "enum": ["no_duty", "golden", "event_not_listed", "other"]}
+        }
+      }
+    }
+  }
+}

@@ -26,7 +26,7 @@ Intent: `docs/01-intent.md`. Requirement IDs (R1..R11, C1..C6) come from the spe
 | Stage | Contract | Who acts |
 |---|---|---|
 | 01 fetch-parse | `stages/01-fetch-parse/CONTRACT.md` | person or agent; fetches run on the owner's machine |
-| 02 extract | `stages/02-extract/CONTRACT.md` | agent proposes into `staging/` only |
+| 02 extract | `stages/02-extract/CONTRACT.md` | agent runs `stages/02-extract/run.sh`; writes only `staging/` and `stages/02-extract/extracted.yaml` |
 | 03 verify | `stages/03-verify/CONTRACT.md` | a person only: records via `verify` in a terminal, inventory sign-off by hand |
 | 04 release | `stages/04-release/CONTRACT.md` | a person tags; only after the decision is accept |
 | 05 evaluate | `stages/05-evaluate/CONTRACT.md` | a person launches runs and does the blind author checks |

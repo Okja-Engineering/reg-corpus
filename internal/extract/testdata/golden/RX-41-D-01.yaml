@@ -1,0 +1,20 @@
+# A test fixture, not a record of the regulation: a golden record for
+# internal/extract's tests only. Its quotes are verbatim from 1024.41's
+# committed L0, and its labels name no duty.
+id: RX-41-D-01
+rev: 1
+prompt_version: manual
+kind: obligation
+status: active
+title: Fixture golden obligation
+modality: obligation
+duty_holder: test party
+action:
+  summary: fixture action
+  cite: 1024-41-d
+  text: "a servicer shall state in the notice sent to the borrower"
+contents:
+  - cite: 1024-41-d
+    text: "the specific reason or reasons for the servicer's determination"
+verification:
+  level: fetched

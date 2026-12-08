@@ -3,7 +3,7 @@
 - **Author:** Matt
 - **Status:** draft, revised after adversarial review 2026-11-21
 - **Date:** 2026-11-21
-- **Amended:** 2026-11-22 by ADRs 0007, 0010, 0011 and 0012; 2026-11-24 by ADR 0013; 2026-11-25 by ADR 0014; 2026-11-26 by ADR 0015; 2026-11-29 by ADR 0016; 2026-12-02 by ADR 0017; 2026-12-05 by ADRs 0018 and 0020; 2026-12-06 by ADRs 0021 and 0022
+- **Amended:** 2026-11-22 by ADRs 0007, 0010, 0011 and 0012; 2026-11-24 by ADR 0013; 2026-11-25 by ADR 0014; 2026-11-26 by ADR 0015; 2026-11-29 by ADR 0016; 2026-12-02 by ADR 0017; 2026-12-05 by ADRs 0018 and 0020; 2026-12-06 by ADRs 0021, 0022 and 0023
 - **Spec:** `docs/03-spec.md`
 - **Appetite:** four weekends plus the following week as buffer; decision by 2026-12-20
 
@@ -20,6 +20,9 @@ AGENTS.md                         # walk test: layout, stages, rules (R10)
 stages/0{1..5}-*/CONTRACT.md      # fetch-parse, extract, verify, release, evaluate
 stages/02-extract/units.yaml      # extraction units; every operative anchor exactly once (R2a)
 stages/02-extract/golden/         # six hand-verified shape records (R2a)
+stages/02-extract/run.sh          # the driver: one claude call per unit, one repair (ADR 0023)
+stages/02-extract/output.schema.json # the shape of one call's output (ADR 0023)
+stages/02-extract/extracted.yaml  # the manifest: a line per unit, IDs and codes only (ADR 0023)
 prompts/extract-v1.md             # versioned extraction prompt
 staging/                          # model-proposed records at `fetched`
 skill/regcorpus/SKILL.md          # agent skill, no rule content (R9)
@@ -27,7 +30,7 @@ go.mod
 Makefile                          # setup, build (CORPUS_REF, LOOKUP_ONLY), test, check, negative, levels, release
 .githooks/pre-commit              # per-commit C6 (a seatbelt)
 .github/workflows/c6.yml          # the C6 gate (ADR 0007): .github/c6.sh runs C6 with the checker .githooks/build-checker.sh builds
-cmd/regcorpus/main.go             # fetch, meta, parse, check, inventory, verify, upgrade, release, show, text, topics, version
+cmd/regcorpus/main.go             # fetch, meta, parse, check, extract, inventory, verify, upgrade, release, show, text, topics, version
 internal/sink/                    # stdout and stderr: every line regcorpus writes, control characters and line separators escaped (ADR 0014)
 internal/ecfr/                    # versioner and govinfo client; full/{date} XML; fetch (--verify, --latest), meta set, parse and text's handler
 internal/govinfo/                 # the govinfo 2026 granule: its checks, the layout rule, heading and paragraphs (ADR 0014); Supplement I's, sliced to its 41() comments (ADR 0016)
@@ -38,6 +41,8 @@ internal/anchors/                 # tree → anchors, text.md, normalization, pe
 internal/lookup/                  # show, text, topics; the anchor resolver (ADR 0015)
 internal/registry/                # record, anchor-rule, inventory types; schema validation; problem codes, the verify.log reader and the staged-file rule (ADR 0021); the YAML renderers and the blind sample (ADR 0022)
 internal/verify/                  # stage 03's person-run writers, the only code that writes under registry/: interactive verification, verify.log (its line type: internal/registry, step 13; ADR 0020), and inventory --init (ADR 0022)
+internal/units/                   # units.yaml and the extraction manifest: their schemas, the unit rule and its invariants (ADR 0023)
+internal/extract/                 # regcorpus extract --input, --stage, --template; NameFor; the golden records' check (ADR 0023)
 internal/check/                   # C1–C5 (consumer), C6 per-commit and --complete (corpus)
 internal/release/                 # VERSION, CHANGES.json, embedded snapshot
 sources/ecfr/title-12/1024.41/    # raw/<date>.xml, tree.json, text.md, meta.yaml, overrides.yaml (if needed)
@@ -120,11 +125,11 @@ VERSION  CHANGES.json             # after accept
 13. C6, split into per-commit and `--complete`, with `check --staging` and its duplicate rule (ADR 0021). The pre-commit hook runs per-commit only, so incomplete work can still be committed: per-commit checks a proposal's structure, `check --staging` its content.
 14. `regcorpus inventory --init`: list every operative anchor with an empty entry. One file per inventoried section, its comments included; never overwritten (ADR 0022).
 15. `regcorpus show` (and `--staging`). The record as canonical YAML, its anchors' text, the active anchor rules that apply; `--staging` prints nothing until the blind sample is re-derived (ADR 0022).
-16. Write `prompts/extract-v1.md`, `units.yaml` and the six golden records (hand-written, `prompt_version: manual`). Start extraction over the regulation, one unit per call, with records kept in `staging/`.
+16. Write `prompts/extract-v1.md`, `units.yaml` and the six golden records (hand-written, `prompt_version: manual`); `regcorpus extract --input`, `--stage`, `--template`, `--pending` and `--total`, `stages/02-extract/run.sh` and the manifest; `C6 extraction` in `check --staging`; the goldens staged before extraction (ADR 0023).
 
 ### Weekend 3 (Dec 5–6): commentary, verification, topics, walk test
-17. Extraction over the 41() commentary units. Cross-referenced text is already part of each unit's input, so no separate cross-reference pass is needed. Write the anchor rules by hand ((c)(2)(iv) and (b)(3)), with `prompt_version: manual`.
-18. **Walk test (R10),** run while staged records exist. Save the transcript and the corpus commit to `eval/walk/`.
+17. Extraction: one `run.sh` pass over all 69 units of `units.yaml`, the regulation's and the 41() commentary's together, one unit per call, with records kept in `staging/` (ADR 0023). Cross-referenced text is already part of each unit's input, so no separate cross-reference pass is needed. Write the anchor rules by hand ((c)(2)(iv) and (b)(3)), with `prompt_version: manual`: (c)(2)(iv) after the blind phase ends; (b)(3) is a golden (ADR 0023).
+18. **Walk test (R10),** run while staged records exist, after step 19 merges (ADR 0023). Save the transcript and the corpus commit to `eval/walk/`.
 19. **Verification, through `regcorpus verify` only:**
     - The first `verify` run draws the blind sample, the ceil(10%) of the proposal set, but records written by hand, with the lowest `sha256(id)`, and writes it to `verify.log` as one line; nothing draws it again (ADR 0022). Re-derive their fields from the text **before** opening each proposal (`method: blind_rederive`). `verify` logs each blind re-derivation's verdict, `agree` or `disagree`, on its `verify.log` line, the proposal accepted or rejected, and `check --complete` reports the disagreement rate from those lines (ADR 0020).
     - Verify the rest with `proposal_review`.

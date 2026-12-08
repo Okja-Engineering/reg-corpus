@@ -98,15 +98,51 @@ func corpus(t *testing.T, files map[string]string) string {
 }
 
 // corpusIn makes dir, which must not hold sources/, a corpus root holding
-// files.
+// files, and stage 02's two manifests as an extraction leaves them
+// complete (extracted), unless files holds its own.
 func corpusIn(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	if err := os.CopyFS(filepath.Join(dir, "sources"), os.DirFS(filepath.Join("..", "..", "sources"))); err != nil {
 		t.Fatal(err)
 	}
 	write(t, dir, map[string]string{"go.mod": goMod, "stages/01-fetch-parse/CONTRACT.md": "x\n"})
+	write(t, dir, extracted)
 	write(t, dir, files)
 }
+
+// committedUnits is the committed units.yaml.
+var committedUnits = func() string {
+	b, err := os.ReadFile(filepath.Join("..", "..", unitsFile))
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}()
+
+// unitIDs is the committed units.yaml's units, in order.
+var unitIDs = func() []string {
+	var out []string
+	for _, l := range strings.Split(committedUnits, "\n") {
+		if u, ok := strings.CutPrefix(l, "- unit: "); ok {
+			out = append(out, u)
+		}
+	}
+	return out
+}()
+
+// handWritten is a manifest with a hand_written line for each of ids.
+func handWritten(ids ...string) string {
+	var b strings.Builder
+	for _, id := range ids {
+		b.WriteString("- unit: " + id + "\n  hand_written: true\n")
+	}
+	return b.String()
+}
+
+// extracted is stage 02's manifests when extraction is complete: the
+// committed units.yaml, and a manifest line for each of its units (each
+// hand_written, so it lists no staged ID): C6 extraction passes.
+var extracted = map[string]string{unitsFile: committedUnits, extractedLog: handWritten(unitIDs...)}
 
 func run(t *testing.T, args ...string) (code int, stdout, stderr string) {
 	t.Helper()

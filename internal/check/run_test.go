@@ -89,9 +89,18 @@ func TestRunOverlaysStaging(t *testing.T) {
 	if got := runLines(t, root, ModeStaging, Overlay{Write: map[string][]byte{"staging/RX-41-TEST-01.yaml": []byte(bad)}}); !slices.Equal(got, []string{sp("C6 quotes", id1) + "trigger.text: Q06"}) {
 		t.Fatalf("written: %q", got)
 	}
-	// The manifests may be written; their rules are plan step 16's.
-	if got := runLines(t, root, ModeStaging, Overlay{Write: map[string][]byte{unitsFile: []byte("x"), extractedLog: []byte("x")}}); got != nil {
+	// The manifests may be written, and C6 extraction reads what is written
+	// (plan step 16; ADR 0023), or that one is removed.
+	if got := runLines(t, root, ModeStaging, Overlay{Write: map[string][]byte{unitsFile: []byte("x"), extractedLog: []byte("x")}}); !slices.Equal(got, []string{
+		"C6 extraction: stages/02-extract/extracted.yaml: <document>: M01",
+		"C6 extraction: stages/02-extract/units.yaml: <document>: U05",
+	}) {
 		t.Fatalf("manifests: %q", got)
+	}
+	if got := runLines(t, root, ModeStaging, Overlay{Remove: []string{extractedLog}}); !slices.Equal(got, []string{
+		"C6 extraction: stages/02-extract/extracted.yaml: <document>: M01",
+	}) {
+		t.Fatalf("the manifest removed: %q", got)
 	}
 }
 
@@ -142,11 +151,14 @@ func TestRunRespectsWhatIsAtAPath(t *testing.T) {
 		target := filepath.Join(t.TempDir(), "elsewhere.yaml")
 		write(t, filepath.Dir(target), map[string]string{"elsewhere.yaml": gate})
 		os.MkdirAll(filepath.Dir(filepath.Join(root, p)), 0o755)
+		os.Remove(filepath.Join(root, filepath.FromSlash(p))) // the manifest the corpus holds
 		mklink(t, target, filepath.Join(root, filepath.FromSlash(p)))
 		return root
 	}
 	dir := func(t *testing.T, p string) string {
-		root := corpus(t, map[string]string{"registry/verify.log": "", p + "/x": "x"})
+		root := corpus(t, map[string]string{"registry/verify.log": ""})
+		os.Remove(filepath.Join(root, filepath.FromSlash(p))) // the manifest the corpus holds
+		write(t, root, map[string]string{p + "/x": "x"})
 		return root
 	}
 	for _, tc := range []struct {

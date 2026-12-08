@@ -1,0 +1,141 @@
+# Extraction units (R2a; ADR 0023): every operative anchor of 1024.41 and its 41() comments
+# is in exactly one unit's content. Order is the review order (stage 03). A DRAFT by an agent
+# (the generator in internal/extract), awaiting a person's approval: Approved by <person> on <date>.
+- unit: 1024-41-a
+  xrefs: []
+- unit: 1024-41-b
+  xrefs: []
+- unit: 1024-41-b-interp
+  xrefs: [1024-41-i]
+- unit: 1024-41-b-1-interp-1
+  xrefs: []
+- unit: 1024-41-b-1-interp-2
+  xrefs: []
+- unit: 1024-41-b-1-interp-3
+  xrefs: []
+- unit: 1024-41-b-1-interp-4
+  xrefs: [1024-41-c-2-iii]
+- unit: 1024-41-b-1-interp-5
+  xrefs: []
+- unit: 1024-41-b-2-i-interp
+  xrefs: []
+- unit: 1024-41-b-2-i-B-interp
+  xrefs: [1024-41-b-1, 1024-41-c-2-iv]
+- unit: 1024-41-b-2-ii-interp
+  xrefs: [1024-41-b-2-i-B]
+- unit: 1024-41-b-3-interp
+  xrefs: []
+- unit: 1024-41-c-1
+  xrefs: [1024-41-c-4-ii, 1024-41-e, 1024-41-h]
+- unit: 1024-41-c-1-interp-1
+  xrefs: [1024-41-a]
+- unit: 1024-41-c-1-interp-2
+  xrefs: []
+- unit: 1024-41-c-1-interp-3
+  xrefs: []
+- unit: 1024-41-c-1-interp-4
+  xrefs: []
+- unit: 1024-41-c-2-i
+  xrefs: [1024-41-c-2-ii, 1024-41-c-2-iii, 1024-41-c-2-v]
+- unit: 1024-41-c-2-i-interp
+  xrefs: []
+- unit: 1024-41-c-2-ii
+  xrefs: [1024-41-c-2-i, 1024-41-i]
+- unit: 1024-41-c-2-ii-interp
+  xrefs: []
+- unit: 1024-41-c-2-iii
+  xrefs: [1024-41-c-2-i]
+- unit: 1024-41-c-2-iii-interp-1
+  xrefs: []
+- unit: 1024-41-c-2-iii-interp-2
+  xrefs: [1024-41-b-2, 1024-41-b-1, 1024-41-b-1-interp-4-iii, 1024-41-b-2-i-B]
+- unit: 1024-41-c-2-iii-interp-3
+  xrefs: []
+- unit: 1024-41-c-2-iii-interp-4
+  xrefs: []
+- unit: 1024-41-c-2-iii-interp-5
+  xrefs: []
+- unit: 1024-41-c-2-iii-interp-6
+  xrefs: []
+- unit: 1024-41-c-2-iv
+  xrefs: [1024-41-b-2-i-B, 1024-41-c-3-i, 1024-41-f-2, 1024-41-g, 1024-41-d, 1024-41-e, 1024-41-h]
+- unit: 1024-41-c-2-iv-interp
+  xrefs: [1024-41-f-2, 1024-41-g]
+- unit: 1024-41-c-2-v
+  xrefs: [1024-41-c-2-i, 1024-41-b-1, 1024-41-b-2]
+- unit: 1024-41-c-3
+  xrefs: [1024-41-b-2-i-B, 1024-41-c-2-iv, 1024-41-c-1-ii]
+- unit: 1024-41-c-3-i-interp
+  xrefs: [1024-41-c-2-iv, 1024-41-f-interp-1, 1024-41-c-3-ii]
+- unit: 1024-41-c-4
+  xrefs: [1024-41-c-1, 1024-41-c-1-ii]
+- unit: 1024-41-c-4-i-interp
+  xrefs: [1024-41-c-1]
+- unit: 1024-41-c-4-ii-interp
+  xrefs: [1024-41-c-1-i]
+- unit: 1024-41-d
+  xrefs: [1024-41-c, 1024-41-c-1-ii]
+- unit: 1024-41-d-interp
+  xrefs: []
+- unit: 1024-41-e
+  xrefs: [1024-41-h, 1024-41-c-1-ii, 1024-41-h-4]
+- unit: 1024-41-f
+  xrefs: [1024-41-c-1-ii, 1024-41-h]
+- unit: 1024-41-f-interp
+  xrefs: []
+- unit: 1024-41-g
+  xrefs: [1024-41-c-1-ii, 1024-41-h]
+- unit: 1024-41-g-interp-1
+  xrefs: []
+- unit: 1024-41-g-interp-2
+  xrefs: []
+- unit: 1024-41-g-interp-3
+  xrefs: []
+- unit: 1024-41-g-interp-4
+  xrefs: []
+- unit: 1024-41-g-interp-5
+  xrefs: []
+- unit: 1024-41-g-3-interp
+  xrefs: []
+- unit: 1024-41-h
+  xrefs: [1024-41-f, 1024-41-c-1-ii]
+- unit: 1024-41-h-3-interp
+  xrefs: []
+- unit: 1024-41-i
+  xrefs: []
+- unit: 1024-41-i-interp
+  xrefs: [1024-41-c-1-ii, 1024-41-c-3-i]
+- unit: 1024-41-j
+  xrefs: [1024-41-f-1]
+- unit: 1024-41-k-1
+  xrefs: [1024-41-k-2, 1024-41-k-3, 1024-41-k-4, 1024-41-c, 1024-41-d, 1024-41-e, 1024-41-f, 1024-41-g, 1024-41-h]
+- unit: 1024-41-k-1-i-interp-1
+  xrefs: [1024-41-i, 1024-41-b, 1024-41-c, 1024-41-b-1]
+- unit: 1024-41-k-1-i-interp-2
+  xrefs: [1024-41-c, 1024-41-d, 1024-41-e, 1024-41-f, 1024-41-g, 1024-41-h, 1024-41-k-1-i-interp-1-iii, 1024-41-c-2-iv]
+- unit: 1024-41-k-1-i-interp-3
+  xrefs: [1024-41-b-2-i-B]
+- unit: 1024-41-k-1-ii-interp
+  xrefs: []
+- unit: 1024-41-k-2
+  xrefs: [1024-41-b-2-i-B, 1024-41-b-2-ii, 1024-41-f-1, 1024-41-f-2, 1024-41-c, 1024-41-d, 1024-41-g]
+- unit: 1024-41-k-2-ii-interp-1
+  xrefs: [1024-41-k-2-i, 1024-41-b-2-i-B, 1024-41-b-2-ii, 1024-41-c, 1024-41-d, 1024-41-g]
+- unit: 1024-41-k-2-ii-interp-2
+  xrefs: [1024-41-b-2-ii, 1024-41-f-1, 1024-41-c, 1024-41-d, 1024-41-g, 1024-41-b-2-i-B, 1024-41-h]
+- unit: 1024-41-k-2-ii-interp-3
+  xrefs: [1024-41-b-2-i-B, 1024-41-k-2-i, 1024-41-b-2-ii]
+- unit: 1024-41-k-3
+  xrefs: [1024-41-c-1, 1024-41-c-4]
+- unit: 1024-41-k-3-interp
+  xrefs: [1024-41-c-2-iv, 1024-41-c-3, 1024-41-c-1, 1024-41-c-4, 1024-41-c, 1024-41-d, 1024-41-e, 1024-41-f, 1024-41-g, 1024-41-h, 1024-41-k-1-i-interp-2]
+- unit: 1024-41-k-4
+  xrefs: [1024-41-h, 1024-41-h-4, 1024-41-c, 1024-41-k-3, 1024-41-e, 1024-41-f, 1024-41-g, 1024-41-c-2-iv]
+- unit: 1024-41-k-4-interp
+  xrefs: [1024-41-h, 1024-41-c, 1024-41-k-3]
+- unit: 1024-41-k-5
+  xrefs: [1024-41-c, 1024-41-h, 1024-41-e]
+- unit: 1024-41-k-5-interp
+  xrefs: []
+- unit: 1024-41-k-interp
+  xrefs: []

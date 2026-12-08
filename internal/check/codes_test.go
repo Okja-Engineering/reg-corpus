@@ -55,8 +55,9 @@ func adrTables(t *testing.T) (map[string][3]string, map[string][3]string) {
 	return rows, coarse
 }
 
-// checkPrefixes are the codes check's table declares.
-const checkPrefixes = "QVLHGXDKT"
+// checkPrefixes are the codes check's table declares: since plan step 16
+// (ADR 0023), C6 extraction's U and M too.
+const checkPrefixes = "QVLHGXDKTUM"
 
 func TestCodeTableIsADR0021s(t *testing.T) {
 	rows, _ := adrTables(t)
@@ -94,6 +95,39 @@ func TestCodeTableIsADR0021s(t *testing.T) {
 	}
 	if kRefusedRv.code != kRefused.code || kRefusedRv.text != kRefused.text || kRefusedRv.rule != ruleReviewed {
 		t.Errorf("K05 under C6 reviewed is %+v", kRefusedRv)
+	}
+}
+
+// TestText (plan step 16; ADR 0023): Text gives each code's text, check's
+// own (fine and coarse) and internal/registry's, so a writer can print a
+// closed line with the rule it breaks; nothing for an unknown code.
+func TestText(t *testing.T) {
+	for _, i := range issues {
+		if got, ok := Text(i.code); !ok || got != i.text {
+			t.Errorf("Text(%s) = %q, %v", i.code, got, ok)
+		}
+	}
+	for _, c := range coarses {
+		if got, ok := Text(c.code); !ok || got != c.text {
+			t.Errorf("Text(%s) = %q, %v", c.code, got, ok)
+		}
+	}
+	rows, _ := adrTables(t) // registry's rows: its own sync test holds them to its table
+	words := regexp.MustCompile(`^not one of the [a-z_.]+ words$`)
+	for c, r := range rows {
+		if strings.ContainsAny(c[:1], checkPrefixes) {
+			continue
+		}
+		got, ok := Text(c)
+		if words.MatchString(r[0]) && ok && strings.HasPrefix(got, "not one of ") {
+			continue // registry spells out "the <field> words"
+		}
+		if !ok || got != r[0] {
+			t.Errorf("Text(%s) = %q, %v; ADR %q", c, got, ok, r[0])
+		}
+	}
+	if got, ok := Text("Y01"); ok || got != "" {
+		t.Errorf("Text(Y01) = %q, %v", got, ok)
 	}
 }
 
@@ -302,7 +336,7 @@ func closedForm() *regexp.Regexp {
 		names = append(names, regexp.QuoteMeta(n))
 	}
 	seg := `(?:` + strings.Join(names, "|") + `|<key [1-9][0-9]*>)`
-	return regexp.MustCompile(`^C6 (schema|quotes|values|lead-ins|hashes|registry-state|references|duplicates): ` +
+	return regexp.MustCompile(`^C6 (schema|quotes|values|lead-ins|hashes|registry-state|references|duplicates|extraction): ` +
 		`(staging/RX-41-[A-Z][A-Z0-9]*(-[A-Z][A-Z0-9]*)*-[0-9]{2,}\.yaml: (<document>|` + seg + `(\[[0-9]+\])*(\.` + seg + `(\[[0-9]+\])*)*)` +
 		`|staging: ([A-Za-z0-9._-]{1,80}|<entry [1-9][0-9]*>|<document>)): ([A-Z][0-9]{2})$`)
 }
