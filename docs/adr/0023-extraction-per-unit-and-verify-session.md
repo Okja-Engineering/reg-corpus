@@ -118,12 +118,14 @@ Every fork's A (F8's B), as ruled in Rounds 1 to 3.
    (`--staging`, on the would-be tree with the new files and the would-be manifest) and writes
    nothing on any problem, printing each by the record's place `records[i]`, never a staged path
    or ID; else it stores each file once and the unit's manifest line. One repair call per unit
-   gets those lines (exit 1). A problem no call fixes, the corpus's or the run's state, is a
+   gets those lines (exit 1), or the fixed line of a call that failed (exit 4), which `run.sh`
+   shows the person when the unit fails twice. A problem no call fixes, the corpus's or the run's state, is a
    stop (exit 3, value-free), and `run.sh` makes no further call. One extraction uses one model
    and one prompt: `--stage` stops a run whose model or prompt hash differs from the manifest's
    earlier lines. Each line records the CLI version, which isn't pinned.
 5. **(F6)** `stages/02-extract/extracted.yaml` records per unit the prompt and its hash, one
-   input hash per attempt, the model, the CLI version, the UTC date, the IDs and `unplaced`
+   input hash per attempt, the model, every model the call's result names (`model_usage`),
+   the CLI version, the UTC date, the IDs and `unplaced`
    codes, never a field; or, for a unit that failed twice and was written by hand,
    `hand_written: true`. `check --staging` gains `C6 extraction` (U01–U05, M01–M05; ADR 0021's
    table), its lines in the closed form.
@@ -201,6 +203,7 @@ Closed and value-free, in no C6 table (Y is a prefix no table uses):
 | Y03 | `extract --stage` | its action's name already has a record in `registry/records/` or a `verify.log` line |
 | Y07 | `extract --stage` | an `unplaced` anchor that is not of the unit's content, is listed twice, or is cited by a record |
 | Y08 | `extract --stage` | an anchor of the unit's content that no record cites and `unplaced` doesn't list |
+| Y09 | `extract --stage` | a record that would be its action's name's 51st proposal (`--stage` numbers 01 to 50) |
 | Y04 | `verify` (plan step 19) | a sample ID has neither a staged file nor a line; remedy: restore the file from HEAD |
 | Y05 | `verify`, `pending` (plan step 19) | a staged anchor rule's `applies_to` names a rejected obligation: on the to-do list; blocks nothing |
 | Y06 | `verify` (plan step 19) | the log has a sample line, a sample ID lacks its blind line, and the blind state is missing |
@@ -258,14 +261,15 @@ At the gate (round 1):
   A stop prints C6's rule and code with "a staged file", never a staged path, ID or value.
 - **Only a success counts.** `--stage` reads the result only when its `subtype` is `success`,
   `is_error` is false, and `modelUsage` names the `--model` (other models may sit beside it).
-  Anything else is the model's failure (exit 1).
+  Anything else is the call's failure (exit 1; exit 4 since the confirm, below).
 - **Every content anchor is accounted for.** Every anchor of the unit's content is cited by a
   record or listed once in `unplaced`, and `unplaced` holds only those anchors (Y07, Y08).
 - **The person's records are numbered from 51.** `--template` numbers a person's record from
   51, past any number of 51 or more that its name has in `staging/`, `registry/records/` or
   `verify.log`. So its output doesn't depend on how many proposals are staged, and it never
   reuses a decided ID. `--stage` numbers below 51, past every staged and manifest-listed ID of
-  the name, and stops at 51. C6's ID rule accepts both ranges.
+  the name, and refuses a 51st (a stop until the confirm; Y09 since). C6's ID rule accepts
+  both ranges.
 - **`extract --pending` and `extract --total`.** `run.sh` takes its units from `--pending`
   (checked again before every call), not from parsing YAML in the shell. It prints the records
   total from `--total`, which prints nothing until every unit has a line.
@@ -276,6 +280,25 @@ At the gate (round 1):
 - **A CLI that fails is not a model that failed.** A non-zero exit with no result stops the run
   (exit 2) and makes no repair call.
 - **M05 within one line.** M05 covers an ID listed twice under one line, as well as under two.
+
+At the confirm (gate round 1's, 2026-12-07):
+- **A call that failed has its own exit, 4.** A result that isn't JSON of type `result`, isn't a
+  success, has no `modelUsage` key `--model`, or has no structured output gets one fixed line:
+  it names `is_error` and the subtype, one the CLI documents or "another", and nothing of the
+  output. `run.sh` makes the one repair call on it, as on exit 1, and when a unit fails twice
+  prints why: that line, or only that the output was refused. The problems of exit 1 count a
+  unit's records, so they are never shown.
+- **A 51st proposal is the output's refusal (Y09, exit 1), not a stop.** The count is the
+  call's, so the person never sees it; as with Y03, the state it meets existed before the call.
+- **A stop names the manifest, as a staged file, by code alone, each line once.** A field such
+  as `ids[5]`, or how many lines repeat, would count a unit's records (decision 22).
+- **`model_usage`.** `--stage` needs `--model` among the result's `modelUsage` keys, not alone:
+  the CLI may use a small model beside it (for a title, say). Each model line records every key,
+  in order, so an audit sees them.
+- **TERM, then KILL.** A call's process group gets TERM on its timeout or when `run.sh` is
+  stopped, and KILL if any of it is left 5 seconds later.
+- **A prompt change is a code change.** The prompt's version and path are constants of
+  `--stage` and `run.sh`; `extract-v2.md` comes with a PR that changes both (README).
 
 ## Spec changes
 - `docs/03-spec.md`: header "Amended" gains ADR 0023; the decisions table gains row 23.
@@ -322,7 +345,8 @@ At the gate (round 1):
   - **The H1 channel is narrowed, not closed.** A staged record's ID carries no model text (its
     name is its action anchor's). `run.sh` prints unit counts, and a records total only once
     every unit has a line. `extract --template` numbers from 51 whatever is staged. A stop
-    names a C6 rule and code, never a staged path, ID or value. Plan step 19 is to hold
+    names a C6 rule and code, never a staged path, ID, value or a field of the manifest, and
+    says each line once. Plan step 19 is to hold
     `pending`, `verify`'s gate output and commit messages to the same rule. What remains:
     - `staging/`, the manifest and the branch's diff hold every ID, count and code, and only
       the rule keeps them unopened (F21; stage 03).
@@ -332,6 +356,16 @@ At the gate (round 1):
     - The action's anchor is shown before the proposal (F8).
     - The ID's number above 01 says another record shares that anchor, a count and never a
       field (Round 3, Flag 2).
+  - **`--stage` writes all or nothing only up to an IO error.** It checks every write path
+    before the first write, but a write that fails partway leaves the files stored so far with
+    no manifest line, and nothing rolls them back. The next run stops on them (M04, a staged
+    file no line lists). To recover, with no run going, remove each staged file `--stage` wrote
+    (`prompt_version: extract-v<N>`) whose ID no manifest line lists; this prints nothing and
+    keeps every `manual` record:
+    ```
+    for f in staging/RX-*.yaml; do [ -f "$f" ] && grep -qx 'prompt_version: extract-v[0-9]*' "$f" && ! grep -qsFw "$(basename "$f" .yaml)" stages/02-extract/extracted.yaml && rm -f "$f"; done
+    ```
+    Then run the unit again.
   - A lost `.verify/` costs the affected sample records their blindness: they are logged not
     blind (decision 17).
   - A blind re-derivation made after earlier proposals were seen can be shaped by them (the
@@ -357,3 +391,11 @@ decision-gate acceptance (the blind rate); decisions 1, 2, 4 and 9; ADRs 0019 to
   - exit 3, the success result, Y07 and Y08, numbering from 51: 9778a8e, 7460034, 5554b23;
   - `run.sh`, `--pending` and `--total`: 573849d, 6f319b8, 9df113e;
   - this ADR's and the docs' text: the commit after them.
+- The confirm of gate round 1 on #25 (7 LOW items, ruled by the chief of staff, 2026-12-07;
+  the team folder). The fixes, each red then green:
+  - Y09 for a 51st proposal, and the 50/51 boundary tested: 2bf5e01, c6f5ee5;
+  - a stop's manifest lines by code alone, once: 7aae0c7, ccc23f0;
+  - `model_usage`: 03515f4, 37059aa;
+  - exit 4 and `run.sh`'s reason for a unit that failed twice: 2f6430f, 4901d37;
+  - TERM, then KILL: 3d4bef6, 29869d9;
+  - this ADR's and the README's text: the commit after them.
