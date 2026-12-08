@@ -13,6 +13,7 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -353,6 +354,51 @@ func TestStageNumbers(t *testing.T) {
 			if got := ls[len(ls)-1].IDs; !slices.Equal(got, []registry.ID{registry.ID(tc.want)}) {
 				t.Errorf("ids %q, want %s", got, tc.want)
 			}
+		})
+	}
+}
+
+// TestStageNumbersEndAt50: --stage numbers a name's proposals 01 to 50. A
+// record that would be the name's 51st, past what is staged and listed or
+// past the output's own records, is a refusal of the output (Y09, exit 1),
+// as Y03 is: it names no count, and nothing is written.
+func TestStageNumbersEndAt50(t *testing.T) {
+	upTo := func(n int) string { // a line listing RX-41-D-02 to RX-41-D-<n>
+		var ids []string
+		for i := 2; i <= n; i++ {
+			ids = append(ids, fmt.Sprintf("RX-41-D-%02d", i))
+		}
+		return modelLine("1024-41-a", ids...)
+	}
+	two := strings.Replace(body, "the borrower was not evaluated on other criteria", "for each such trial or permanent loan modification option", 1)
+	t.Run("the 50th", func(t *testing.T) {
+		root := fixture(t, map[string]string{units.ManifestPath: upTo(49)})
+		if code, out, errOut := stage(t, root, "1024-41-d", output(`[]`, body)); code != 0 || out != "staged 1 record\n" {
+			t.Fatalf("exit %d, %q, %q", code, out, errOut)
+		}
+		if ls := manifest(t, root); !slices.Equal(ls[len(ls)-1].IDs, []registry.ID{"RX-41-D-50"}) {
+			t.Errorf("ids %q, want RX-41-D-50", ls[len(ls)-1].IDs)
+		}
+	})
+	for _, tc := range []struct {
+		name, listed, out, say string
+	}{
+		{"the 51st, past 50 staged and listed", upTo(50), output(`[]`, body), "records[0]: action.cite: Y09: "},
+		{"the 51st, past the output's own", upTo(49), output(`[]`, body, two), "records[1]: action.cite: Y09: "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := fixture(t, map[string]string{units.ManifestPath: tc.listed})
+			before := files(t, root)
+			code, out, errOut := stage(t, root, "1024-41-d", tc.out)
+			if code != 1 || out != "" || !strings.Contains(errOut, tc.say) || strings.Count(errOut, "Y09") != 1 {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 1, empty, one line saying %q", code, out, errOut, tc.say)
+			}
+			for _, s := range []string{nonce, "RX-41-", "staging/"} {
+				if strings.Contains(errOut, s) {
+					t.Errorf("stderr %q holds %q", errOut, s)
+				}
+			}
+			unchanged(t, root, before)
 		})
 	}
 }
