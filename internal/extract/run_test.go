@@ -333,13 +333,25 @@ func TestRunTwoUnits(t *testing.T) {
 	}
 }
 
+// TestRunTwoFailures: a unit that fails twice is named, with why its second
+// attempt failed: the call's fixed reason (is_error and subtype, a model
+// not pinned, no structured output), or only that the output was refused,
+// never its problems (records[i] and codes count a unit's records).
 func TestRunTwoFailures(t *testing.T) {
 	bad := strings.Replace(body, "not evaluated on other", "never evaluated on other", 1)
-	errored := result(`"subtype":"success","is_error":true,"modelUsage":{"`+model+`":{}}`, `[]`)
-	for _, replies := range [][]string{{output(`[]`, bad), output(`[]`, bad)}, {errored, errored}} {
-		root, fake, code, out, errOut := driver(t, nil, replies, "1024-41-d")
-		if code != 1 || out != "units run: 1; units staged: 0\nunits that failed twice: 1024-41-d\n" || calls(t, fake) != 2 {
-			t.Fatalf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
+	errored := result(`"subtype":"error_during_execution","is_error":true,"modelUsage":{"`+model+`":{}}`, `[]`)
+	unpinned := result(`"subtype":"success","is_error":false,"modelUsage":{"claude-other-1":{}}`, `[]`, body)
+	for _, tc := range []struct {
+		replies []string
+		why     string
+	}{
+		{[]string{output(`[]`, bad), output(`[]`, bad)}, "its output failed --stage's checks (the problems aren't shown)"},
+		{[]string{errored, errored}, "regcorpus extract: --from is the result of a call that failed (is_error true, subtype error_during_execution); nothing is written"},
+		{[]string{output(`[]`, bad), unpinned}, "regcorpus extract: --from's modelUsage doesn't name --model: another model answered, or none is named; nothing is written"},
+	} {
+		root, fake, code, out, errOut := driver(t, nil, tc.replies, "1024-41-d")
+		if want := "units run: 1; units staged: 0\nunits that failed twice: 1024-41-d\n1024-41-d: " + tc.why + "\n"; code != 1 || out != want || calls(t, fake) != 2 {
+			t.Fatalf("exit %d, stdout %q, stderr %q, %d calls; want 1, stdout %q, 2 calls", code, out, errOut, calls(t, fake), want)
 		}
 		totalsOnly(t, out+errOut)
 		noRawOutput(t, fake)

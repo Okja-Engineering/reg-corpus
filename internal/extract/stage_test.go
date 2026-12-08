@@ -225,14 +225,6 @@ func TestStageRefuses(t *testing.T) {
 	add("an unplaced anchor a record cites", nil, "1024-41-g", output(`[{"anchor":"1024-41-g","code":"no_duty"},`+gUnplaced[1:], gRecord), "unplaced[0]: anchor: Y07: ")
 	add("a content anchor neither cited nor unplaced", nil, "1024-41-g", output(`[{"anchor":"1024-41-g-1","code":"no_duty"},{"anchor":"1024-41-g-3","code":"other"}]`, gRecord), "unplaced: 1024-41-g-2: Y08: ")
 	add("errored records and junk unplaced", nil, "1024-41-d", output(`[{"anchor":"1024-41-g-1","code":"no_duty"}]`), "unplaced[0]: anchor: Y07: ", "unplaced: 1024-41-d: Y08: ")
-	// The CLI's result: only a successful call the pinned model answered.
-	add("not JSON", nil, "1024-41-d", nonce+"{", "structured_output")
-	add("no structured output", nil, "1024-41-d", `{"type":"result","subtype":"success","is_error":false,"result":"`+nonce+`","modelUsage":{"`+model+`":{}}}`, "structured_output")
-	add("records not a list", nil, "1024-41-d", `{"type":"result","subtype":"success","is_error":false,"modelUsage":{"`+model+`":{}},"structured_output":{"records":{},"unplaced":[]}}`, "structured_output")
-	add("an errored result", nil, "1024-41-d", result(`"subtype":"success","is_error":true,"modelUsage":{"`+model+`":{}}`, `[]`, body), "failed")
-	add("a result that isn't a success", nil, "1024-41-d", result(`"subtype":"error_max_turns","is_error":false,"modelUsage":{"`+model+`":{}}`, `[]`, body), "failed")
-	add("another model answered", nil, "1024-41-d", result(`"subtype":"success","is_error":false,"modelUsage":{"claude-other-1":{}}`, `[]`, body), "modelUsage")
-	add("no model named", nil, "1024-41-d", result(`"subtype":"success","is_error":false`, `[]`, body), "modelUsage")
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := fixture(t, tc.files)
@@ -250,6 +242,40 @@ func TestStageRefuses(t *testing.T) {
 				if strings.Contains(errOut, s) {
 					t.Errorf("stderr %q holds %q", errOut, s)
 				}
+			}
+			unchanged(t, root, before)
+		})
+	}
+}
+
+// TestStageCallFailed: a result that isn't a successful call the pinned
+// model answered with structured output is the call's failure, not its
+// records' (exit 4): one fixed line, the same whatever the output holds,
+// which run.sh may show the person when the unit fails twice; nothing
+// written. A subtype the CLI documents is named; any other is "another".
+func TestStageCallFailed(t *testing.T) {
+	const (
+		failed   = "regcorpus extract: --from is the result of a call that failed (is_error %s, subtype %s); nothing is written\n"
+		noOutput = "regcorpus extract: --from is not the claude CLI's JSON result with a structured_output of records and unplaced lists; nothing is written\n"
+		unpinned = "regcorpus extract: --from's modelUsage doesn't name --model: another model answered, or none is named; nothing is written\n"
+	)
+	usage := `"modelUsage":{"` + model + `":{}}`
+	for _, tc := range []struct{ name, out, say string }{
+		{"not JSON", nonce + "{", noOutput},
+		{"not a result", `{"type":"` + nonce + `","subtype":"success","is_error":false,` + usage + `,"structured_output":{"records":[],"unplaced":[]}}`, noOutput},
+		{"no structured output", `{"type":"result","subtype":"success","is_error":false,"result":"` + nonce + `",` + usage + `}`, noOutput},
+		{"records not a list", `{"type":"result","subtype":"success","is_error":false,` + usage + `,"structured_output":{"records":{},"unplaced":[]}}`, noOutput},
+		{"an errored result", result(`"subtype":"success","is_error":true,`+usage, `[]`, body), fmt.Sprintf(failed, "true", "success")},
+		{"a result that isn't a success", result(`"subtype":"error_max_turns","is_error":false,`+usage, `[]`, body), fmt.Sprintf(failed, "false", "error_max_turns")},
+		{"a subtype the CLI doesn't document", result(`"subtype":"`+nonce+`","is_error":true,`+usage, `[]`, body), fmt.Sprintf(failed, "true", "another")},
+		{"another model answered", result(`"subtype":"success","is_error":false,"modelUsage":{"claude-other-1":{}}`, `[]`, body), unpinned},
+		{"no model named", result(`"subtype":"success","is_error":false`, `[]`, body), unpinned},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := fixture(t, nil)
+			before := files(t, root)
+			if code, out, errOut := stage(t, root, "1024-41-d", tc.out); code != 4 || out != "" || errOut != tc.say {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 4, empty, %q", code, out, errOut, tc.say)
 			}
 			unchanged(t, root, before)
 		})
