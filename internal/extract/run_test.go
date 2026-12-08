@@ -40,8 +40,8 @@ const (
 	// made: run.sh passes the nested call no variable of its caller's) and
 	// replies with FAKEDIR/reply-<n>. Files there steer it: version-fails;
 	// hook-<n>, a script it runs; hang-<n>, a call that never ends (it
-	// starts a child, notes both PIDs, and waits); exit-<n>, an exit code
-	// with no reply.
+	// starts a child, notes both PIDs, and waits); ignore-term-<n>, a call
+	// and child that ignore SIGTERM; exit-<n>, an exit code with no reply.
 	fakeClaude = `#!/bin/sh
 d=FAKEDIR
 if [ "$1" = "--version" ]; then
@@ -57,6 +57,7 @@ env > "$d/env-$n"
 cat > "$d/stdin-$n"
 echo "a CLI warning naming NONCE7f3a9c" >&2
 [ -f "$d/hook-$n" ] && sh "$d/hook-$n"
+[ -f "$d/ignore-term-$n" ] && trap '' TERM
 if [ -f "$d/hang-$n" ]; then
   sleep 300 &
   echo $! > "$d/child-$n"; echo $$ > "$d/pid-$n"; : > "$d/started-$n"
@@ -412,51 +413,96 @@ func TestRunCLIFails(t *testing.T) {
 	noRawOutput(t, fake)
 }
 
-// TestRunTimesOut: a call past CALL_TIMEOUT seconds is killed, its
-// process group with it, and the run stops.
-func TestRunTimesOut(t *testing.T) {
-	root, fake := prepare(t, nil, nil)
+// hangs makes the fake's first call hang: honoring TERM, or, with
+// ignoreTerm, a call and child that ignore it, so only KILL ends them.
+func hangs(t *testing.T, fake string, ignoreTerm bool) {
 	write(t, fake, map[string]string{"hang-1": ""})
-	code, out, errOut := drive(t, command(t, root, fake, []string{"CALL_TIMEOUT=1"}, "1024-41-d"))
-	if code != 2 || out != "" || errOut != "run.sh: the claude CLI timed out after 1 s on unit 1024-41-d (attempt 1); nothing more is run\n" || calls(t, fake) != 1 {
-		t.Errorf("exit %d, stdout %q, stderr %q, %d calls", code, out, errOut, calls(t, fake))
+	if ignoreTerm {
+		write(t, fake, map[string]string{"ignore-term-1": ""})
 	}
-	gone(t, filepath.Join(fake, "pid-1"))
-	gone(t, filepath.Join(fake, "child-1"))
-	noRawOutput(t, fake)
 }
 
-// TestRunTerminated: SIGTERM to run.sh kills the call's process group,
-// removes the call's directory and exits 2.
+// within waits for cmd, started. If it still runs after limit, a call
+// nothing killed, it fails t and kills the fake's call and child itself,
+// so the test ends.
+func within(t *testing.T, cmd *exec.Cmd, fake string, limit time.Duration) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(limit):
+		t.Errorf("run.sh still runs after %v: the call was never killed", limit)
+		for _, f := range []string{"pid-1", "child-1"} {
+			if pid, err := strconv.Atoi(strings.TrimSpace(read(t, filepath.Join(fake, f)))); err == nil {
+				syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+		return <-done
+	}
+}
+
+// TestRunTimesOut: a call past CALL_TIMEOUT seconds gets TERM, then, if any
+// of its process group is left after a short grace, KILL; the run stops.
+func TestRunTimesOut(t *testing.T) {
+	for _, ignoreTerm := range []bool{false, true} {
+		t.Run("ignores TERM "+strconv.FormatBool(ignoreTerm), func(t *testing.T) {
+			root, fake := prepare(t, nil, nil)
+			hangs(t, fake, ignoreTerm)
+			cmd := command(t, root, fake, []string{"CALL_TIMEOUT=1"}, "1024-41-d")
+			var out, errb strings.Builder
+			cmd.Stdout, cmd.Stderr = &out, &errb
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			err := within(t, cmd, fake, 30*time.Second)
+			if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 || out.String() != "" ||
+				errb.String() != "run.sh: the claude CLI timed out after 1 s on unit 1024-41-d (attempt 1); nothing more is run\n" || calls(t, fake) != 1 {
+				t.Errorf("wait: %v, stdout %q, stderr %q, %d calls", err, out.String(), errb.String(), calls(t, fake))
+			}
+			gone(t, filepath.Join(fake, "pid-1"))
+			gone(t, filepath.Join(fake, "child-1"))
+			noRawOutput(t, fake)
+		})
+	}
+}
+
+// TestRunTerminated: SIGTERM to run.sh ends the call's process group (TERM,
+// then KILL after a short grace), removes the call's directory and exits 2.
 func TestRunTerminated(t *testing.T) {
-	root, fake := prepare(t, nil, nil)
-	write(t, fake, map[string]string{"hang-1": ""})
-	cmd := command(t, root, fake, nil, "1024-41-d")
-	var out, errb strings.Builder
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
+	for _, ignoreTerm := range []bool{false, true} {
+		t.Run("ignores TERM "+strconv.FormatBool(ignoreTerm), func(t *testing.T) {
+			root, fake := prepare(t, nil, nil)
+			hangs(t, fake, ignoreTerm)
+			cmd := command(t, root, fake, nil, "1024-41-d")
+			var out, errb strings.Builder
+			cmd.Stdout, cmd.Stderr = &out, &errb
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; ; i++ {
+				if _, err := os.Stat(filepath.Join(fake, "started-1")); err == nil {
+					break
+				}
+				if i == 300 {
+					cmd.Process.Kill()
+					t.Fatal("the call never started")
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			err := within(t, cmd, fake, 30*time.Second)
+			if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 || out.String() != "" || errb.String() != "" {
+				t.Errorf("wait: %v; want exit 2, no output (stdout %q, stderr %q)", err, out.String(), errb.String())
+			}
+			gone(t, filepath.Join(fake, "pid-1"))
+			gone(t, filepath.Join(fake, "child-1"))
+			noRawOutput(t, fake)
+		})
 	}
-	for i := 0; ; i++ {
-		if _, err := os.Stat(filepath.Join(fake, "started-1")); err == nil {
-			break
-		}
-		if i == 300 {
-			cmd.Process.Kill()
-			t.Fatal("the call never started")
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
-	err := cmd.Wait()
-	if ee, ok := err.(*exec.ExitError); !ok || ee.ExitCode() != 2 || out.String() != "" || errb.String() != "" {
-		t.Errorf("wait: %v; want exit 2, no output (stdout %q, stderr %q)", err, out.String(), errb.String())
-	}
-	gone(t, filepath.Join(fake, "pid-1"))
-	gone(t, filepath.Join(fake, "child-1"))
-	noRawOutput(t, fake)
 }
 
 // TestRunToolsMissing: run.sh exits 2, with no call, when it can't start:
