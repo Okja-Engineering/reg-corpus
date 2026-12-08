@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -105,13 +106,14 @@ const notResult = "--from is not the claude CLI's JSON result with a structured_
 
 // readOutput reads the claude CLI's --output-format json result at file:
 // the structured output of a successful call that model answered (a key of
-// its modelUsage), or a refusal that repeats none of it. An errored call,
-// a subtype other than success, or another model is the model's failure,
-// never staged.
-func readOutput(file, model string) (*modelOutput, error) {
+// its modelUsage), and every model its modelUsage names, in order, which
+// the manifest line records (the CLI may use another beside model); or a
+// refusal that repeats none of it. An errored call, a subtype other than
+// success, or another model is the model's failure, never staged.
+func readOutput(file, model string) (*modelOutput, []string, error) {
 	b, err := os.ReadFile(file)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var res struct {
 		Type             string                     `json:"type"`
@@ -121,19 +123,19 @@ func readOutput(file, model string) (*modelOutput, error) {
 		StructuredOutput json.RawMessage            `json:"structured_output"`
 	}
 	if json.Unmarshal(b, &res) != nil {
-		return nil, refused(notResult)
+		return nil, nil, refused(notResult)
 	}
 	if res.Type != "result" || res.Subtype != "success" || res.IsError {
-		return nil, refused("--from is the result of a call that failed (not type result, subtype success, is_error false); nothing is written")
+		return nil, nil, refused("--from is the result of a call that failed (not type result, subtype success, is_error false); nothing is written")
 	}
 	if _, ok := res.ModelUsage[model]; !ok {
-		return nil, refused("--from's modelUsage doesn't name --model: another model answered, or none is named; nothing is written")
+		return nil, nil, refused("--from's modelUsage doesn't name --model: another model answered, or none is named; nothing is written")
 	}
 	var out modelOutput
 	if len(res.StructuredOutput) == 0 || json.Unmarshal(res.StructuredOutput, &out) != nil || out.Records == nil || out.Unplaced == nil {
-		return nil, refused(notResult)
+		return nil, nil, refused(notResult)
 	}
-	return &out, nil
+	return &out, slices.Sorted(maps.Keys(res.ModelUsage)), nil
 }
 
 // actionAnchor is the first cite of a proposal's action, "" if it has
@@ -478,7 +480,7 @@ func (c *cmd) staged(s stageArgs) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	out, err := readOutput(s.from, s.model)
+	out, models, err := readOutput(s.from, s.model)
 	if err != nil {
 		return 0, err
 	}
@@ -501,7 +503,7 @@ func (c *cmd) staged(s stageArgs) (int, error) {
 	var paths []string
 	line := units.Line{
 		Unit: s.unit, Prompt: promptVersion, PromptSHA256: st.promptSHA, Inputs: s.inputs,
-		Model: s.model, CLI: s.cli, On: clock().UTC().Format("2006-01-02"), IDs: []registry.ID{}, Unplaced: []units.Unplaced{},
+		Model: s.model, ModelUsage: models, CLI: s.cli, On: clock().UTC().Format("2006-01-02"), IDs: []registry.ID{}, Unplaced: []units.Unplaced{},
 	}
 	cites := map[string]bool{}
 	for i, raw := range *out.Records {

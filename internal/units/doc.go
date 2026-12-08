@@ -20,7 +20,7 @@
 //     a regulation unit's paragraphs, or the paragraph a comment unit
 //     interprets, with its subtree (ADR 0023, decision 2).
 //   - ParseManifest reads extracted.yaml: a model line (unit, prompt,
-//     prompt_sha256, inputs, model, cli, on, ids, unplaced) or a
+//     prompt_sha256, inputs, model, model_usage, cli, on, ids, unplaced) or a
 //     hand_written line (unit, hand_written: true). Line.Marshal is its
 //     one writer.
 //

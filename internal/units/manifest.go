@@ -23,6 +23,7 @@ type Line struct {
 	PromptSHA256 string        // the prompt file's sha256
 	Inputs       []string      // one sha256 per attempt: each attempt's user message
 	Model        string        // the model ID
+	ModelUsage   []string      // every model the call's result names (its modelUsage keys), in order
 	CLI          string        // the claude CLI's --version
 	On           string        // the UTC date it was staged, YYYY-MM-DD
 	IDs          []registry.ID // the records staged; may be none
@@ -39,7 +40,7 @@ type Unplaced struct {
 var UnplacedCodes = []string{"no_duty", "golden", "event_not_listed", "other"}
 
 // modelKeys are a model line's keys, in the order Marshal writes them.
-var modelKeys = []string{"unit", "prompt", "prompt_sha256", "inputs", "model", "cli", "on", "ids", "unplaced"}
+var modelKeys = []string{"unit", "prompt", "prompt_sha256", "inputs", "model", "model_usage", "cli", "on", "ids", "unplaced"}
 
 // ParseManifest reads the extraction manifest: a sequence of lines, each a
 // model line (every key of modelKeys, none other) or a hand_written line
@@ -110,6 +111,12 @@ func line(i int, it *yaml.Node) (Line, []Problem) {
 	}
 	ps = append(ps, ips...)
 	l.Inputs = ins
+	mu, ips, ok := strs(m["model_usage"], at(i, "model_usage"), "M01", nil)
+	if !ok || len(m["model_usage"].Content) == 0 {
+		bad("model_usage")
+	}
+	ps = append(ps, ips...)
+	l.ModelUsage = mu
 	ids, ips, ok := strs(m["ids"], at(i, "ids"), "M01", func(s string) bool { _, err := registry.ParseID(s); return err == nil })
 	if !ok {
 		bad("ids")
@@ -154,21 +161,25 @@ func (l Line) Marshal() ([]byte, error) {
 	add("unit", scalar(l.Unit))
 	switch {
 	case l.HandWritten:
-		if l.Prompt != "" || l.PromptSHA256 != "" || l.Inputs != nil || l.Model != "" || l.CLI != "" || l.On != "" || l.IDs != nil || l.Unplaced != nil {
+		if l.Prompt != "" || l.PromptSHA256 != "" || l.Inputs != nil || l.Model != "" || l.ModelUsage != nil || l.CLI != "" || l.On != "" || l.IDs != nil || l.Unplaced != nil {
 			return nil, errors.New("units: a hand_written line holds only its unit")
 		}
 		add("hand_written", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
-	case l.Unit == "" || l.Prompt == "" || l.PromptSHA256 == "" || len(l.Inputs) == 0 || l.Model == "" || l.CLI == "" || l.On == "":
+	case l.Unit == "" || l.Prompt == "" || l.PromptSHA256 == "" || len(l.Inputs) == 0 || l.Model == "" || len(l.ModelUsage) == 0 || l.CLI == "" || l.On == "":
 		return nil, errors.New("units: a model line needs every field but ids and unplaced")
 	default:
 		add("prompt", scalar(l.Prompt))
 		add("prompt_sha256", scalar(l.PromptSHA256))
-		var ins, ids, un []*yaml.Node
+		var ins, mu, ids, un []*yaml.Node
 		for _, s := range l.Inputs {
 			ins = append(ins, scalar(s))
 		}
 		add("inputs", flow(ins...))
 		add("model", scalar(l.Model))
+		for _, s := range l.ModelUsage {
+			mu = append(mu, scalar(s))
+		}
+		add("model_usage", flow(mu...))
 		add("cli", scalar(l.CLI))
 		add("on", scalar(l.On))
 		for _, id := range l.IDs {
