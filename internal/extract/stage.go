@@ -48,6 +48,7 @@ var yTexts = map[string]string{
 	"Y03": "the action's name already has a record in registry/records/ or a line in registry/verify.log (phase 1 has no re-proposal)",
 	"Y07": "an unplaced anchor that isn't one of the unit's content anchors, is listed twice, or is cited by a record",
 	"Y08": "a content anchor of the unit that no record cites and unplaced doesn't list",
+	"Y09": fmt.Sprintf("the action's name has no number left for a proposal: --stage numbers 01 to %02d, and a person's records from %d", handFrom-1, handFrom),
 }
 
 // refusedKeys are the keys a proposal may not hold: the envelope's but
@@ -499,7 +500,8 @@ func (c *cmd) staged(s stageArgs) (int, error) {
 			continue
 		}
 		if top[name]++; top[name] >= handFrom {
-			return 0, stopped("staging/ and the manifest hold %d proposals under one name, the most --stage numbers (01 to %d; a person's records are numbered from %d)", handFrom-1, handFrom-1, handFrom)
+			probs = append(probs, problem{"records", i, "action.cite", "Y09"})
+			continue
 		}
 		id := registry.ID(fmt.Sprintf("RX-41-%s-%02d", name, top[name]))
 		p := stagingDir + "/" + string(id) + ".yaml"

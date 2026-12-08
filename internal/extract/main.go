@@ -51,7 +51,8 @@ registry/records/ or a line in registry/verify.log (Y03). Every anchor of
 the unit's content is cited by a record or listed once in unplaced, which
 holds no other anchor (Y07, Y08). Each other record gets the envelope: id
 RX-41-<name>-NN, NN the next number below 51 past the name's staged and
-manifest-listed IDs; rev 1; kind obligation; status active; prompt_version
+manifest-listed IDs, and the output's earlier records (Y09 when none is
+left); rev 1; kind obligation; status active; prompt_version
 extract-v1; verification {level: fetched}. It then runs check --staging's
 rules on staging/ and stages/02-extract/extracted.yaml as they would be,
 the unit's manifest line added (prompt, its sha256, the --inputs hashes,
@@ -96,8 +97,7 @@ or another model or prompt sha256; no prompt; a golden record that
 doesn't parse, isn't manual, isn't at fetched, isn't named for its ID, or
 fails C6's content rules, no golden record, or one not in staging/ byte
 for byte; a stored source that refuses; a C6 problem in staging/ that no
-record of the output causes; a name past NN 50; a stored file that
-refuses the write. Exit 1 too: an anchor that names none. Exit 2: usage, not the corpus root, or a file that can't be read or
+record of the output causes; a stored file that refuses the write. Exit 1 too: an anchor that names none. Exit 2: usage, not the corpus root, or a file that can't be read or
 written. -h or --help prints this.
 `
 
