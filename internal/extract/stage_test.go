@@ -144,6 +144,31 @@ func same(a, b units.Line) bool {
 		slices.Equal(a.IDs, b.IDs) && slices.Equal(a.Unplaced, b.Unplaced)
 }
 
+// TestStageAddsToAnyManifestForm: whatever YAML form the earlier lines take
+// (the empty sequence [], a flow sequence, no final newline), the manifest
+// --stage writes reads as those lines and the unit's new one (PR #25,
+// external review 4836265537).
+func TestStageAddsToAnyManifestForm(t *testing.T) {
+	for _, old := range []string{"[]\n", "[]", "[{unit: 1024-41-a, hand_written: true}]\n", "- unit: 1024-41-a\n  hand_written: true"} {
+		t.Run(old, func(t *testing.T) {
+			root := fixture(t, map[string]string{units.ManifestPath: old})
+			before, _ := units.ParseManifest([]byte(old))
+			if code, out, errOut := stage(t, root, "1024-41-d", output(`[]`, body)); code != 0 {
+				t.Fatalf("exit %d, %q, %q", code, out, errOut)
+			}
+			ls := manifest(t, root)
+			if len(ls) != len(before)+1 || ls[len(ls)-1].Unit != "1024-41-d" {
+				t.Errorf("lines %+v, want %+v and 1024-41-d's", ls, before)
+			}
+			for i, l := range before {
+				if !same(ls[i], l) {
+					t.Errorf("line %d %+v, want %+v", i, ls[i], l)
+				}
+			}
+		})
+	}
+}
+
 // TestStageRecordsEveryModel: the result must name --model in modelUsage,
 // and the CLI may name others beside it (a small model for a title, say):
 // the line records every model the result names, in order, for an audit.
