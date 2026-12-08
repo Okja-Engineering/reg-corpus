@@ -122,7 +122,7 @@ func TestStageWrites(t *testing.T) {
 	}
 	want := units.Line{
 		Unit: "1024-41-d", Prompt: "extract-v1", PromptSHA256: promptSHA(), Inputs: []string{h1},
-		Model: model, CLI: cli, On: "2026-12-10", IDs: []registry.ID{"RX-41-D-02"},
+		Model: model, ModelUsage: []string{model}, CLI: cli, On: "2026-12-10", IDs: []registry.ID{"RX-41-D-02"},
 	}
 	if got := manifest(t, root); len(got) != 1 || !same(got[0], want) {
 		t.Errorf("manifest %+v, want %+v", got, want)
@@ -140,8 +140,22 @@ func TestStageWrites(t *testing.T) {
 
 func same(a, b units.Line) bool {
 	return a.Unit == b.Unit && a.HandWritten == b.HandWritten && a.Prompt == b.Prompt && a.PromptSHA256 == b.PromptSHA256 &&
-		slices.Equal(a.Inputs, b.Inputs) && a.Model == b.Model && a.CLI == b.CLI && a.On == b.On &&
+		slices.Equal(a.Inputs, b.Inputs) && a.Model == b.Model && slices.Equal(a.ModelUsage, b.ModelUsage) && a.CLI == b.CLI && a.On == b.On &&
 		slices.Equal(a.IDs, b.IDs) && slices.Equal(a.Unplaced, b.Unplaced)
+}
+
+// TestStageRecordsEveryModel: the result must name --model in modelUsage,
+// and the CLI may name others beside it (a small model for a title, say):
+// the line records every model the result names, in order, for an audit.
+func TestStageRecordsEveryModel(t *testing.T) {
+	root := fixture(t, nil)
+	two := result(`"subtype":"success","is_error":false,"modelUsage":{"`+model+`":{},"claude-haiku-4-5":{}}`, `[]`, body)
+	if code, out, errOut := stage(t, root, "1024-41-d", two); code != 0 {
+		t.Fatalf("exit %d, %q, %q", code, out, errOut)
+	}
+	if ls := manifest(t, root); !slices.Equal(ls[0].ModelUsage, []string{"claude-haiku-4-5", model}) || ls[0].Model != model {
+		t.Errorf("line %+v", ls[0])
+	}
 }
 
 func TestStageAppendsAndRecordsAttempts(t *testing.T) {
@@ -246,7 +260,7 @@ func TestStageRefuses(t *testing.T) {
 // (exit 3), before reading the output: each reason value-free, naming no
 // proposal's ID or field; nothing written.
 func TestStageStops(t *testing.T) {
-	other := "- unit: 1024-41-a\n  prompt: extract-v1\n  prompt_sha256: " + promptSHA() + "\n  inputs: [" + h1 + "]\n  model: other-model\n  cli: \"" + cli + "\"\n  on: \"2026-12-01\"\n  ids: []\n  unplaced: []\n"
+	other := "- unit: 1024-41-a\n  prompt: extract-v1\n  prompt_sha256: " + promptSHA() + "\n  inputs: [" + h1 + "]\n  model: other-model\n  model_usage: [other-model]\n  cli: \"" + cli + "\"\n  on: \"2026-12-01\"\n  ids: []\n  unplaced: []\n"
 	unlisted := strings.Replace(strings.Replace(goldens[goldenD+".yaml"], "id: "+goldenD, "id: RX-41-D-09", 1), "prompt_version: manual", "prompt_version: extract-v1", 1)
 	// An invented quote of 1024-31-day, staged while 1024.31's L0 refuses
 	// (C6 quotes skips its anchors then): the run stops.
@@ -327,7 +341,7 @@ func TestStageStopsOnAChangeMidRun(t *testing.T) {
 // line and pinned to nothing (the CLI updates itself); the model and the
 // prompt stay pinned (TestStageStops).
 func TestStageRecordsTheCLI(t *testing.T) {
-	earlier := "- unit: 1024-41-a\n  prompt: extract-v1\n  prompt_sha256: " + promptSHA() + "\n  inputs: [" + h1 + "]\n  model: " + model + "\n  cli: \"9.9.8 (Claude Code)\"\n  on: \"2026-12-01\"\n  ids: []\n  unplaced: []\n"
+	earlier := "- unit: 1024-41-a\n  prompt: extract-v1\n  prompt_sha256: " + promptSHA() + "\n  inputs: [" + h1 + "]\n  model: " + model + "\n  model_usage: [" + model + "]\n  cli: \"9.9.8 (Claude Code)\"\n  on: \"2026-12-01\"\n  ids: []\n  unplaced: []\n"
 	root := fixture(t, map[string]string{units.ManifestPath: earlier})
 	if code, out, errOut := stage(t, root, "1024-41-d", output(`[]`, body)); code != 0 {
 		t.Fatalf("exit %d, %q, %q", code, out, errOut)
@@ -343,7 +357,7 @@ func TestStageRecordsTheCLI(t *testing.T) {
 func TestStageNumbers(t *testing.T) {
 	hand := strings.Replace(strings.Replace(goldens[goldenD+".yaml"], "id: "+goldenD, "id: RX-41-D-51", 1),
 		"a servicer shall state in the notice sent to the borrower", "for each such trial or permanent loan modification option", 1)
-	listed := "- unit: 1024-41-a\n  prompt: extract-v1\n  prompt_sha256: " + promptSHA() + "\n  inputs: [" + h1 + "]\n  model: " + model + "\n  cli: \"" + cli + "\"\n  on: \"2026-12-01\"\n  ids: [RX-41-D-02]\n  unplaced: []\n"
+	listed := "- unit: 1024-41-a\n  prompt: extract-v1\n  prompt_sha256: " + promptSHA() + "\n  inputs: [" + h1 + "]\n  model: " + model + "\n  model_usage: [" + model + "]\n  cli: \"" + cli + "\"\n  on: \"2026-12-01\"\n  ids: [RX-41-D-02]\n  unplaced: []\n"
 	for _, tc := range []struct {
 		name  string
 		files map[string]string

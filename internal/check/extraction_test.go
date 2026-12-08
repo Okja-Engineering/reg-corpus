@@ -24,7 +24,7 @@ const (
 // modelLine is a manifest model line for unit, listing ids.
 func modelLine(unit string, ids ...string) string {
 	return "- unit: " + unit + "\n  prompt: extract-v1\n  prompt_sha256: " + shaA + "\n  inputs: [" + shaA + "]\n" +
-		"  model: claude-opus-5-5\n  cli: 2.1.300\n  on: 2026-12-09\n  ids: [" + strings.Join(ids, ", ") + "]\n  unplaced: []\n"
+		"  model: claude-opus-5-5\n  model_usage: [claude-opus-5-5]\n  cli: 2.1.300\n  on: 2026-12-09\n  ids: [" + strings.Join(ids, ", ") + "]\n  unplaced: []\n"
 }
 
 func itoa(i int) string { return strconv.Itoa(i) }

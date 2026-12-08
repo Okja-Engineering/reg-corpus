@@ -17,7 +17,7 @@ import (
 // modelLine is a manifest model line for unit, run with model and the
 // fixture prompt, listing ids.
 func modelLine(unit string, ids ...string) string {
-	return "- unit: " + unit + "\n  prompt: extract-v1\n  prompt_sha256: " + promptSHA() + "\n  inputs: [" + h1 + "]\n  model: " + model +
+	return "- unit: " + unit + "\n  prompt: extract-v1\n  prompt_sha256: " + promptSHA() + "\n  inputs: [" + h1 + "]\n  model: " + model + "\n  model_usage: [" + model + "]" +
 		"\n  cli: \"" + cli + "\"\n  on: \"2026-12-01\"\n  ids: [" + strings.Join(ids, ", ") + "]\n  unplaced: []\n"
 }
 
