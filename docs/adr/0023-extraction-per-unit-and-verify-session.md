@@ -299,6 +299,13 @@ At the confirm (gate round 1's, 2026-12-07):
   stopped, and KILL if any of it is left 5 seconds later.
 - **A prompt change is a code change.** The prompt's version and path are constants of
   `--stage` and `run.sh`; `extract-v2.md` comes with a PR that changes both (README).
+- **The manifest is written whole, by `Line.Marshal`.** `--stage` writes the header, each
+  earlier line and the unit's new one, rather than appending to the file's bytes, so any form
+  the reader accepts (`[]`, a flow sequence) takes the new line. A comment a person added to
+  the file isn't kept.
+- **`event_not_listed` is for an anchor no record cites.** The draft prompt asked for it on an
+  anchor a record also cited, which `unplaced` (Y07) refuses; it now leaves the deadline out
+  and lists the anchor only if no record cites it.
 
 ## Spec changes
 - `docs/03-spec.md`: header "Amended" gains ADR 0023; the decisions table gains row 23.
@@ -398,4 +405,7 @@ decision-gate acceptance (the blind rate); decisions 1, 2, 4 and 9; ADRs 0019 to
   - `model_usage`: 03515f4, 37059aa;
   - exit 4 and `run.sh`'s reason for a unit that failed twice: 2f6430f, 4901d37;
   - TERM, then KILL: 3d4bef6, 29869d9;
-  - this ADR's and the README's text: the commit after them.
+  - this ADR's and the README's text: 48b93d6.
+- The external review of 48b93d6: the manifest written whole (review comment 4836265537):
+  84ea985, 9a94db0; `event_not_listed` in the draft prompt (4836265547): 2823415; this text:
+  the commit after them.
