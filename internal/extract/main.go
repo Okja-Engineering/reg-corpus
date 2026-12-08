@@ -86,19 +86,25 @@ is a unit's count by subtraction). Nothing either when there is no
 manifest.
 
 Exit 0: printed, or staged. Exit 1: --stage's refusal of the model's
-output: an output that isn't a success the --model answered with
-structured_output, or a record or unplaced list with a problem; run.sh
-makes one repair call. Exit 3: a stop, the corpus's or the run's state,
-which no model call fixes; run.sh stops. It prints the reason, never a
-staged path, ID or value: a unit not in units.yaml, or one that already
-has a manifest line (M03); units.yaml failing its invariants (C6
-extraction's U codes); an earlier manifest line that doesn't parse (M01),
-or another model or prompt sha256; no prompt; a golden record that
-doesn't parse, isn't manual, isn't at fetched, isn't named for its ID, or
-fails C6's content rules, no golden record, or one not in staging/ byte
-for byte; a stored source that refuses; a C6 problem in staging/ that no
-record of the output causes; a stored file that refuses the write. Exit 1 too: an anchor that names none. Exit 2: usage, not the corpus root, or a file that can't be read or
-written. -h or --help prints this.
+output, a record or unplaced list with a problem; run.sh makes one repair
+call and never shows the problems. Exit 1 too: an anchor that names
+none. Exit 4: --stage's refusal of a call that failed: a result that
+isn't JSON of type result, isn't a success (it names is_error and the
+subtype, one the CLI documents or "another"), has no modelUsage key
+--model, or has no structured_output; one fixed line, which run.sh makes
+one more call on and shows the person when both fail. Exit 3: a stop,
+the corpus's or the run's state, which no model call fixes; run.sh
+stops. It prints the reason, never a staged path, ID, value or a field
+of the manifest: a unit not in units.yaml, or one that already has a
+manifest line (M03); units.yaml failing its invariants (C6 extraction's
+U codes); an earlier manifest line that doesn't parse (M01), or another
+model or prompt sha256; no prompt; a golden record that doesn't parse,
+isn't manual, isn't at fetched, isn't named for its ID, or fails C6's
+content rules, no golden record, or one not in staging/ byte for byte; a
+stored source that refuses; a C6 problem in staging/ or the manifest
+that no record of the output causes; a stored file that refuses the
+write. Exit 2: usage, not the corpus root, or a file that can't be read
+or written. -h or --help prints this.
 `
 
 // refusal is a command refused for what it was given, the model's output
@@ -109,6 +115,14 @@ type refusal struct{ lines []string }
 func (r *refusal) Error() string { return strings.Join(r.lines, "\n") }
 
 func refused(format string, a ...any) error { return &refusal{[]string{fmt.Sprintf(format, a...)}} }
+
+// failure is --stage refused for the call's result: not a success the
+// --model answered with structured output. Exit 4, one fixed line that
+// holds nothing of the output, so stages/02-extract/run.sh may show it to
+// the person; a repair call may fix it.
+type failure struct{ line string }
+
+func (f *failure) Error() string { return f.line }
 
 // stop is a command refused for the corpus's state, which no model call
 // fixes: exit 3, each line on stderr, naming no proposal's ID or value.
@@ -127,17 +141,20 @@ type cmd struct {
 }
 
 // fail prints err's lines and returns its exit code: 1 for a refusal or
-// an anchor that names none; 3 for a stop, a stored file that refuses
-// (*l0.Conflict) or a source that refuses; 2 otherwise (not the corpus
-// root, a file that can't be read or written).
+// an anchor that names none; 4 for a call that failed; 3 for a stop, a
+// stored file that refuses (*l0.Conflict) or a source that refuses; 2
+// otherwise (not the corpus root, a file that can't be read or written).
 func (c *cmd) fail(err error) int {
 	var r *refusal
+	var f *failure
 	var s *stop
 	var conflict *l0.Conflict
 	lines, code := []string{err.Error()}, 2
 	switch {
 	case errors.As(err, &r):
 		lines, code = r.lines, 1
+	case errors.As(err, &f):
+		code = 4
 	case errors.As(err, &s):
 		lines, code = s.lines, 3
 	case errors.As(err, &conflict), errors.Is(err, lookup.ErrRefused):

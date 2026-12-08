@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Stage 02's extraction driver (R2a; ADR 0023, decision 4): one claude CLI
 # call per unit of stages/02-extract/units.yaml, then regcorpus extract
-# --stage, and on a refused output one repair call; never more.
+# --stage, and on a refused output or a failed call one repair call; never
+# more.
 #
 # Usage: stages/02-extract/run.sh [unit ...]
 # The units are regcorpus extract --pending's: with no unit, every unit of
@@ -26,9 +27,11 @@
 # names no proposal; so does a CLI that exits non-zero with no result.
 # Otherwise it prints totals only: units run and units staged, the records
 # staged in all only once every unit has a line, and the IDs of units that
-# failed twice (from units.yaml, not from a model); never a record ID, a
-# per-unit count, an unplaced code or a field: until the blind phase ends,
-# no surface shows what a proposal holds (stage 03). The temporary
+# failed twice (from units.yaml, not from a model), each with why its second
+# attempt failed: the call's fixed reason (--stage's exit 4), or only that
+# its output was refused (exit 1); never a record ID, a per-unit count, a
+# problem, an unplaced code or a field: until the blind phase ends, no
+# surface shows what a proposal holds (stage 03). The temporary
 # directories, with the raw outputs, are removed. Exits 0 when every unit
 # run was staged, 1 when one failed twice, 2 when a tool or the run's state
 # stopped it.
@@ -105,7 +108,7 @@ attempt() { # UNIT N HASHES: call N, then --stage attempt N; --stage's exit code
 }
 
 units=$(./regcorpus extract --pending --model "$model" "$@") || stop "regcorpus extract --pending stopped (exit $?)"
-ran=0 staged=0 failed=""
+ran=0 staged=0 failed="" why=""
 for unit in $units; do # unit IDs hold no white space
   ./regcorpus extract --pending --model "$model" "$unit" > /dev/null ||
     stop "regcorpus extract --pending stopped (exit $?) before unit $unit"
@@ -116,7 +119,7 @@ for unit in $units; do # unit IDs hold no white space
   h1=$(sha256 "$tmp/input-1.txt")
   rc=0 n=1
   attempt "$unit" 1 "$h1" || rc=$?
-  if [ "$rc" = 1 ]; then
+  if [ "$rc" = 1 ] || [ "$rc" = 4 ]; then
     n=2
     { cat "$tmp/input-1.txt"
       printf '\n# Your previous output\n'
@@ -129,7 +132,10 @@ for unit in $units; do # unit IDs hold no white space
   fi
   case "$rc" in
     0) staged=$((staged + 1)) ;;
-    1) failed="$failed $unit" ;;
+    1) failed="$failed $unit" # the problems count the unit's records: never shown
+       why="$why$unit: its output failed --stage's checks (the problems aren't shown)"$'\n' ;;
+    4) failed="$failed $unit" # the call's one fixed line, by --stage's rule
+       why="$why$unit: $(cat "$tmp/problems-$n.txt")"$'\n' ;;
     3) cat "$tmp/problems-$n.txt" >&2 # the run's state: value-free, by --stage's rule
        stop "regcorpus extract --stage refused the run's state on unit $unit" ;;
     *) stop "regcorpus extract --stage stopped (exit $rc) on unit $unit" ;;
@@ -146,5 +152,6 @@ else
 fi
 if [ -n "$failed" ]; then
   echo "units that failed twice:$failed"
+  printf '%s' "$why"
   exit 1
 fi

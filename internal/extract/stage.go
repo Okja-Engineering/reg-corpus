@@ -102,14 +102,20 @@ type modelOutput struct {
 	} `json:"unplaced"`
 }
 
-const notResult = "--from is not the claude CLI's JSON result with a structured_output of records and unplaced lists; nothing is written"
+var notResult = &failure{"--from is not the claude CLI's JSON result with a structured_output of records and unplaced lists; nothing is written"}
+
+// subtypes are the result subtypes the claude CLI documents. A failure
+// names one of them or "another", so its line is fixed whatever the file
+// holds.
+var subtypes = []string{"success", "error_max_turns", "error_during_execution", "error_max_budget_usd", "error_max_structured_output_retries"}
 
 // readOutput reads the claude CLI's --output-format json result at file:
 // the structured output of a successful call that model answered (a key of
 // its modelUsage), and every model its modelUsage names, in order, which
-// the manifest line records (the CLI may use another beside model); or a
-// refusal that repeats none of it. An errored call, a subtype other than
-// success, or another model is the model's failure, never staged.
+// the manifest line records (the CLI may use another beside model). Else
+// it is a *failure of the call, never staged: not a result, an errored
+// call or a subtype other than success, another model, or no structured
+// output; its line repeats nothing of the file.
 func readOutput(file, model string) (*modelOutput, []string, error) {
 	b, err := os.ReadFile(file)
 	if err != nil {
@@ -122,18 +128,22 @@ func readOutput(file, model string) (*modelOutput, []string, error) {
 		ModelUsage       map[string]json.RawMessage `json:"modelUsage"`
 		StructuredOutput json.RawMessage            `json:"structured_output"`
 	}
-	if json.Unmarshal(b, &res) != nil {
-		return nil, nil, refused(notResult)
+	if json.Unmarshal(b, &res) != nil || res.Type != "result" {
+		return nil, nil, notResult
 	}
-	if res.Type != "result" || res.Subtype != "success" || res.IsError {
-		return nil, nil, refused("--from is the result of a call that failed (not type result, subtype success, is_error false); nothing is written")
+	if res.Subtype != "success" || res.IsError {
+		subtype := "another"
+		if slices.Contains(subtypes, res.Subtype) {
+			subtype = res.Subtype
+		}
+		return nil, nil, &failure{fmt.Sprintf("--from is the result of a call that failed (is_error %t, subtype %s); nothing is written", res.IsError, subtype)}
 	}
 	if _, ok := res.ModelUsage[model]; !ok {
-		return nil, nil, refused("--from's modelUsage doesn't name --model: another model answered, or none is named; nothing is written")
+		return nil, nil, &failure{"--from's modelUsage doesn't name --model: another model answered, or none is named; nothing is written"}
 	}
 	var out modelOutput
 	if len(res.StructuredOutput) == 0 || json.Unmarshal(res.StructuredOutput, &out) != nil || out.Records == nil || out.Unplaced == nil {
-		return nil, nil, refused(notResult)
+		return nil, nil, notResult
 	}
 	return &out, slices.Sorted(maps.Keys(res.ModelUsage)), nil
 }
@@ -462,7 +472,7 @@ func (c *cmd) stage(s stageArgs) int {
 
 // staged is stage's work: how many records it stored, or why none: a
 // *stop for the run's state, checked before the output is read; else a
-// *refusal of the model's output.
+// *failure of the call, or a *refusal of the model's output.
 func (c *cmd) staged(s stageArgs) (int, error) {
 	if err := l0.CorpusRoot(c.root, c.corpus(c.root).Dir, "regcorpus extract"); err != nil {
 		return 0, err
