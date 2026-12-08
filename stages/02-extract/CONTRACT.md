@@ -45,8 +45,9 @@ Preconditions, all before any extraction starts (stage 05):
   extracted and every proposal listed in the manifest.
 
 ## Who may run it
-- An agent may propose records into `staging/` only, using the approved prompt:
-  it runs `stages/02-extract/run.sh` on the owner's machine (README.md).
+- An agent may propose records into `staging/`, and their lines into
+  `stages/02-extract/extracted.yaml`, only, using the approved prompt: it runs
+  `stages/02-extract/run.sh` on the owner's machine (README.md).
 - An agent may draft `units.yaml` and the prompt; a person approves them, and a
   new prompt version is a new file (R2a).
 - A model never writes, moves or edits anything under `registry/`.
@@ -54,8 +55,9 @@ Preconditions, all before any extraction starts (stage 05):
   proposals (records not written by hand) with the lowest sha256 of their ID
   from the full set, and a person re-derives each from its unit's text and its
   action's anchor before seeing it. Any proposal may fall in it, so until
-  every sample ID has its blind line: report extraction by totals only (no
-  staged ID, per-unit count or `unplaced` code); commit it with the fixed
+  every sample ID has its blind line: report extraction by unit counts, and
+  records totals over every unit only (no staged ID, per-unit count or
+  `unplaced` code); commit it with the fixed
   message `Stage 02: extraction run (extract-v1)`; never print, show,
   summarize or edit a proposal; and show the person only what the spec's
   decision 22 allows (ADRs 0022 and 0023).

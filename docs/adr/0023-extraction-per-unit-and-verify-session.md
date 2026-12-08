@@ -103,8 +103,10 @@ Every fork's A (F8's B), as ruled in Rounds 1 to 3.
 3. **(F5)** One call per unit to Opus 5.5 (`claude-opus-5-5`) through `claude -p`, with no tools,
    `--safe-mode`, no MCP, a fresh temp directory, nothing persisted; the system prompt is the
    prompt file and the user message `regcorpus extract --input <unit>`'s output.
-   `stages/02-extract/run.sh` drives it, one unit at a time. It prints totals only, never a
-   record ID, per-unit count or `unplaced` code, and its commits carry the fixed message
+   `stages/02-extract/run.sh` drives it, one unit at a time, on the units
+   `regcorpus extract --pending` prints. It prints unit counts, and a records total only once
+   every unit has a manifest line (`extract --total`): never a record ID, a per-unit count or
+   an `unplaced` code. Its commits carry the fixed message
    `Stage 02: extraction run (extract-v1)`.
 4. **(F3, F4)** The model writes record bodies only: no `name` and no envelope key, `kind`
    included. `regcorpus extract --stage <unit>` takes the lock on `staging/`, refuses a record
@@ -116,8 +118,10 @@ Every fork's A (F8's B), as ruled in Rounds 1 to 3.
    (`--staging`, on the would-be tree with the new files and the would-be manifest) and writes
    nothing on any problem, printing each by the record's place `records[i]`, never a staged path
    or ID; else it stores each file once and the unit's manifest line. One repair call per unit
-   gets those lines. One extraction uses one model, one CLI version and one prompt: `--stage`
-   refuses a run whose model, CLI or prompt hash differs from the manifest's earlier lines.
+   gets those lines (exit 1). A problem no call fixes, the corpus's or the run's state, is a
+   stop (exit 3, value-free), and `run.sh` makes no further call. One extraction uses one model
+   and one prompt: `--stage` stops a run whose model or prompt hash differs from the manifest's
+   earlier lines. Each line records the CLI version, which isn't pinned.
 5. **(F6)** `stages/02-extract/extracted.yaml` records per unit the prompt and its hash, one
    input hash per attempt, the model, the CLI version, the UTC date, the IDs and `unplaced`
    codes, never a field; or, for a unit that failed twice and was written by hand,
@@ -180,7 +184,8 @@ Every fork's A (F8's B), as ruled in Rounds 1 to 3.
     starts with a digit to the one before (`1024-41-c-2-v-A-1` → `C2-V-A1`;
     `1024-41-b-1-interp-1-i` → `B1-INTERP1-I`). All 182 anchors of 1024.41 and its comments, the
     163 operative ones included, map to distinct names the ID rule accepts (`TestNameFor`).
-    `extract --template` uses it, so hand-written records follow the one ID rule.
+    `extract --template` uses it, so hand-written records follow the one ID rule; it numbers
+    them from 51, and `--stage` numbers proposals below 51 (the implementer's choices).
 17. **The not-blind line (M2; Round 3, Flag 1; built in plan step 19):** a sample record whose
     blind state was lost is logged `ID, rev, <sha256 or empty>, by, on, blind_rederive,
     not_blind`; `ParseLog` accepts the word, and `--complete`'s rate counts it outside both its
@@ -194,6 +199,8 @@ Closed and value-free, in no C6 table (Y is a prefix no table uses):
 | Y01 | `extract --stage` | a record of the model's output holds `name` or an envelope key (`kind` included) |
 | Y02 | `extract --stage` | its action's first cite is not an anchor of 1024.41 or its comments |
 | Y03 | `extract --stage` | its action's name already has a record in `registry/records/` or a `verify.log` line |
+| Y07 | `extract --stage` | an `unplaced` anchor that is not of the unit's content, is listed twice, or is cited by a record |
+| Y08 | `extract --stage` | an anchor of the unit's content that no record cites and `unplaced` doesn't list |
 | Y04 | `verify` (plan step 19) | a sample ID has neither a staged file nor a line; remedy: restore the file from HEAD |
 | Y05 | `verify`, `pending` (plan step 19) | a staged anchor rule's `applies_to` names a rejected obligation: on the to-do list; blocks nothing |
 | Y06 | `verify` (plan step 19) | the log has a sample line, a sample ID lacks its blind line, and the blind state is missing |
@@ -216,17 +223,59 @@ Closed and value-free, in no C6 table (Y is a prefix no table uses):
   hold one "no overlap". U02 and U03 name the anchor ID, M02 the unit ID; U05 and M01 give one
   closed line per problem; M04 is for a set `prompt_version` other than `manual` (an empty one is
   G03's).
+- `TestUnits`' failure cases are `internal/units` tests on the committed L0 with fixture entry
+  lists, not fixture trees with invented text.
 - The generator's `xrefs` leave out anchors the message already gives (the unit's content, its
   ancestors, the comments on it, the paragraph it interprets).
-- Step 10's CLI version lock is not on main: `--stage` pins the model, CLI version and prompt
-  hash to the manifest's earlier lines instead (decision 4), and `run.sh` records
-  `claude --version`.
+- Step 10's CLI version lock is not on main, and the CLI updates itself, so the CLI is not
+  pinned: each manifest line records `claude --version`, and `run.sh` sets
+  `DISABLE_AUTOUPDATER=1` for the call. `--stage` pins the model and the prompt's sha256 to the
+  manifest's earlier lines (decision 4). (Revised at the gate: the first build pinned the CLI
+  too, which stopped a run at the CLI's first update.)
+- `TestGoldens` skips while `golden/` holds no entry but `.gitkeep` (the person's commit); the
+  six-shape claim is a test helper, and `--input` refuses with no golden.
 - `--input` fences each golden in a yaml code block, so its comments don't read as the message's
   headings, and leaves out a context part with no anchor. Goldens are held to C6's schema,
-  quotes, values, lead-ins and references rules; `--input` refuses with no golden.
+  quotes, values, lead-ins and references rules.
 - `output.schema.json` lists a record's body keys and closes the object, so the CLI holds the
   model to them; Y01 stays the writer's check.
-- New exports: `lookup.Index.Trees`, `registry.Text`, `registry.EnvelopeKeys`, `check.Text`.
+- New exports: `lookup.Index.Trees` (copies, the caller's own), `registry.Text`,
+  `registry.EnvelopeKeys`, `check.Text`.
+- `run.sh` keeps the CLI's stderr in the call's temporary directory, so nothing it prints
+  reaches the person (H1).
+
+At the gate (round 1):
+- **Two exits for two kinds of refusal.** `extract` exits 1 for a refusal of the model's output,
+  which the repair call can fix, and 3 for a stop: the corpus's or the run's state, which no
+  call fixes. `run.sh` stops on 3 with `--stage`'s reason and makes no further call. The stops
+  are:
+  - a pin (model, prompt sha256), the manifest (M01, M03), no prompt, a unit not in
+    `units.yaml`, or `units.yaml` failing its invariants;
+  - a stored source that refuses, or an `l0.Conflict`;
+  - a golden record that fails its checks, or isn't in `staging/` byte for byte;
+  - any C6 problem in `staging/` before the call, and one after it that no record of the output
+    accounts for.
+  A stop prints C6's rule and code with "a staged file", never a staged path, ID or value.
+- **Only a success counts.** `--stage` reads the result only when its `subtype` is `success`,
+  `is_error` is false, and `modelUsage` names the `--model` (other models may sit beside it).
+  Anything else is the model's failure (exit 1).
+- **Every content anchor is accounted for.** Every anchor of the unit's content is cited by a
+  record or listed once in `unplaced`, and `unplaced` holds only those anchors (Y07, Y08).
+- **The person's records are numbered from 51.** `--template` numbers a person's record from
+  51, past any number of 51 or more that its name has in `staging/`, `registry/records/` or
+  `verify.log`. So its output doesn't depend on how many proposals are staged, and it never
+  reuses a decided ID. `--stage` numbers below 51, past every staged and manifest-listed ID of
+  the name, and stops at 51. C6's ID rule accepts both ranges.
+- **`extract --pending` and `extract --total`.** `run.sh` takes its units from `--pending`
+  (checked again before every call), not from parsing YAML in the shell. It prints the records
+  total from `--total`, which prints nothing until every unit has a line.
+- **The call is bounded.** Each call runs in its own process group, killed after
+  `CALL_TIMEOUT` seconds (default 1800) or when `run.sh` is stopped. The environment is a
+  whitelist: `PATH`, `HOME`, `USER`, `LOGNAME`, `TMPDIR`, `LANG`, `ANTHROPIC_API_KEY` and
+  `DISABLE_AUTOUPDATER=1`.
+- **A CLI that fails is not a model that failed.** A non-zero exit with no result stops the run
+  (exit 2) and makes no repair call.
+- **M05 within one line.** M05 covers an ID listed twice under one line, as well as under two.
 
 ## Spec changes
 - `docs/03-spec.md`: header "Amended" gains ADR 0023; the decisions table gains row 23.
@@ -250,7 +299,7 @@ Closed and value-free, in no C6 table (Y is a prefix no table uses):
   step 19's.
 - `docs/adr/0021-c6-runs-one-rule-table.md`: an "Amended" line; the U and M rows filled.
 - `AGENTS.md`: the 02 row's "agent proposes into `staging/` only" → "agent runs `run.sh`;
-  proposes into `staging/` only".
+  writes only `staging/` and `stages/02-extract/extracted.yaml`".
 - `docs/adr/README.md`: the index row.
 
 ## Consequences
@@ -270,12 +319,19 @@ Closed and value-free, in no C6 table (Y is a prefix no table uses):
     also lacks `CLAUDECODE` gets past the attended check.
   - C6 can't tell who wrote a record and a matching line; the person's own tampering (editing
     `.verify/`, the log or records by hand) is out of scope.
-  - **The H1 channel is closed:** a staged record's ID carries no model text (its name is its
-    action anchor's), and no tool surface shows a staged ID, per-unit count or `unplaced` code
-    before every sample ID has its blind line (`pending`, the driver, `verify`'s gate output,
-    commit messages). What remains: the action's anchor is shown before the proposal (F8); the
-    ID's number above 01 says another record shares that anchor, a count and never a field
-    (Round 3, Flag 2).
+  - **The H1 channel is narrowed, not closed.** A staged record's ID carries no model text (its
+    name is its action anchor's). `run.sh` prints unit counts, and a records total only once
+    every unit has a line. `extract --template` numbers from 51 whatever is staged. A stop
+    names a C6 rule and code, never a staged path, ID or value. Plan step 19 is to hold
+    `pending`, `verify`'s gate output and commit messages to the same rule. What remains:
+    - `staging/`, the manifest and the branch's diff hold every ID, count and code, and only
+      the rule keeps them unopened (F21; stage 03).
+    - `extract --stage` prints its unit's count, `staged N records`, to its caller; `run.sh`
+      doesn't pass it on.
+    - `run.sh <unit>` on one unit says whether that unit staged.
+    - The action's anchor is shown before the proposal (F8).
+    - The ID's number above 01 says another record shares that anchor, a count and never a
+      field (Round 3, Flag 2).
   - A lost `.verify/` costs the affected sample records their blindness: they are logged not
     blind (decision 17).
   - A blind re-derivation made after earlier proposals were seen can be shaped by them (the
@@ -290,4 +346,14 @@ decision-gate acceptance (the blind rate); decisions 1, 2, 4 and 9; ADRs 0019 to
 ## Links
 - The design (revision 1), its forks and the rulings (Rounds 1 to 3): the team folder for plan
   steps 16 and 19 (not committed), with `h1-name-check.sh`, kept as `TestNameFor`.
-- Plan step 16's PR (this ADR's), and plan step 19's: added as they open.
+- Plan step 16's PR (this ADR's), #25, and plan step 19's: added as it opens.
+- Gate round 1 on #25: the chief of staff's rulings, PR comment 7472404710. The fixes, each
+  red then green:
+  - `Index.Trees`: e6d9e82, 37024e8;
+  - one path source and no `Layout.Operative`: 26db983;
+  - M05 within one line: 5165711;
+  - deterministic tests: 1fba3f0;
+  - `TestGoldens`' skip: fa84b0a, 2210b45;
+  - exit 3, the success result, Y07 and Y08, numbering from 51: 9778a8e, 7460034, 5554b23;
+  - `run.sh`, `--pending` and `--total`: 573849d, 6f319b8, 9df113e;
+  - this ADR's and the docs' text: the commit after them.

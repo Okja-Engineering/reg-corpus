@@ -27,8 +27,8 @@ record, with `combine: by_condition`.
   words, never paraphrased, never shortened inside, never joined across anchors except as the
   join rule allows. The join rule: "`cite` may be a list. The anchors' own texts are joined in
   document order, with nothing between two in one paragraph (`<P>`) and one space between
-  paragraphs, so the join reads as the document does; it is normalized after joining. A quote may
-  cross a join only between anchors that are consecutive in the document."
+  paragraphs, so the join reads as the document does; it is normalized after joining (decision
+  13). A quote may cross a join only between anchors that are consecutive in the document."
 - Every `cite` is an anchor ID printed in the input, exactly as printed.
 - The label fields (`title`, `summary`, `duty_holder`) are short labels, not restatements. No
   field interprets, advises or explains.
