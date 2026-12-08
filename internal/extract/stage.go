@@ -312,7 +312,11 @@ func (c *cmd) ready(model string) (*run, error) {
 	if r.old != nil {
 		var ps []units.Problem
 		if r.lines, ps = units.ParseManifest(r.old); ps != nil {
-			return nil, problemsStop(units.ManifestPath, ps)
+			var lines []string
+			for _, p := range ps {
+				lines = append(lines, heldLine(units.ManifestPath, p.Code))
+			}
+			return nil, newStop(lines)
 		}
 	}
 	if err := pinned(r.lines, model, r.promptSHA); err != nil {
@@ -347,7 +351,9 @@ func (r *run) unit(id string) (units.Unit, error) {
 	return r.layout.Unit(id)
 }
 
-// problemsStop is a stop listing ps, problems of the manifest file at p.
+// problemsStop is a stop listing ps, problems of units.yaml (at p), each
+// by its field, an anchor or unit ID, and code: units.yaml lists no
+// proposal.
 func problemsStop(p string, ps []units.Problem) error {
 	s := &stop{}
 	for _, pr := range ps {
@@ -357,17 +363,40 @@ func problemsStop(p string, ps []units.Problem) error {
 	return s
 }
 
+// heldLine is a stop's line about a file that holds or lists proposals, a
+// staged file or the manifest: where, the code and its text, never a field,
+// which would count a unit's records (ids[5]); during the blind phase a
+// stop reaches the person (spec, decision 22).
+func heldLine(where, code string) string {
+	text, _ := check.Text(code)
+	return where + ": " + code + ": " + text
+}
+
+// newStop is a stop of lines, each said once: how often a line repeats
+// would be a count too.
+func newStop(lines []string) *stop {
+	var once []string
+	for _, l := range lines {
+		if !slices.Contains(once, l) {
+			once = append(once, l)
+		}
+	}
+	return &stop{once}
+}
+
 // stateStop is a stop listing each of vs but M02 (a unit with no line,
-// which says only that extraction isn't done), nil if none: a line about
-// a staged file names its rule and code, never its path.
+// which says only that extraction isn't done), nil if none: a staged file
+// is named by its rule and code, never its path; the manifest by its path
+// and code (heldLine).
 func stateStop(vs []check.Violation) error {
 	var lines []string
 	for _, v := range vs {
 		switch {
 		case v.Code == "M02":
 		case v.Path == stagingDir || strings.HasPrefix(v.Path, stagingDir+"/"):
-			text, _ := check.Text(v.Code)
-			lines = append(lines, v.Rule+": a staged file: "+v.Code+": "+text)
+			lines = append(lines, heldLine(v.Rule+": a staged file", v.Code))
+		case v.Path == units.ManifestPath:
+			lines = append(lines, heldLine(v.Rule+": "+v.Path, v.Code))
 		default:
 			lines = append(lines, v.String())
 		}
@@ -376,7 +405,7 @@ func stateStop(vs []check.Violation) error {
 		return nil
 	}
 	lines = append([]string{"check --staging refuses the run's state, which no call fixes:"}, lines...)
-	return &stop{append(lines, "nothing is written")}
+	return newStop(append(lines, "nothing is written"))
 }
 
 // goldensStaged checks the goldens (Goldens), and that each is in staging/
