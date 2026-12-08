@@ -18,8 +18,9 @@
 # ANTHROPIC_API_KEY (when set) and DISABLE_AUTOUPDATER=1 only; its stdin is
 # `regcorpus extract --input <unit>`, its system prompt
 # prompts/extract-v1.md, its output checked against output.schema.json. A
-# call is killed, with its process group, after CALL_TIMEOUT seconds
-# (default 1800) or when run.sh is stopped. CLAUDE_BIN names the CLI
+# call's process group gets TERM after CALL_TIMEOUT seconds (default 1800)
+# or when run.sh is stopped, and KILL if any of it is left 5 seconds later.
+# CLAUDE_BIN names the CLI
 # (default: claude); the tests set a fake.
 #
 # The run's state is checked before every call (extract --pending), and a
@@ -64,10 +65,21 @@ sha256() { # FILE: its sha256
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
 }
 
+grace=5 # seconds a process group has, after TERM, before KILL
+end() { # PGID: TERM the process group; KILL whatever of it is left after $grace seconds
+  kill -TERM -- "-$1" 2>/dev/null || return 0
+  local i=0
+  while [ "$i" -lt $((grace * 10)) ] && kill -0 -- "-$1" 2>/dev/null; do
+    sleep 0.1
+    i=$((i + 1))
+  done
+  kill -KILL -- "-$1" 2>/dev/null || true
+}
+
 tmp="" pid="" watch=""
-cleanup() { # kill a running call's process group, then remove its directory
-  if [ -n "$pid" ]; then kill -TERM -- "-$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
-  if [ -n "$watch" ]; then kill -TERM -- "-$watch" 2>/dev/null || true; wait "$watch" 2>/dev/null || true; fi
+cleanup() { # end a running call's process group, then remove its directory
+  if [ -n "$pid" ]; then end "$pid"; wait "$pid" 2>/dev/null || true; fi
+  if [ -n "$watch" ]; then end "$watch"; wait "$watch" 2>/dev/null || true; fi
   if [ -n "$tmp" ]; then rm -rf "$tmp"; fi
 }
 trap cleanup EXIT
@@ -84,13 +96,13 @@ call() { # N: attempt N's call in $tmp, message input-N.txt, result out-N.json; 
       --output-format json --json-schema "$schema" \
       < "input-$1.txt" > "out-$1.json" 2> "err-$1.txt" ) &
   pid=$!
-  ( sleep "$timeout" && : > "$tmp/timed-out" && kill -TERM -- "-$pid" ) 2>/dev/null &
+  ( sleep "$timeout" && : > "$tmp/timed-out" && end "$pid" ) 2>/dev/null &
   watch=$!
   set +m
   local rc=0
   wait "$pid" 2>/dev/null || rc=$?
   pid=""
-  kill -TERM -- "-$watch" 2>/dev/null || true
+  end "$watch"
   wait "$watch" 2>/dev/null || true
   watch=""
   return "$rc"
