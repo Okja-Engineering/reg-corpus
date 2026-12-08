@@ -39,8 +39,9 @@ The input's "# Schema" part is the record schema. Use only the keys it lists for
 give every required one, and take every enumerated value from its closed lists: `modality`,
 `day_type`, `direction`, `bound`, `combine`, and `anchor_event` from the fixed list of anchor
 events only. A `calendar` deadline also gives `day_type_cite` as the schema says. A deadline
-whose event is not on the list: leave `deadline` out, and report the anchor in `unplaced` with
-the code `event_not_listed`.
+whose event is not on the list: leave `deadline` out. If that leaves an anchor of the unit's
+content that no record cites, report it in `unplaced` with the code `event_not_listed`; an
+anchor a record cites is never in `unplaced`.
 
 ## Output
 
