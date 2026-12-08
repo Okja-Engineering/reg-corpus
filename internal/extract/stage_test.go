@@ -263,10 +263,18 @@ func TestStageStops(t *testing.T) {
 		{name: "another model than the manifest's", files: map[string]string{units.ManifestPath: other}, say: "--model"},
 		{name: "another prompt than the manifest's", files: map[string]string{units.ManifestPath: strings.Replace(strings.Replace(other, "other-model", model, 1), promptSHA(), h2, 1)}, say: "prompts/extract-v1.md"},
 		{name: "a second run for the unit", files: map[string]string{units.ManifestPath: "- unit: 1024-41-d\n  hand_written: true\n"}, say: "M03"},
-		{name: "an unparsable manifest", files: map[string]string{units.ManifestPath: "unit: [\n"}, say: units.ManifestPath + ": <document>: M01: "},
+		// A stop names the manifest's problems by file and code only: a
+		// field, ids[5], would count a unit's records, and so would the
+		// number of lines, so a line is said once (row 22).
+		{name: "an unparsable manifest", files: map[string]string{units.ManifestPath: "unit: [\n"}, say: "regcorpus extract: " + units.ManifestPath + ": M01: ", never: []string{"<document>"}},
+		{name: "a manifest line with two bad IDs", files: map[string]string{units.ManifestPath: modelLine("1024-41-a", "RX-41-D-02", "x", "y")},
+			say: "regcorpus extract: " + units.ManifestPath + ": M01: ", never: []string{"ids[", "[0]"}},
+		{name: "an ID the manifest lists twice", files: map[string]string{units.ManifestPath: modelLine("1024-41-a", "RX-41-D-02", "RX-41-D-03", "RX-41-D-03", "RX-41-D-02")},
+			say: "C6 extraction: " + units.ManifestPath + ": M05: ", never: []string{"ids[", "[0]"}},
 		{name: "no prompt", rm: []string{"prompts/extract-v1.md"}, say: "prompts/extract-v1.md"},
 		{name: "a unit not listed", unit: "1024-41-b-1", say: "not a unit of"},
-		{name: "units.yaml failing its invariants", files: map[string]string{units.UnitsPath: "- unit: 1024-41-d\n  xrefs: []\n"}, say: "U02"},
+		// units.yaml lists no proposal: its lines keep the anchor ID.
+		{name: "units.yaml failing its invariants", files: map[string]string{units.UnitsPath: "- unit: 1024-41-d\n  xrefs: []\n"}, say: units.UnitsPath + ": 1024-41-a: U02: "},
 		{name: "a cite-only source that refuses", files: map[string]string{"sources/ecfr/title-12/1024.31/text.md": "changed\n"}, out: output(`[]`, invented), say: "C6 hashes: sources/ecfr/title-12/1024.31"},
 		{name: "a golden not staged", rm: []string{"staging/" + goldenD + ".yaml"}, say: "stages/02-extract/golden/" + goldenD + ".yaml"},
 		{name: "a golden staged with other bytes", files: map[string]string{"staging/" + goldenD + ".yaml": goldens[goldenD+".yaml"] + "# changed\n"}, say: "stages/02-extract/golden/" + goldenD + ".yaml"},
@@ -285,8 +293,8 @@ func TestStageStops(t *testing.T) {
 			unit, out := cmp.Or(tc.unit, "1024-41-d"), cmp.Or(tc.out, output(`[]`, body))
 			before := files(t, root)
 			code, stdout, errOut := stage(t, root, unit, out)
-			if code != 3 || stdout != "" || !strings.Contains(errOut, tc.say) {
-				t.Errorf("exit %d, stdout %q, stderr %q; want 3, empty, saying %q", code, stdout, errOut, tc.say)
+			if code != 3 || stdout != "" || strings.Count(errOut, tc.say) != 1 {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 3, empty, saying %q once", code, stdout, errOut, tc.say)
 			}
 			for _, s := range append([]string{nonce, "records["}, tc.never...) {
 				if strings.Contains(errOut, s) {
