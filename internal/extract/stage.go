@@ -287,8 +287,7 @@ type run struct {
 	layout    *units.Layout
 	entries   []units.Entry
 	promptSHA string
-	old       []byte       // the manifest's bytes; nil when there is none
-	lines     []units.Line // its lines
+	lines     []units.Line // the manifest's lines; none when there is no manifest
 }
 
 // ready checks, under staging/'s lock, the run's state, which no model
@@ -317,13 +316,13 @@ func (c *cmd) ready(model string) (*run, error) {
 	}
 	ph := sha256.Sum256(pb)
 	r := &run{ix: ix, layout: layout, entries: es, promptSHA: hex.EncodeToString(ph[:])}
-	r.old, err = os.ReadFile(filepath.Join(c.root, filepath.FromSlash(units.ManifestPath)))
+	old, err := os.ReadFile(filepath.Join(c.root, filepath.FromSlash(units.ManifestPath)))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	if r.old != nil {
+	if old != nil {
 		var ps []units.Problem
-		if r.lines, ps = units.ParseManifest(r.old); ps != nil {
+		if r.lines, ps = units.ParseManifest(old); ps != nil {
 			var lines []string
 			for _, p := range ps {
 				lines = append(lines, heldLine(units.ManifestPath, p.Code))
@@ -338,7 +337,7 @@ func (c *cmd) ready(model string) (*run, error) {
 		return nil, err
 	}
 	o := check.Overlay{}
-	if r.old == nil {
+	if old == nil {
 		o.Write = map[string][]byte{units.ManifestPath: []byte("[]\n")}
 	}
 	vs, err := check.Run(c.root, c.corpus, check.ModeStaging, o)
@@ -571,18 +570,17 @@ func (c *cmd) staged(s stageArgs) (int, error) {
 			probs = append(probs, problem{"unplaced", -1, a, "Y08"})
 		}
 	}
-	lb, err := line.Marshal()
-	if err != nil {
-		return 0, err
-	}
+	// The manifest as its one writer, Line.Marshal, renders it: the header,
+	// each earlier line, then this one. Appending to the file's bytes would
+	// depend on their YAML form ([] or a flow sequence takes no "- " item).
 	manifest := []byte(manifestHeader)
-	if st.old != nil {
-		manifest = st.old
-		if len(st.old) > 0 && st.old[len(st.old)-1] != '\n' {
-			manifest = append(slices.Clone(st.old), '\n')
+	for _, l := range append(slices.Clone(st.lines), line) {
+		b, err := l.Marshal()
+		if err != nil {
+			return 0, err
 		}
+		manifest = append(manifest, b...)
 	}
-	manifest = append(slices.Clone(manifest), lb...)
 	o.Write[units.ManifestPath] = manifest
 	vs, err := check.Run(c.root, c.corpus, check.ModeStaging, o)
 	if err != nil {
